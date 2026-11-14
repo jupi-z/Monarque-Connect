@@ -1,6 +1,6 @@
 # C4 — Contrat normatif POS et orchestration transactionnelle
 
-**Statut au 14/11/2026 : C4.1 CONTRACT FROZEN — aucune migration et aucun parcours POS livré.**
+**Statut au 15/11/2026 : C4.1 CONTRACT FROZEN; C4.2a provenance produit des ledgers livrée par PR #193. Aucun modèle POS ni parcours runtime POS n'est livré.** CI post-fusion C4.2a verte sur `main@e6aa2a253cd3fbeebbb4e3e6ca3d21d43f0fe12a` ([run 43651147283](https://github.com/jupi-z/Monarque-Connect/actions/runs/43651147283)).
 **Baseline initiale de cadrage :** `main@5620b41e43f15b0b2553ba7b470f4f335c757ed9`.
 **Contrat C4.1 fusionné :** PR #191, merge commit `dc41dd3eaa8e11ead45502ac9752b5e78c948c43`; CI post-fusion réussie [run 43643293201](https://github.com/jupi-z/Monarque-Connect/actions/runs/43643293201).
 **Suivi GitHub :** [issue #190](https://github.com/jupi-z/Monarque-Connect/issues/190).
@@ -149,7 +149,8 @@ Chaque tranche aura une PR dédiée, CI GitHub-hosted verte, fusion contrôlée 
 | Tranche | Livrable | Dépendance / gates |
 |---|---|---|
 | C4.1 | Contrat normatif, matrice d'autorisations, OpenAPI proposé, issue de suivi | DONE; PR #191 fusionnée, CI PR et post-fusion vertes; aucune migration |
-| C4.2 | Additif de product provenance sur ventes existantes, modèles terminal/session/sale/tender, migration expand/backfill/constraints | C4.1 fusionné; base vide + upgrade, comptes/empreintes et stratégie rollback |
+| C4.2a | Additif de product provenance sur ventes, paiements, mouvements de caisse et de stock | DONE; PR #193 fusionnée, CI PR #43650452436 et post-fusion #43651147283 vertes |
+| C4.2b | Modèles terminal/session/sale/tender, migration expand/constraints | C4.2a; base vide + upgrade, contraintes composites et stratégie forward-fix |
 | C4.3 | Ports transactionnels internes Sales/Invoice/Payment/Cash/Inventory; création/ouverture/fermeture de sessions | C4.2; tests PostgreSQL, scopes, concurrence, idempotence |
 | C4.4 | `ConfirmPosSale` cash synchrone alimenté par quotes C3; écriture atomique complète | C4.3; tests HTTP E2E, isolation, stock/caisse, audit/Outbox et doubles concurrents |
 | C4.5 | Retours/remboursements append-only, réconciliation session, états de reprise | C4.4; règles d'approbation et scénarios de panne testés |
@@ -192,7 +193,8 @@ Risques qui ne sont pas résolus par le contrat : validation des règles légale
 | Baseline C4.1 et CI `main` | `dc41dd3eaa8e11ead45502ac9752b5e78c948c43`; post-fusion verte, détails dans Docs/108 |
 | Spécification transactionnelle POS | FROZEN pour C4.1 dans PR #191; évolutions additives seulement |
 | OpenAPI POS runtime | NOT PRESENT; le contrat proposé C4.1 existe, son implémentation HTTP viendra avec les services C4 |
-| Migrations/code POS | NOT STARTED |
+| Provenance produit des ledgers Sales/Invoice/Payment/Cash/Inventory | LIVRÉE par PR #193; migration et CI post-fusion prouvées |
+| Migrations et modèles POS (terminal/session/sale/tender) | NOT STARTED; plan dans Docs/129 |
 | Tests PostgreSQL/E2E POS | NOT RUN |
 | Paiement PSP réel | NOT CONFIGURED |
 | Production / fiscalité | NOT AUTHORIZED / EXTERNAL GATES |
