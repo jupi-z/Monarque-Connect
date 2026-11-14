@@ -194,7 +194,13 @@ async function verifyLegacyLedgerProductProvenance(databaseUrl, ids) {
     for (const [constraint, table, sql, params] of [
       ['invoice/source-order product scope', 'invoices', 'UPDATE invoices SET product_code = $1 WHERE id = $2', ['ZAMUREK', ids.invoice]],
       ['payment/invoice product scope', 'payment_records', 'UPDATE payment_records SET product_code = $1 WHERE id = $2', ['ZAMUREK', ids.payment]],
-      ['unknown product rejection', 'cash_movements', 'UPDATE cash_movements SET product_code = $1 WHERE id = $2', ['UNKNOWN_C4_PRODUCT', ids.cashMovement]],
+      [
+        'unknown product rejection',
+        'cash_movements',
+        `INSERT INTO cash_movements (id, organization_id, establishment_id, cash_account_id, product_code, direction, amount, currency, occurred_at, reason, created_by_user_id)
+         VALUES ($1, $2, $3, $4, $5, 'IN', 1, 'USD', now(), 'C4 invalid product FK proof', $6)`,
+        ['c4000000-0000-4000-8000-000000000013', ids.organization, ids.establishment, ids.cashAccount, 'UNKNOWN_C4_PRODUCT', ids.user],
+      ],
     ]) {
       await client.query('BEGIN');
       let rejected = false;
