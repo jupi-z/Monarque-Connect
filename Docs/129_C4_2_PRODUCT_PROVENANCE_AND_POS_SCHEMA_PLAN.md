@@ -33,6 +33,8 @@ Ajouter un `productCode` non nul référencé à `product_catalog.code` sur :
 
 Valeur historique et défaut de compatibilité : `MONARQUE_CONNECT`. Cette valeur correspond au seul produit qui écrivait ces agrégats jusque-là. L'`Organization.defaultCurrency`, les IDs, les montants, les numéros, les statuts, les dates et les relations historiques restent inchangés. Les nouvelles commandes doivent toujours fixer le produit explicitement côté serveur; le défaut SQL protège seulement les écrivains legacy pendant la migration.
 
+Pour ce backfill, la migration introduit directement une colonne `NOT NULL DEFAULT 'MONARQUE_CONNECT'`. Le défaut constant attribue les lignes historiques de façon déterministe et préserve le comportement des anciens écrivains qui omettent encore ce champ. PostgreSQL 11+ applique un défaut constant sans réécrire les tuples existants; le runner CI utilise PostgreSQL 17. La compatibilité du moteur PostgreSQL d'un éventuel déploiement devra être vérifiée avant exécution. La preuve de migration crée des écritures historiques sous le schéma antérieur, applique la migration, puis vérifie leur attribution et le maintien du défaut legacy.
+
 Après ajout des colonnes :
 
 1. vérifier qu'aucun `productCode` n'est nul ou absent du registre produit ;
@@ -85,11 +87,10 @@ Les index partiels sont réservés aux ressources actives et à l'unicité idemp
 
 Les migrations déjà fusionnées ne sont jamais modifiées.
 
-1. **Expand** : ajouter les colonnes nullable et tables; ajouter les relations Prisma sans supprimer de chemin historique.
-2. **Compatibilité** : mettre à jour les écritures legacy pour renseigner `MONARQUE_CONNECT`; conserver les réponses et filtres des API actuelles.
-3. **Backfill** : remplir les colonnes historiques en `MONARQUE_CONNECT` par lots reprenables, avec un journal de progression; vérifier `COUNT(*) WHERE product_code IS NULL` et les références orphelines.
-4. **Contraintes** : ajouter FKs `NOT VALID`, index, contraintes uniques et checks après détection de données conflictuelles; valider chaque contrainte.
-5. **Contract différé** : après preuve que tous les écrivains spécifient le produit, rendre les colonnes `NOT NULL` et le défaut uniquement une protection legacy documentée; aucun retrait de colonne historique.
+1. **Expand + attribution historique** : ajouter les colonnes avec un défaut constant et `NOT NULL`, puis les relations Prisma; les valeurs existantes sont attribuées à `MONARQUE_CONNECT` sans changement d'identifiant ni de contenu financier.
+2. **Compatibilité** : conserver les réponses et filtres des API actuelles; le défaut SQL protège les écrivains legacy. Toute nouvelle commande produit devra prendre le produit d'un contexte serveur autorisé.
+3. **Contraintes** : ajouter les FKs `NOT VALID`, index et clés uniques composites; vérifier les anti-joins sur les lignes historiques puis valider chaque contrainte.
+4. **Contract différé** : ne retirer aucun défaut ni chemin historique dans C4.2a. Toute évolution future supprimant ce défaut devra prouver que les écrivains legacy sont retirés et être livrée dans une migration additive séparée.
 
 Les tables d'orchestration vides peuvent être créées dans une migration distincte de l'attribution des ledgers afin de réduire le risque et de faciliter le rollback applicatif. Si un backfill ou une validation échoue, la migration s'arrête avant l'étape destructive (aucune étape destructive n'est prévue). Les corrections se font par reprise idempotente ou forward-fix; il n'y a pas de rollback de données.
 

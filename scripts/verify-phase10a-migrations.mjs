@@ -11,10 +11,12 @@ const migrationDirectories = (await readdir(sourceMigrationsPath, { withFileType
   .filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
 const phase10aStart = '20261020164848_phase10a_intelligence_projections';
 const c1Start = '20261027160000_c1_product_scoped_entitlements';
+const c4Start = '20261115090000_c4_product_provenance_ledgers';
 const phase10aMigrationDirectories = migrationDirectories.filter((name) => name >= phase10aStart && name < c1Start);
 const c1MigrationDirectories = migrationDirectories.filter((name) => name >= c1Start);
+const preC4MigrationDirectories = migrationDirectories.filter((name) => name < c4Start);
 const baselineMigrationDirectories = migrationDirectories.filter((name) => name < phase10aStart);
-if (!migrationDirectories.includes(phase10aStart) || phase10aMigrationDirectories.length !== 1 || !migrationDirectories.includes(c1Start) || c1MigrationDirectories.length < 1) {
+if (!migrationDirectories.includes(phase10aStart) || phase10aMigrationDirectories.length !== 1 || !migrationDirectories.includes(c1Start) || c1MigrationDirectories.length < 1 || !migrationDirectories.includes(c4Start)) {
   throw new Error('Unexpected Phase 10A migration set');
 }
 
@@ -22,7 +24,7 @@ const baseUrl = new URL(process.env.DATABASE_URL ?? 'postgresql://postgres:postg
 const adminUrl = new URL(baseUrl);
 adminUrl.pathname = '/postgres';
 const suffix = `${process.pid}_${randomUUID().replaceAll('-', '')}`;
-const databaseNames = { empty: `monarque_phase10a_empty_${suffix}`, upgrade: `monarque_phase10a_upgrade_${suffix}`, c1Upgrade: `monarque_c1_upgrade_${suffix}` };
+const databaseNames = { empty: `monarque_phase10a_empty_${suffix}`, upgrade: `monarque_phase10a_upgrade_${suffix}`, c1Upgrade: `monarque_c1_upgrade_${suffix}`, c4Upgrade: `monarque_c4_upgrade_${suffix}` };
 const databaseUrls = Object.fromEntries(Object.entries(databaseNames).map(([key, name]) => {
   const url = new URL(baseUrl);
   url.pathname = `/${name}`;
@@ -83,11 +85,142 @@ async function appliedNames(databaseUrl) {
 async function sourceCounts(databaseUrl) {
   const pool = new Pool({ connectionString: databaseUrl });
   try {
-    const tables = ['organizations', 'invoices', 'payment_records', 'expenses', 'cash_movements', 'inventory_movements', 'projects'];
+    const tables = ['organizations', 'sales_orders', 'invoices', 'payment_records', 'expenses', 'cash_movements', 'inventory_movements', 'projects'];
     const result = {};
     for (const table of tables) result[table] = Number((await pool.query(`SELECT count(*) FROM "${table}"`)).rows[0].count);
     return result;
   } finally { await pool.end(); }
+}
+
+async function insertLegacyLedgerFixture(databaseUrl) {
+  const pool = new Pool({ connectionString: databaseUrl });
+  const client = await pool.connect();
+  const ids = {
+    user: 'c4000000-0000-4000-8000-000000000001',
+    organization: 'c4000000-0000-4000-8000-000000000002',
+    establishment: 'c4000000-0000-4000-8000-000000000003',
+    item: 'c4000000-0000-4000-8000-000000000004',
+    warehouse: 'c4000000-0000-4000-8000-000000000005',
+    cashAccount: 'c4000000-0000-4000-8000-000000000006',
+    salesOrder: 'c4000000-0000-4000-8000-000000000007',
+    invoice: 'c4000000-0000-4000-8000-000000000008',
+    payment: 'c4000000-0000-4000-8000-000000000009',
+    cashMovement: 'c4000000-0000-4000-8000-000000000010',
+    inventoryMovement: 'c4000000-0000-4000-8000-000000000011',
+  };
+  try {
+    await client.query('BEGIN');
+    const businessType = await client.query('SELECT code FROM business_types ORDER BY code LIMIT 1');
+    if (!businessType.rows[0]) throw new Error('No business type seeded for C4 legacy-ledger migration fixture');
+    await client.query(
+      `INSERT INTO users (id, email, normalized_email, password_hash, first_name, last_name, updated_at)
+       VALUES ($1, $2, $2, 'migration-proof-only', 'C4', 'Fixture', now())`,
+      [ids.user, `c4-migration-${ids.user}@example.invalid`],
+    );
+    await client.query(
+      `INSERT INTO organizations (id, business_type_code, name, handle, default_currency, updated_at)
+       VALUES ($1, $2, 'C4 migration fixture', $3, 'USD', now())`,
+      [ids.organization, businessType.rows[0].code, `c4-migration-${ids.organization}`],
+    );
+    await client.query(
+      `INSERT INTO establishments (id, organization_id, code, name, type, is_primary, updated_at)
+       VALUES ($1, $2, 'HQ', 'Head office', 'HEAD_OFFICE', true, now())`,
+      [ids.establishment, ids.organization],
+    );
+    await client.query(
+      `INSERT INTO items (id, organization_id, type, name, unit, reference_price, currency, updated_at)
+       VALUES ($1, $2, 'PRODUCT', 'C4 fixture item', 'EA', 1, 'USD', now())`,
+      [ids.item, ids.organization],
+    );
+    await client.query(
+      `INSERT INTO warehouses (id, organization_id, establishment_id, code, name, updated_at)
+       VALUES ($1, $2, $3, 'C4-MIGRATION', 'C4 migration warehouse', now())`,
+      [ids.warehouse, ids.organization, ids.establishment],
+    );
+    await client.query(
+      `INSERT INTO cash_accounts (id, organization_id, establishment_id, code, name, currency, created_by_user_id, updated_at)
+       VALUES ($1, $2, $3, 'C4-MIGRATION', 'C4 migration cash account', 'USD', $4, now())`,
+      [ids.cashAccount, ids.organization, ids.establishment, ids.user],
+    );
+    await client.query(
+      `INSERT INTO sales_orders (id, organization_id, establishment_id, number, currency, total_net, total_tax, total_gross, updated_at)
+       VALUES ($1, $2, $3, 'C4-MIGRATION-SO', 'USD', 1, 0, 1, now())`,
+      [ids.salesOrder, ids.organization, ids.establishment],
+    );
+    await client.query(
+      `INSERT INTO invoices (id, organization_id, establishment_id, number, source_order_id, currency, total_net, total_tax, total_gross, updated_at)
+       VALUES ($1, $2, $3, 'C4-MIGRATION-INV', $4, 'USD', 1, 0, 1, now())`,
+      [ids.invoice, ids.organization, ids.establishment, ids.salesOrder],
+    );
+    await client.query(
+      `INSERT INTO payment_records (id, organization_id, establishment_id, invoice_id, amount, currency, method_code)
+       VALUES ($1, $2, $3, $4, 1, 'USD', 'CASH')`,
+      [ids.payment, ids.organization, ids.establishment, ids.invoice],
+    );
+    await client.query(
+      `INSERT INTO cash_movements (id, organization_id, establishment_id, cash_account_id, direction, amount, currency, occurred_at, reason, source_type, source_id, created_by_user_id)
+       VALUES ($1, $2, $3, $4, 'IN', 1, 'USD', now(), 'C4 migration fixture', 'PAYMENT_RECORD', $5, $6)`,
+      [ids.cashMovement, ids.organization, ids.establishment, ids.cashAccount, ids.payment, ids.user],
+    );
+    await client.query(
+      `INSERT INTO inventory_movements (id, organization_id, establishment_id, warehouse_id, item_id, movement_type, source_type, quantity_delta, occurred_at, created_by_user_id)
+       VALUES ($1, $2, $3, $4, $5, 'RECEIPT_IN', 'MANUAL', 1, now(), $6)`,
+      [ids.inventoryMovement, ids.organization, ids.establishment, ids.warehouse, ids.item, ids.user],
+    );
+    await client.query('COMMIT');
+    return ids;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+    await pool.end();
+  }
+}
+
+async function verifyLegacyLedgerProductProvenance(databaseUrl, ids) {
+  const pool = new Pool({ connectionString: databaseUrl });
+  const client = await pool.connect();
+  try {
+    for (const [table, id] of [
+      ['sales_orders', ids.salesOrder], ['invoices', ids.invoice], ['payment_records', ids.payment],
+      ['cash_movements', ids.cashMovement], ['inventory_movements', ids.inventoryMovement],
+    ]) {
+      const result = await client.query(`SELECT product_code FROM "${table}" WHERE id = $1`, [id]);
+      if (result.rows[0]?.product_code !== 'MONARQUE_CONNECT') {
+        throw new Error(`C4 migration did not backfill ${table} row ${id} to MONARQUE_CONNECT`);
+      }
+    }
+    for (const [constraint, table, sql, params] of [
+      ['invoice/source-order product scope', 'invoices', 'UPDATE invoices SET product_code = $1 WHERE id = $2', ['ZAMUREK', ids.invoice]],
+      ['payment/invoice product scope', 'payment_records', 'UPDATE payment_records SET product_code = $1 WHERE id = $2', ['ZAMUREK', ids.payment]],
+      ['unknown product rejection', 'cash_movements', 'UPDATE cash_movements SET product_code = $1 WHERE id = $2', ['UNKNOWN_C4_PRODUCT', ids.cashMovement]],
+    ]) {
+      await client.query('BEGIN');
+      let rejected = false;
+      try { await client.query(sql, params); }
+      catch (error) {
+        rejected = error.code === '23503';
+        if (!rejected) throw error;
+      } finally { await client.query('ROLLBACK'); }
+      if (!rejected) throw new Error(`C4 database did not reject ${constraint} on ${table}`);
+    }
+    const compatibilityOrderId = 'c4000000-0000-4000-8000-000000000012';
+    await client.query(
+      `INSERT INTO sales_orders (id, organization_id, establishment_id, number, currency, total_net, total_tax, total_gross, updated_at)
+       SELECT $1, organization_id, establishment_id, 'C4-MIGRATION-LEGACY-DEFAULT', 'USD', 1, 0, 1, now()
+       FROM organizations JOIN establishments ON establishments.organization_id = organizations.id
+       WHERE organizations.id = $2 AND establishments.id = $3`,
+      [compatibilityOrderId, ids.organization, ids.establishment],
+    );
+    const compatibilityOrder = await client.query('SELECT product_code FROM sales_orders WHERE id = $1', [compatibilityOrderId]);
+    if (compatibilityOrder.rows[0]?.product_code !== 'MONARQUE_CONNECT') {
+      throw new Error('Legacy database writer without product_code did not retain the MONARQUE_CONNECT compatibility default');
+    }
+  } finally {
+    client.release();
+    await pool.end();
+  }
 }
 
 async function structuralProof(databaseUrl) {
@@ -105,6 +238,53 @@ async function structuralProof(databaseUrl) {
     );
     const foundTables = new Set(tables.rows.map((row) => row.table_name));
     for (const table of expectedTables) if (!foundTables.has(table)) throw new Error(`Missing required migration-proof table ${table}`);
+
+    const ledgerTables = ['sales_orders', 'invoices', 'payment_records', 'cash_movements', 'inventory_movements'];
+    const ledgerColumns = await pool.query(
+      `SELECT table_name, is_nullable, column_default FROM information_schema.columns
+       WHERE table_schema = 'public' AND column_name = 'product_code' AND table_name = ANY($1::text[])`,
+      [ledgerTables],
+    );
+    const ledgerColumnByTable = new Map(ledgerColumns.rows.map((row) => [row.table_name, row]));
+    for (const table of ledgerTables) {
+      const column = ledgerColumnByTable.get(table);
+      if (!column || column.is_nullable !== 'NO' || !String(column.column_default).includes('MONARQUE_CONNECT')) {
+        throw new Error(`Missing non-null legacy-safe product_code on ${table}`);
+      }
+    }
+    const ledgerIndexes = await pool.query(
+      `SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND indexname = ANY($1::text[])`,
+      [[
+        'sales_orders_id_org_product_key', 'invoices_id_org_product_key', 'payment_records_id_org_product_key',
+        'cash_movements_id_org_product_key', 'inventory_movements_id_org_product_key',
+        'sales_orders_org_product_est_created_idx', 'invoices_org_product_est_created_idx',
+        'payment_records_org_product_invoice_recorded_idx', 'cash_movements_org_product_est_occurred_idx',
+        'inventory_movements_org_product_est_occurred_idx',
+      ]],
+    );
+    const ledgerIndexNames = new Set(ledgerIndexes.rows.map((row) => row.indexname));
+    for (const required of [
+      'sales_orders_id_org_product_key', 'invoices_id_org_product_key', 'payment_records_id_org_product_key',
+      'cash_movements_id_org_product_key', 'inventory_movements_id_org_product_key',
+      'sales_orders_org_product_est_created_idx', 'invoices_org_product_est_created_idx',
+      'payment_records_org_product_invoice_recorded_idx', 'cash_movements_org_product_est_occurred_idx',
+      'inventory_movements_org_product_est_occurred_idx',
+    ]) if (!ledgerIndexNames.has(required)) throw new Error(`Missing C4 product provenance index ${required}`);
+    const productConstraints = await pool.query(
+      `SELECT conname, contype, convalidated FROM pg_constraint
+       WHERE conname = ANY($1::text[])`,
+      [[
+        'sales_orders_product_code_fkey', 'invoices_product_code_fkey', 'payment_records_product_code_fkey',
+        'cash_movements_product_code_fkey', 'inventory_movements_product_code_fkey',
+        'invoices_source_order_product_fkey', 'payment_records_invoice_product_fkey', 'payment_records_reversal_product_fkey',
+      ]],
+    );
+    const validatedProductConstraintNames = new Set(productConstraints.rows.filter((row) => row.contype === 'f' && row.convalidated).map((row) => row.conname));
+    for (const required of [
+      'sales_orders_product_code_fkey', 'invoices_product_code_fkey', 'payment_records_product_code_fkey',
+      'cash_movements_product_code_fkey', 'inventory_movements_product_code_fkey',
+      'invoices_source_order_product_fkey', 'payment_records_invoice_product_fkey', 'payment_records_reversal_product_fkey',
+    ]) if (!validatedProductConstraintNames.has(required)) throw new Error(`Missing validated C4 product provenance constraint ${required}`);
 
     const policyStructures = await pool.query(
       `SELECT conname AS name FROM pg_constraint WHERE conrelid = ANY($1::regclass[])
@@ -404,6 +584,7 @@ try {
   await createDatabase(adminPool, databaseNames.empty);
   await createDatabase(adminPool, databaseNames.upgrade);
   await createDatabase(adminPool, databaseNames.c1Upgrade);
+  await createDatabase(adminPool, databaseNames.c4Upgrade);
 
   await writeMigrationSet(migrationDirectories);
   await migrate(databaseUrls.empty);
@@ -444,11 +625,28 @@ try {
   const c1AfterCounts = await sourceCounts(databaseUrls.c1Upgrade);
   if (JSON.stringify(c1BeforeCounts) !== JSON.stringify(c1AfterCounts)) throw new Error('C1 migration changed historical source-table row counts');
 
-  console.log(`Phase 10A.5 migration proof passed: empty database (${migrationDirectories.length} migrations), Phase 9.6 upgrade, and current-main upgrade; product catalog/backfill, scoped entitlements, identity registry/challenges and immutability, exact C3 measure/currency registries, tenant-scoped catalog and pricing policy constraints/idempotency/immutability, audit enum values, projection constraints, idempotent seed, and historical source-row preservation verified.`);
+  await writeMigrationSet(preC4MigrationDirectories);
+  await migrate(databaseUrls.c4Upgrade);
+  assertMigrationSet(await appliedNames(databaseUrls.c4Upgrade), preC4MigrationDirectories, 'C4 pre-migration main schema');
+  await seed(databaseUrls.c4Upgrade);
+  const legacyLedgerIds = await insertLegacyLedgerFixture(databaseUrls.c4Upgrade);
+  const c4BeforeCounts = await sourceCounts(databaseUrls.c4Upgrade);
+  await writeMigrationSet(migrationDirectories);
+  await migrate(databaseUrls.c4Upgrade);
+  await structuralProof(databaseUrls.c4Upgrade);
+  await seed(databaseUrls.c4Upgrade);
+  await seed(databaseUrls.c4Upgrade);
+  assertMigrationSet(await appliedNames(databaseUrls.c4Upgrade), migrationDirectories, 'C4 main upgrade');
+  const c4AfterCounts = await sourceCounts(databaseUrls.c4Upgrade);
+  if (JSON.stringify(c4BeforeCounts) !== JSON.stringify(c4AfterCounts)) throw new Error('C4 product provenance migration changed historical source-table row counts');
+  await verifyLegacyLedgerProductProvenance(databaseUrls.c4Upgrade, legacyLedgerIds);
+
+  console.log(`Phase 10A.5 migration proof passed: empty database (${migrationDirectories.length} migrations), Phase 9.6 upgrade, C1 main upgrade, and pre-C4 main upgrade containing synthetic historical sales/invoice/payment/cash/inventory rows; C4 product provenance/defaults and same-product PostgreSQL constraints, product catalog/backfill, scoped entitlements, identity registry/challenges and immutability, exact C3 measure/currency registries, tenant-scoped catalog and pricing policy constraints/idempotency/immutability, audit enum values, projection constraints, idempotent seed, and historical source-row preservation verified.`);
 } finally {
   await dropDatabase(adminPool, databaseNames.empty);
   await dropDatabase(adminPool, databaseNames.upgrade);
   await dropDatabase(adminPool, databaseNames.c1Upgrade);
+  await dropDatabase(adminPool, databaseNames.c4Upgrade);
   await adminPool.end();
   await rm(tempRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 250 });
 }

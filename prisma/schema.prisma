@@ -865,6 +865,11 @@ model ProductCatalog {
   commercialDiscountRuleVersions CommercialDiscountRuleVersion[]
   pricingTaxContextVersions PricingTaxContextVersion[]
   pricingQuotes PricingQuote[]
+  salesOrders   SalesOrder[]
+  invoices      Invoice[]
+  paymentRecords PaymentRecord[]
+  cashMovements CashMovement[]
+  inventoryMovements InventoryMovement[]
 
   @@map("product_catalog")
 }
@@ -1842,6 +1847,7 @@ model CashMovement {
   organizationId      String                       @map("organization_id") @db.Uuid
   establishmentId     String                       @map("establishment_id") @db.Uuid
   cashAccountId       String                       @map("cash_account_id") @db.Uuid
+  productCode         String                       @default("MONARQUE_CONNECT") @map("product_code") @db.VarChar(64)
   direction           CashMovementDirection
   amount              Decimal                      @db.Decimal(19, 4)
   currency            String                       @db.Char(3)
@@ -1855,6 +1861,7 @@ model CashMovement {
   createdByUserId     String                       @map("created_by_user_id") @db.Uuid
   createdAt           DateTime                     @default(now()) @map("created_at") @db.Timestamptz(6)
   organization        Organization                 @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  product             ProductCatalog               @relation(fields: [productCode], references: [code], onDelete: Restrict, map: "cash_movements_product_code_fkey")
   establishment       Establishment                @relation(fields: [establishmentId, organizationId], references: [id, organizationId], onDelete: Restrict)
   cashAccount         CashAccount                  @relation(fields: [cashAccountId, organizationId], references: [id, organizationId], onDelete: Restrict)
   createdByUser       User                         @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
@@ -1863,7 +1870,9 @@ model CashMovement {
   idempotencyRecords  CashMovementIdempotencyKey[]
 
   @@unique([id, organizationId])
+  @@unique([id, organizationId, productCode], map: "cash_movements_id_org_product_key")
   @@unique([correctedMovementId, organizationId])
+  @@index([organizationId, productCode, establishmentId, occurredAt, id], map: "cash_movements_org_product_est_occurred_idx")
   @@index([organizationId, cashAccountId, occurredAt, id])
   @@index([organizationId, establishmentId, occurredAt, id])
   @@index([organizationId, sourceType, sourceId])
@@ -2397,6 +2406,7 @@ model InventoryMovement {
   organizationId             String                      @map("organization_id") @db.Uuid
   establishmentId            String                      @map("establishment_id") @db.Uuid
   warehouseId                String                      @map("warehouse_id") @db.Uuid
+  productCode                String                      @default("MONARQUE_CONNECT") @map("product_code") @db.VarChar(64)
   itemId                     String                      @map("item_id") @db.Uuid
   movementType               InventoryMovementType       @map("movement_type")
   sourceType                 InventoryMovementSourceType @map("source_type")
@@ -2411,6 +2421,7 @@ model InventoryMovement {
   createdByUserId            String                      @map("created_by_user_id") @db.Uuid
   createdAt                  DateTime                    @default(now()) @map("created_at") @db.Timestamptz(6)
   organization               Organization                @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  product                    ProductCatalog               @relation(fields: [productCode], references: [code], onDelete: Restrict, map: "inventory_movements_product_code_fkey")
   establishment              Establishment               @relation(fields: [establishmentId, organizationId], references: [id, organizationId], onDelete: Restrict)
   warehouse                  Warehouse                   @relation(fields: [warehouseId, organizationId], references: [id, organizationId], onDelete: Restrict)
   item                       Item                        @relation(fields: [itemId, organizationId], references: [id, organizationId], onDelete: Restrict)
@@ -2418,6 +2429,8 @@ model InventoryMovement {
 
   @@unique([organizationId, idempotencyKey])
   @@unique([id, organizationId])
+  @@unique([id, organizationId, productCode], map: "inventory_movements_id_org_product_key")
+  @@index([organizationId, productCode, establishmentId, occurredAt, id], map: "inventory_movements_org_product_est_occurred_idx")
   @@index([organizationId, establishmentId, occurredAt, id])
   @@index([organizationId, warehouseId, itemId, occurredAt, id])
   @@index([organizationId, sourceType, sourceId, sourceLineId])
@@ -2624,6 +2637,7 @@ model SalesOrder {
   id              String           @id @db.Uuid
   organizationId  String           @map("organization_id") @db.Uuid
   establishmentId String           @map("establishment_id") @db.Uuid
+  productCode     String           @default("MONARQUE_CONNECT") @map("product_code") @db.VarChar(64)
   number          String           @unique @db.VarChar(32)
   status          SalesOrderStatus @default(DRAFT)
   partyId         String?          @map("party_id") @db.Uuid
@@ -2637,14 +2651,17 @@ model SalesOrder {
   createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
   organization    Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  product         ProductCatalog   @relation(fields: [productCode], references: [code], onDelete: Restrict, map: "sales_orders_product_code_fkey")
   establishment   Establishment    @relation(fields: [establishmentId, organizationId], references: [id, organizationId], onDelete: Restrict)
   party           BusinessParty?   @relation(fields: [partyId, organizationId], references: [id, organizationId], onDelete: Restrict)
   sourceQuote     Quote?           @relation(fields: [sourceQuoteId, organizationId], references: [id, organizationId], onDelete: Restrict)
   lines           SalesOrderLine[]
-  invoices        Invoice[]
+  invoices        Invoice[]        @relation("SalesOrderInvoice")
 
   @@unique([id, organizationId])
+  @@unique([id, organizationId, productCode], map: "sales_orders_id_org_product_key")
   @@unique([organizationId, idempotencyKey])
+  @@index([organizationId, productCode, establishmentId, createdAt, id], map: "sales_orders_org_product_est_created_idx")
   @@index([organizationId, establishmentId, status, createdAt, id])
   @@index([organizationId, partyId, createdAt])
   @@map("sales_orders")
@@ -2681,6 +2698,7 @@ model Invoice {
   id              String          @id @db.Uuid
   organizationId  String          @map("organization_id") @db.Uuid
   establishmentId String          @map("establishment_id") @db.Uuid
+  productCode     String          @default("MONARQUE_CONNECT") @map("product_code") @db.VarChar(64)
   number          String          @unique @db.VarChar(32)
   status          InvoiceStatus   @default(DRAFT)
   partyId         String?         @map("party_id") @db.Uuid
@@ -2696,14 +2714,17 @@ model Invoice {
   createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
   organization    Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  product         ProductCatalog  @relation(fields: [productCode], references: [code], onDelete: Restrict, map: "invoices_product_code_fkey")
   establishment   Establishment   @relation(fields: [establishmentId, organizationId], references: [id, organizationId], onDelete: Restrict)
   party           BusinessParty?  @relation(fields: [partyId, organizationId], references: [id, organizationId], onDelete: Restrict)
-  sourceOrder     SalesOrder?     @relation(fields: [sourceOrderId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  sourceOrder     SalesOrder?     @relation("SalesOrderInvoice", fields: [sourceOrderId, organizationId, productCode], references: [id, organizationId, productCode], onDelete: Restrict, map: "invoices_source_order_product_fkey")
   lines           InvoiceLine[]
   payments        PaymentRecord[]
 
   @@unique([id, organizationId])
+  @@unique([id, organizationId, productCode], map: "invoices_id_org_product_key")
   @@unique([organizationId, idempotencyKey])
+  @@index([organizationId, productCode, establishmentId, createdAt, id], map: "invoices_org_product_est_created_idx")
   @@index([organizationId, establishmentId, status, createdAt, id])
   @@index([organizationId, partyId, createdAt])
   @@map("invoices")
@@ -2740,6 +2761,7 @@ model PaymentRecord {
   id               String              @id @db.Uuid
   organizationId   String              @map("organization_id") @db.Uuid
   establishmentId  String              @map("establishment_id") @db.Uuid
+  productCode      String              @default("MONARQUE_CONNECT") @map("product_code") @db.VarChar(64)
   invoiceId        String              @map("invoice_id") @db.Uuid
   amount           Decimal             @db.Decimal(19, 4)
   currency         String              @db.Char(3)
@@ -2752,13 +2774,16 @@ model PaymentRecord {
   reversedAt       DateTime?           @map("reversed_at") @db.Timestamptz(6)
   recordedByUserId String?             @map("recorded_by_user_id") @db.Uuid
   organization     Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  product          ProductCatalog      @relation(fields: [productCode], references: [code], onDelete: Restrict, map: "payment_records_product_code_fkey")
   establishment    Establishment       @relation(fields: [establishmentId, organizationId], references: [id, organizationId], onDelete: Restrict)
-  invoice          Invoice             @relation(fields: [invoiceId, organizationId], references: [id, organizationId], onDelete: Restrict)
-  reversalOf       PaymentRecord?      @relation("PaymentReversal", fields: [reversalOfId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  invoice          Invoice             @relation(fields: [invoiceId, organizationId, productCode], references: [id, organizationId, productCode], onDelete: Restrict, map: "payment_records_invoice_product_fkey")
+  reversalOf       PaymentRecord?      @relation("PaymentReversal", fields: [reversalOfId, organizationId, productCode], references: [id, organizationId, productCode], onDelete: Restrict, map: "payment_records_reversal_product_fkey")
   reversals        PaymentRecord[]     @relation("PaymentReversal")
 
   @@unique([id, organizationId])
+  @@unique([id, organizationId, productCode], map: "payment_records_id_org_product_key")
   @@unique([organizationId, idempotencyKey])
+  @@index([organizationId, productCode, invoiceId, recordedAt, id], map: "payment_records_org_product_invoice_recorded_idx")
   @@index([organizationId, invoiceId, recordedAt, id])
   @@index([organizationId, status])
   @@map("payment_records")
