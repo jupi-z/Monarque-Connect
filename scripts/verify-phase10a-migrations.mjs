@@ -214,7 +214,7 @@ async function verifyLegacyLedgerProductProvenance(databaseUrl, ids) {
     const compatibilityOrderId = 'c4000000-0000-4000-8000-000000000012';
     await client.query(
       `INSERT INTO sales_orders (id, organization_id, establishment_id, number, currency, total_net, total_tax, total_gross, updated_at)
-       SELECT $1, organization_id, establishment_id, 'C4-MIGRATION-LEGACY-DEFAULT', 'USD', 1, 0, 1, now()
+       SELECT $1, organizations.id, establishments.id, 'C4-MIGRATION-LEGACY-DEFAULT', 'USD', 1, 0, 1, now()
        FROM organizations JOIN establishments ON establishments.organization_id = organizations.id
        WHERE organizations.id = $2 AND establishments.id = $3`,
       [compatibilityOrderId, ids.organization, ids.establishment],
