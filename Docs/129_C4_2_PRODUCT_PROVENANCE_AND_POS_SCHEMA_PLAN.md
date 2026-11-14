@@ -1,11 +1,11 @@
-# C4.2 — Provenance produit et schéma POS : plan de migration
+# C4.2 — Provenance produit et schéma POS : plan et preuves de tranche
 
-**Statut au 14/11/2026 : PLAN DE SCHÉMA — aucune migration ni modèle POS runtime n'est encore livré.**  
+**Statut au 15/11/2026 : C4.2a — provenance des ledgers implémentée dans la PR #193; C4.2b — modèles POS et sessions non démarrés.** La CI PR #193 [run 43649520460](https://github.com/jupi-z/Monarque-Connect/actions/runs/43649520460) a réussi sur le head `d6b1ec180425acf8b925a6327f3a5bfc8708e8e0`. La validation post-fusion reste à vérifier après fusion.
 **Contrat parent :** C4.1 fusionné par PR #191 au `main@dc41dd3eaa8e11ead45502ac9752b5e78c948c43`; CI post-fusion [run 43643293201](https://github.com/jupi-z/Monarque-Connect/actions/runs/43643293201) réussie.  
 **Suivi :** [issue #190](https://github.com/jupi-z/Monarque-Connect/issues/190).  
 **Normes :** [Docs/128](128_C4_POS_TRANSACTION_CONTRACT.md), [Docs/114](114_PHASE_10A5_BOUNDARY_INVARIANTS.md), D-02 et D-04.
 
-Ce document précise l'ordre expand/backfill/validation prévu avant toute migration C4.2. Il n'autorise ni une réécriture des ledgers existants, ni l'ouverture d'un second moteur de caisse, de vente ou de stock. Les structures proposées restent additives et doivent être vérifiées sur CI GitHub-hosted depuis base vide et les états historiques supportés.
+Ce document précise l'ordre expand/backfill/validation de C4.2. La première tranche, C4.2a, ajoute la provenance produit aux ledgers canoniques; les modèles d'orchestration POS restent à livrer dans une tranche distincte. Il n'autorise ni une réécriture des ledgers existants, ni l'ouverture d'un second moteur de caisse, de vente ou de stock. Les structures sont additives et sont vérifiées sur CI GitHub-hosted depuis base vide et les états historiques supportés.
 
 ## 1. Propriété des données
 
@@ -32,6 +32,8 @@ Ajouter un `productCode` non nul référencé à `product_catalog.code` sur :
 - `inventory_movements`.
 
 Valeur historique et défaut de compatibilité : `MONARQUE_CONNECT`. Cette valeur correspond au seul produit qui écrivait ces agrégats jusque-là. L'`Organization.defaultCurrency`, les IDs, les montants, les numéros, les statuts, les dates et les relations historiques restent inchangés. Les nouvelles commandes doivent toujours fixer le produit explicitement côté serveur; le défaut SQL protège seulement les écrivains legacy pendant la migration.
+
+Pour ce backfill, la migration introduit directement une colonne `NOT NULL DEFAULT 'MONARQUE_CONNECT'`. Le défaut constant attribue les lignes historiques de façon déterministe et préserve le comportement des anciens écrivains qui omettent encore ce champ. PostgreSQL 11+ applique un défaut constant sans réécrire les tuples existants; le runner CI utilise PostgreSQL 17. La compatibilité du moteur PostgreSQL d'un éventuel déploiement devra être vérifiée avant exécution. La preuve de migration crée des écritures historiques sous le schéma antérieur, applique la migration, puis vérifie leur attribution et le maintien du défaut legacy.
 
 Après ajout des colonnes :
 
@@ -85,23 +87,22 @@ Les index partiels sont réservés aux ressources actives et à l'unicité idemp
 
 Les migrations déjà fusionnées ne sont jamais modifiées.
 
-1. **Expand** : ajouter les colonnes nullable et tables; ajouter les relations Prisma sans supprimer de chemin historique.
-2. **Compatibilité** : mettre à jour les écritures legacy pour renseigner `MONARQUE_CONNECT`; conserver les réponses et filtres des API actuelles.
-3. **Backfill** : remplir les colonnes historiques en `MONARQUE_CONNECT` par lots reprenables, avec un journal de progression; vérifier `COUNT(*) WHERE product_code IS NULL` et les références orphelines.
-4. **Contraintes** : ajouter FKs `NOT VALID`, index, contraintes uniques et checks après détection de données conflictuelles; valider chaque contrainte.
-5. **Contract différé** : après preuve que tous les écrivains spécifient le produit, rendre les colonnes `NOT NULL` et le défaut uniquement une protection legacy documentée; aucun retrait de colonne historique.
+1. **Expand + attribution historique** : ajouter les colonnes avec un défaut constant et `NOT NULL`, puis les relations Prisma; les valeurs existantes sont attribuées à `MONARQUE_CONNECT` sans changement d'identifiant ni de contenu financier.
+2. **Compatibilité** : conserver les réponses et filtres des API actuelles; le défaut SQL protège les écrivains legacy. Toute nouvelle commande produit devra prendre le produit d'un contexte serveur autorisé.
+3. **Contraintes** : ajouter les FKs `NOT VALID`, index et clés uniques composites; vérifier les anti-joins sur les lignes historiques puis valider chaque contrainte.
+4. **Contract différé** : ne retirer aucun défaut ni chemin historique dans C4.2a. Toute évolution future supprimant ce défaut devra prouver que les écrivains legacy sont retirés et être livrée dans une migration additive séparée.
 
 Les tables d'orchestration vides peuvent être créées dans une migration distincte de l'attribution des ledgers afin de réduire le risque et de faciliter le rollback applicatif. Si un backfill ou une validation échoue, la migration s'arrête avant l'étape destructive (aucune étape destructive n'est prévue). Les corrections se font par reprise idempotente ou forward-fix; il n'y a pas de rollback de données.
 
-## 6. Preuves exigées avant fusion C4.2
+## 6. Preuves exigées pour les tranches C4.2
 
-- `prisma validate` et génération ; migration depuis une base vide ; upgrade de chaque baseline historique officiellement supportée ;
+- **C4.2a, PR #193 :** `prisma validate` et génération ; migration depuis une base vide ; upgrade de la baseline historique supportée ;
 - test PostgreSQL prouvant le backfill `MONARQUE_CONNECT` sur des ordres, factures, paiements, cash et mouvements de stock existants ;
 - insertion de produit inconnu rejetée par FK ; divergence produit facture/commande et paiement/facture rejetée ; IDs, montants, devise et réponses legacy inchangés ;
-- refus PostgreSQL des liens POS inter-tenant/inter-produit et des sessions ouvertes en doublon par compte/terminal/opérateur ;
+- **C4.2b, avant fusion :** refus PostgreSQL des liens POS inter-tenant/inter-produit et des sessions ouvertes en doublon par compte/terminal/opérateur ;
 - tests de reprise des backfills, index et contraintes, plus intégrité Outbox/audit historiques ;
 - contrats OpenAPI historiques, tests Sales/Cash/Inventory/Billing et tests de scope C1/C2 ;
-- CI GitHub-hosted complète sur PR puis sur le commit fusionné.
+- CI GitHub-hosted complète sur chaque PR puis sur le commit fusionné. Pour C4.2a, la CI PR est verte; le contrôle post-fusion reste en attente.
 
 Les migrations C4.2 ne prouvent ni une transaction POS de bout en bout ni la clôture de caisse fonctionnelle. Celles-ci restent C4.3/C4.4. Aucun résultat de migration de production n'est déclaré.
 
@@ -110,8 +111,9 @@ Les migrations C4.2 ne prouvent ni une transaction POS de bout en bout ni la cl�
 | Élément | État |
 |---|---|
 | C4.1 contrat et OpenAPI proposée | FROZEN; PR #191 et CI post-fusion vérifiées |
-| Plan modèle/contraintes C4.2 | DÉFINI dans ce document |
-| Migration Prisma C4.2 | NOT STARTED |
+| C4.2a — provenance produit des cinq ledgers | IMPLÉMENTÉ dans PR #193; migration PostgreSQL et tests d'upgrade réussis en CI PR; post-merge NOT RUN |
+| Plan des modèles/contraintes POS C4.2b | DÉFINI dans ce document |
+| Migration Prisma POS C4.2b | NOT STARTED |
 | Modèles POS / services runtime | NOT STARTED |
-| Tests PostgreSQL C4.2 | NOT RUN |
+| Tests PostgreSQL POS C4.2b | NOT RUN |
 | Paiement PSP réel, fiscalité officielle, production | NON CONFIGURÉS / GATES EXTERNES |

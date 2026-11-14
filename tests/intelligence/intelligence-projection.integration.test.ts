@@ -9,6 +9,7 @@ import { createDomainEvent } from '../../src/events/domain-event.factory.js';
 import { OutboxRepository, type ClaimedOutboxEvent, type EventDbClient } from '../../src/events/outbox.repository.js';
 import { PrismaOutboxWriter } from '../../src/events/prisma-outbox.writer.js';
 import { createTestPool } from '../events/test-database.js';
+import { seedReferenceData } from '../../prisma/seed.js';
 
 const observedAt = new Date('2026-10-21T12:00:00.000Z');
 const activityDay = new Date('2026-10-05T00:00:00.000Z');
@@ -31,6 +32,7 @@ describe('Intelligence projections (PostgreSQL)', () => {
     process.env.DATABASE_URL = connectionString;
     prisma = new PrismaService({ getOrThrow: () => connectionString } as never);
     await prisma.$connect();
+    await seedReferenceData(prisma);
     calculator = new MetricCalculatorService(prisma);
     projection = new IntelligenceProjectionService(prisma, calculator, new PrismaOutboxWriter());
     consumer = new IntelligenceConsumer(prisma, projection);
@@ -218,8 +220,8 @@ describe('Intelligence projections (PostgreSQL)', () => {
 
   async function insertInvoice(status: 'ISSUED' | 'PAID'): Promise<void> {
     await pool.query(
-      `INSERT INTO invoices (id, organization_id, establishment_id, number, status, currency, issued_at, due_at, total_net, total_tax, total_gross, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, 'EUR', $6, $7, 100.0000, 25.5000, 125.5000, now(), now())`,
+      `INSERT INTO invoices (id, organization_id, establishment_id, product_code, number, status, currency, issued_at, due_at, total_net, total_tax, total_gross, created_at, updated_at)
+       VALUES ($1, $2, $3, 'MONARQUE_CONNECT', $4, $5, 'EUR', $6, $7, 100.0000, 25.5000, 125.5000, now(), now())`,
       [invoiceId, organizationId, establishmentId, `INV-${invoiceId.slice(0, 8)}`, status, activityDay, new Date('2026-10-10T00:00:00.000Z')],
     );
   }
