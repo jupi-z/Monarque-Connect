@@ -8,7 +8,9 @@ Périmètre : architecture backend, DB, migrations, auth, tenancy, establishment
 
 Ce workstream n'est pas à choisir par un autre contributeur sauf accord explicite.
 
-## Workstreams ouverts à `@Gabby344`
+## Workstreams non attribués
+
+Le retrait de Gabby344 du projet a été confirmé par le propriétaire le 14/11/2026. Aucun workstream ci-dessous n'est actuellement attribué à un collaborateur. Une attribution future exige une invitation et un périmètre explicitement approuvés.
 
 ### A — Business Web Client — priorité recommandée
 Application principale pour les entreprises. Dépôt séparé. Consomme exclusivement OpenAPI et construit sa navigation depuis `capabilities`.
@@ -35,7 +37,7 @@ SDK généré, mocks OpenAPI, exemples d'intégration, documentation client.
 
 ## Procédure
 
-`@Gabby344` choisit :
+Un futur contributeur choisit, après attribution :
 - 1 workstream principal ;
 - un périmètre précis ;
 - un premier jalon ;

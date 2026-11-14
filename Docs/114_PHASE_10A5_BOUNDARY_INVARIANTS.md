@@ -1,6 +1,6 @@
 # 114 — Invariants normatifs des frontières du Core partagé (Phase 10A.5)
 
-**Statut : D-01 à D-10 acceptées par le propriétaire pour l'architecture et le séquencement.** Ce document reste normatif; C1.1–C1.4 sont livrés avec les preuves référencées. C2 est autorisé et suivi par [Docs/120](120_C2_EXECUTION_STATUS.md) et l'issue #163; C3–C8 / 10B–12 restent hors autorisation. Aucune migration, API, intégration OIDC runtime ou aptitude à la production n'est acquise du seul fait de ce texte. Les phases 0–10A et FairScale 9.5/9.6 conservent leurs contrats existants.
+**Statut au 14/11/2026 : D-01 à D-10 acceptées; C0–C3 sont techniquement clôturés avec preuves. C4 est autorisé pour cadrage contractuel, puis exécution par lots après gel et validation des contrats; aucune migration ni fonctionnalité POS n'est encore déclarée livrée. C5–C8 et 10B–12 ne sont pas ouverts par le présent cadrage.** Les phases 0–10A et FairScale 9.5/9.6 conservent leurs contrats existants.
 
 La vérification de la baseline et les écarts du code avant migration sont consignés dans [Docs/115 — audit C0](115_PHASE_10A5_C0_CODEBASE_AUDIT.md). Les APIs et modèles non encore livrés restent `PLANNED` jusqu'à leur implémentation et leurs tests. Baseline initiale auditée : `0df3c0934effa0fef42d7073b759f5758e8c831e`; l'addendum de Docs/115 distingue cette baseline historique de l'état C1 actuel. C0 est accepté et clos après fusion et CI post-fusion; cela ne certifie que le cadrage architectural.
 
@@ -104,7 +104,7 @@ La vérification de la baseline et les écarts du code avant migration sont cons
 
 | Décision | État | Portée et gate restant |
 |---|---|---|
-| D-01 Visibilité et propriété intellectuelle | DECIDED / ACCEPTED | Dépôt public intentionnel, Core propriétaire. Pas de licence OSS nouvelle; notice existante reste soumise à revue juridique; secrets/scans/protections maintenus. |
+| D-01 Visibilité et propriété intellectuelle | DECIDED / ACCEPTED | Dépôt privé selon décision du propriétaire du 14/11/2026; Core propriétaire. Pas de licence OSS nouvelle; notice existante reste soumise à revue juridique; secrets/scans/protections maintenus. |
 | D-02 Multi-produits et abonnements | DECIDED / ACCEPTED | Registre stable serveur, codes `MONARQUE_CONNECT` et `ZAMUREK`; un abonnement effectif max par org/produit, exclusion de périodes par produit; resolver legacy Connect et nouveau resolver explicite. Tarif ZAMUREK 7 USD hypothèse inactive. Contrat C1: Docs/116. |
 | D-03 Monarque Auth / identité | DECIDED / ACCEPTED | Mapping durable `(issuer, subject) → internalUserId`, association explicite, pas de rapprochement email, sessions legacy coexistantes. Implémentation C2 uniquement. |
 | D-04 POS et finance | DECIDED / ACCEPTED | `ConfirmPosSale` possède une transaction SQL, écritures canoniques/Outbox, PSP et impression hors transaction, compensations append-only. Implémentation C4 uniquement. |

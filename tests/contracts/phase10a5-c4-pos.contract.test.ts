@@ -1,0 +1,107 @@
+import { readFile } from 'node:fs/promises';
+import { parse } from 'yaml';
+import { describe, expect, it } from 'vitest';
+
+type Schema = {
+  type?: string | string[];
+  required?: string[];
+  properties?: Record<string, Schema>;
+  additionalProperties?: boolean;
+  pattern?: string;
+  format?: string;
+};
+type Parameter = { $ref?: string; name?: string; in?: string; required?: boolean };
+type Operation = {
+  operationId?: string;
+  description?: string;
+  parameters?: Parameter[];
+  requestBody?: { required?: boolean; content?: Record<string, { schema?: Schema }> };
+  responses?: Record<string, { $ref?: string; content?: Record<string, { schema?: Schema }> }>;
+};
+type PathItem = { parameters?: Parameter[]; get?: Operation; post?: Operation };
+type Contract = {
+  info: { 'x-contract-status'?: string };
+  servers: Array<{ url: string }>;
+  paths: Record<string, PathItem>;
+  components: { parameters: Record<string, Parameter>; schemas: Record<string, Schema> };
+};
+
+async function loadContract(): Promise<Contract> {
+  return parse(await readFile(new URL('../../contracts/phase10a5-c4-pos-proposed.openapi.yaml', import.meta.url), 'utf8')) as Contract;
+}
+
+function required<T>(value: T | undefined, label: string): T {
+  if (value === undefined) throw new Error(`Missing proposed contract element ${label}`);
+  return value;
+}
+
+function operation(contract: Contract, method: 'get' | 'post', path: string): Operation & { parameters?: Parameter[] } {
+  const pathItem = contract.paths[path];
+  if (!pathItem) throw new Error(`Missing proposed path ${path}`);
+  const result = pathItem[method];
+  if (!result) throw new Error(`Missing proposed operation ${method} ${path}`);
+  return { ...result, parameters: [...(pathItem.parameters ?? []), ...(result.parameters ?? [])] };
+}
+
+describe('C4 proposed POS contract', () => {
+  it('is explicitly proposed and uses the canonical API prefix', async () => {
+    const contract = await loadContract();
+    expect(contract.info['x-contract-status']).toBe('proposed');
+    expect(contract.servers).toEqual([{ url: '/api/v1' }]);
+  });
+
+  it('requires an idempotency key and documents complete HTTP outcomes for sale confirmation', async () => {
+    const contract = await loadContract();
+    const sale = operation(contract, 'post', '/organizations/{organizationId}/pos/sales/confirm');
+    expect(sale.operationId).toBe('confirmPosSale');
+    expect(sale.parameters?.map((parameter) => parameter.$ref)).toContain('#/components/parameters/IdempotencyKey');
+    expect(sale.requestBody?.required).toBe(true);
+    for (const status of ['200', '201', '400', '401', '403', '404', '409', '422']) {
+      expect(sale.responses?.[status], `Missing response ${status}`).toBeDefined();
+    }
+  });
+
+  it('does not accept client-authored financial authorities', async () => {
+    const contract = await loadContract();
+    const schema = required(contract.components.schemas.ConfirmPosSale, 'schema ConfirmPosSale');
+    expect(schema.additionalProperties).toBe(false);
+    const properties = schema.properties ?? {};
+    for (const forbidden of ['amountDue', 'total', 'unitPrice', 'discount', 'taxRate', 'fxRate', 'currency']) {
+      expect(properties[forbidden], `${forbidden} must not be client-authoritative`).toBeUndefined();
+    }
+    expect(schema.required).toEqual(expect.arrayContaining(['productCode', 'establishmentId', 'terminalId', 'cashSessionId', 'lines', 'tender']));
+  });
+
+  it('references immutable pricing quote snapshots and decimal string tenders', async () => {
+    const contract = await loadContract();
+    const line = required(contract.components.schemas.ConfirmPosSaleLine, 'schema ConfirmPosSaleLine');
+    expect(line.required).toContain('pricingQuoteId');
+    expect(line.properties?.pricingQuoteId?.format).toBe('uuid');
+    const cashTender = required(contract.components.schemas.CashTender, 'schema CashTender');
+    const amount = cashTender.properties?.amountTendered;
+    expect(amount?.type).toBe('string');
+    expect(amount?.pattern).toContain('\\.');
+  });
+
+  it('returns references to canonical Sales, Invoice, Payment and Cash records', async () => {
+    const contract = await loadContract();
+    const result = required(contract.components.schemas.PosSaleResult, 'schema PosSaleResult');
+    expect(result.required).toEqual(expect.arrayContaining(['salesOrderId', 'invoiceId', 'paymentRecordId', 'cashMovementId', 'amountDue', 'amountTendered', 'changeDue']));
+    for (const field of ['salesOrderId', 'invoiceId', 'paymentRecordId', 'cashMovementId']) {
+      expect(result.properties?.[field]?.format).toBe('uuid');
+    }
+  });
+
+  it('defines cash session lifecycle and opening count without a ledger write', async () => {
+    const contract = await loadContract();
+    expect(operation(contract, 'get', '/organizations/{organizationId}/pos/terminals').operationId).toBe('listPosTerminals');
+    expect(operation(contract, 'post', '/organizations/{organizationId}/pos/terminals').operationId).toBe('createPosTerminal');
+    expect(operation(contract, 'post', '/organizations/{organizationId}/pos/terminals/{terminalId}/deactivate').operationId).toBe('deactivatePosTerminal');
+    expect(operation(contract, 'post', '/organizations/{organizationId}/pos/sessions').operationId).toBe('openPosCashSession');
+    expect(operation(contract, 'get', '/organizations/{organizationId}/pos/sessions').operationId).toBe('listPosCashSessions');
+    expect(operation(contract, 'post', '/organizations/{organizationId}/pos/sessions/{cashSessionId}/close').operationId).toBe('closePosCashSession');
+    const sessions = required(contract.paths['/organizations/{organizationId}/pos/sessions'], 'path POS sessions');
+    const openSession = required(sessions.post, 'operation open POS cash session');
+    expect(openSession.description).toContain('does not create a CashMovement');
+  });
+});
