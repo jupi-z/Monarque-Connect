@@ -30,6 +30,11 @@ async function loadContract(): Promise<Contract> {
   return parse(await readFile(new URL('../../contracts/phase10a5-c4-pos-proposed.openapi.yaml', import.meta.url), 'utf8')) as Contract;
 }
 
+function required<T>(value: T | undefined, label: string): T {
+  if (value === undefined) throw new Error(`Missing proposed contract element ${label}`);
+  return value;
+}
+
 function operation(contract: Contract, method: 'get' | 'post', path: string): Operation & { parameters?: Parameter[] } {
   const pathItem = contract.paths[path];
   if (!pathItem) throw new Error(`Missing proposed path ${path}`);
@@ -58,7 +63,7 @@ describe('C4 proposed POS contract', () => {
 
   it('does not accept client-authored financial authorities', async () => {
     const contract = await loadContract();
-    const schema = contract.components.schemas.ConfirmPosSale;
+    const schema = required(contract.components.schemas.ConfirmPosSale, 'schema ConfirmPosSale');
     expect(schema.additionalProperties).toBe(false);
     const properties = schema.properties ?? {};
     for (const forbidden of ['amountDue', 'total', 'unitPrice', 'discount', 'taxRate', 'fxRate', 'currency']) {
@@ -69,17 +74,18 @@ describe('C4 proposed POS contract', () => {
 
   it('references immutable pricing quote snapshots and decimal string tenders', async () => {
     const contract = await loadContract();
-    const line = contract.components.schemas.ConfirmPosSaleLine;
+    const line = required(contract.components.schemas.ConfirmPosSaleLine, 'schema ConfirmPosSaleLine');
     expect(line.required).toContain('pricingQuoteId');
     expect(line.properties?.pricingQuoteId?.format).toBe('uuid');
-    const amount = contract.components.schemas.CashTender.properties?.amountTendered;
+    const cashTender = required(contract.components.schemas.CashTender, 'schema CashTender');
+    const amount = cashTender.properties?.amountTendered;
     expect(amount?.type).toBe('string');
     expect(amount?.pattern).toContain('\\.');
   });
 
   it('returns references to canonical Sales, Invoice, Payment and Cash records', async () => {
     const contract = await loadContract();
-    const result = contract.components.schemas.PosSaleResult;
+    const result = required(contract.components.schemas.PosSaleResult, 'schema PosSaleResult');
     expect(result.required).toEqual(expect.arrayContaining(['salesOrderId', 'invoiceId', 'paymentRecordId', 'cashMovementId', 'amountDue', 'amountTendered', 'changeDue']));
     for (const field of ['salesOrderId', 'invoiceId', 'paymentRecordId', 'cashMovementId']) {
       expect(result.properties?.[field]?.format).toBe('uuid');
@@ -94,6 +100,8 @@ describe('C4 proposed POS contract', () => {
     expect(operation(contract, 'post', '/organizations/{organizationId}/pos/sessions').operationId).toBe('openPosCashSession');
     expect(operation(contract, 'get', '/organizations/{organizationId}/pos/sessions').operationId).toBe('listPosCashSessions');
     expect(operation(contract, 'post', '/organizations/{organizationId}/pos/sessions/{cashSessionId}/close').operationId).toBe('closePosCashSession');
-    expect(contract.paths['/organizations/{organizationId}/pos/sessions'].post.description).toContain('does not create a CashMovement');
+    const sessions = required(contract.paths['/organizations/{organizationId}/pos/sessions'], 'path POS sessions');
+    const openSession = required(sessions.post, 'operation open POS cash session');
+    expect(openSession.description).toContain('does not create a CashMovement');
   });
 });
