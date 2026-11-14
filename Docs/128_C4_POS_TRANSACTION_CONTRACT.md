@@ -150,7 +150,8 @@ Chaque tranche aura une PR dédiée, CI GitHub-hosted verte, fusion contrôlée 
 |---|---|---|
 | C4.1 | Contrat normatif, matrice d'autorisations, OpenAPI proposé, issue de suivi | DONE; PR #191 fusionnée, CI PR et post-fusion vertes; aucune migration |
 | C4.2a | Additif de product provenance sur ventes, paiements, mouvements de caisse et de stock | DONE; PR #193 fusionnée, CI PR #43650452436 et post-fusion #43651147283 vertes |
-| C4.2b | Modèles terminal/session/sale/tender, migration expand/constraints | C4.2a; base vide + upgrade, contraintes composites et stratégie forward-fix |
+| C4.2b.1 | Modèles terminal/session, contraintes de sessions ouvertes et provenance cash de session | C4.2a; base vide + upgrade, scopes composites et preuves PostgreSQL |
+| C4.2b.2 | Modèles sale/lines/tenders et relations Cash/Inventory | C4.2b.1; base vide + upgrade, contraintes inter-agrégats et stratégie forward-fix |
 | C4.3 | Ports transactionnels internes Sales/Invoice/Payment/Cash/Inventory; création/ouverture/fermeture de sessions | C4.2; tests PostgreSQL, scopes, concurrence, idempotence |
 | C4.4 | `ConfirmPosSale` cash synchrone alimenté par quotes C3; écriture atomique complète | C4.3; tests HTTP E2E, isolation, stock/caisse, audit/Outbox et doubles concurrents |
 | C4.5 | Retours/remboursements append-only, réconciliation session, états de reprise | C4.4; règles d'approbation et scénarios de panne testés |
