@@ -557,6 +557,16 @@ enum CashAccountStatus {
   INACTIVE
 }
 
+enum PosTerminalStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum CashSessionStatus {
+  OPEN
+  CLOSED
+}
+
 enum CashMovementDirection {
   IN
   OUT
@@ -719,6 +729,9 @@ model User {
   createdExpenses                   Expense[]
   createdCashAccounts               CashAccount[]
   createdCashMovements              CashMovement[]
+  createdPosTerminals               PosTerminal[]                         @relation("PosTerminalCreatedBy")
+  posSessionsAsOperator             CashSession[]                         @relation("CashSessionOperator")
+  posSessionsClosed                 CashSession[]                         @relation("CashSessionClosedBy")
   createdMessagingConversations     Conversation[]                        @relation("MessagingConversationCreatedBy")
   messagingOrganizationParticipants ConversationOrganizationParticipant[] @relation("MessagingOrganizationParticipantCreatedBy")
   messagingUserParticipants         ConversationUserParticipant[]         @relation("MessagingUserParticipantUser")
@@ -865,6 +878,8 @@ model ProductCatalog {
   commercialDiscountRuleVersions CommercialDiscountRuleVersion[]
   pricingTaxContextVersions PricingTaxContextVersion[]
   pricingQuotes PricingQuote[]
+  posTerminals  PosTerminal[]
+  cashSessions  CashSession[]
   salesOrders   SalesOrder[]
   invoices      Invoice[]
   paymentRecords PaymentRecord[]
@@ -1205,6 +1220,8 @@ model Organization {
   expenseIdempotencyKeys            ExpenseIdempotencyKey[]
   cashAccounts                      CashAccount[]
   cashMovements                     CashMovement[]
+  posTerminals                      PosTerminal[]
+  cashSessions                      CashSession[]
   cashAccountIdempotencyKeys        CashAccountIdempotencyKey[]
   cashMovementIdempotencyKeys       CashMovementIdempotencyKey[]
   purchaseIdempotencyKeys           PurchaseIdempotencyKey[]
@@ -1716,6 +1733,8 @@ model Establishment {
   expenses                          Expense[]
   cashAccounts                      CashAccount[]
   cashMovements                     CashMovement[]
+  posTerminals                      PosTerminal[]
+  cashSessions                      CashSession[]
   projects                          Project[]
   documents                         Document[]
   messagingOrganizationParticipants ConversationOrganizationParticipant[]
@@ -1817,11 +1836,72 @@ model CashAccount {
   createdByUser   User                        @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
   movements       CashMovement[]
   idempotencyKeys CashAccountIdempotencyKey[]
+  sessions        CashSession[]
 
   @@unique([id, organizationId])
+  @@unique([id, organizationId, establishmentId, currency], map: "cash_accounts_id_org_est_currency_key")
   @@unique([organizationId, code])
   @@index([organizationId, establishmentId, status, createdAt, id])
   @@map("cash_accounts")
+}
+
+model PosTerminal {
+  id              String            @id @db.Uuid
+  organizationId  String            @map("organization_id") @db.Uuid
+  establishmentId String            @map("establishment_id") @db.Uuid
+  productCode     String            @map("product_code") @db.VarChar(64)
+  code            String            @db.VarChar(64)
+  displayName     String            @map("display_name") @db.VarChar(160)
+  status          PosTerminalStatus @default(ACTIVE)
+  createdByUserId String            @map("created_by_user_id") @db.Uuid
+  createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organization    Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  establishment   Establishment     @relation(fields: [establishmentId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  product         ProductCatalog    @relation(fields: [productCode], references: [code], onDelete: Restrict)
+  createdByUser   User              @relation("PosTerminalCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  sessions        CashSession[]
+
+  @@unique([organizationId, productCode, code], map: "pos_terminals_org_product_code_key")
+  @@unique([id, organizationId, establishmentId, productCode], map: "pos_terminals_id_org_est_product_key")
+  @@index([organizationId, productCode, establishmentId, status, createdAt, id], map: "pos_terminals_org_product_est_status_created_idx")
+  @@map("pos_terminals")
+}
+
+model CashSession {
+  id                    String            @id @db.Uuid
+  organizationId        String            @map("organization_id") @db.Uuid
+  establishmentId       String            @map("establishment_id") @db.Uuid
+  productCode           String            @map("product_code") @db.VarChar(64)
+  terminalId            String            @map("terminal_id") @db.Uuid
+  cashAccountId         String            @map("cash_account_id") @db.Uuid
+  operatorUserId        String            @map("operator_user_id") @db.Uuid
+  currency              String            @db.Char(3)
+  openingCount          Decimal           @map("opening_count") @db.Decimal(19, 4)
+  openedAt              DateTime          @map("opened_at") @db.Timestamptz(6)
+  status                CashSessionStatus @default(OPEN)
+  expectedClosingAmount Decimal?          @map("expected_closing_amount") @db.Decimal(19, 4)
+  countedClosingAmount  Decimal?          @map("counted_closing_amount") @db.Decimal(19, 4)
+  closingVariance       Decimal?          @map("closing_variance") @db.Decimal(19, 4)
+  closedAt              DateTime?         @map("closed_at") @db.Timestamptz(6)
+  closedByUserId        String?           @map("closed_by_user_id") @db.Uuid
+  createdAt             DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organization          Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  establishment         Establishment     @relation(fields: [establishmentId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  product               ProductCatalog    @relation(fields: [productCode], references: [code], onDelete: Restrict)
+  terminal              PosTerminal       @relation(fields: [terminalId, organizationId, establishmentId, productCode], references: [id, organizationId, establishmentId, productCode], onDelete: Restrict, map: "cash_sessions_terminal_scope_fkey")
+  cashAccount           CashAccount       @relation(fields: [cashAccountId, organizationId, establishmentId, currency], references: [id, organizationId, establishmentId, currency], onDelete: Restrict, map: "cash_sessions_cash_account_scope_fkey")
+  operatorUser          User              @relation("CashSessionOperator", fields: [operatorUserId], references: [id], onDelete: Restrict)
+  closedByUser          User?             @relation("CashSessionClosedBy", fields: [closedByUserId], references: [id], onDelete: Restrict)
+  movements             CashMovement[]
+
+  @@unique([id, organizationId, establishmentId, productCode], map: "cash_sessions_id_org_est_product_key")
+  @@unique([id, organizationId, establishmentId, productCode, cashAccountId], map: "cash_sessions_id_scope_product_account_key")
+  @@unique([id, organizationId, establishmentId, productCode, cashAccountId, currency], map: "cash_sessions_id_scope_product_account_currency_key")
+  @@index([organizationId, productCode, establishmentId, status, openedAt, id], map: "cash_sessions_org_product_est_status_opened_idx")
+  @@index([organizationId, cashAccountId, openedAt, id], map: "cash_sessions_org_account_opened_idx")
+  @@map("cash_sessions")
 }
 
 model CashAccountIdempotencyKey {
@@ -1847,6 +1927,7 @@ model CashMovement {
   organizationId      String                       @map("organization_id") @db.Uuid
   establishmentId     String                       @map("establishment_id") @db.Uuid
   cashAccountId       String                       @map("cash_account_id") @db.Uuid
+  cashSessionId       String?                      @map("cash_session_id") @db.Uuid
   productCode         String                       @default("MONARQUE_CONNECT") @map("product_code") @db.VarChar(64)
   direction           CashMovementDirection
   amount              Decimal                      @db.Decimal(19, 4)
@@ -1864,6 +1945,7 @@ model CashMovement {
   product             ProductCatalog               @relation(fields: [productCode], references: [code], onDelete: Restrict, map: "cash_movements_product_code_fkey")
   establishment       Establishment                @relation(fields: [establishmentId, organizationId], references: [id, organizationId], onDelete: Restrict)
   cashAccount         CashAccount                  @relation(fields: [cashAccountId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  cashSession         CashSession?                 @relation(fields: [cashSessionId, organizationId, establishmentId, productCode, cashAccountId, currency], references: [id, organizationId, establishmentId, productCode, cashAccountId, currency], onDelete: Restrict, map: "cash_movements_session_scope_fkey")
   createdByUser       User                         @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
   correctedMovement   CashMovement?                @relation("CashMovementCorrection", fields: [correctedMovementId, organizationId], references: [id, organizationId], onDelete: Restrict)
   correction          CashMovement?                @relation("CashMovementCorrection")
@@ -1877,6 +1959,7 @@ model CashMovement {
   @@index([organizationId, establishmentId, occurredAt, id])
   @@index([organizationId, sourceType, sourceId])
   @@index([organizationId, transferId])
+  @@index([organizationId, cashSessionId, occurredAt, id], map: "cash_movements_org_session_occurred_idx")
   @@map("cash_movements")
 }
 

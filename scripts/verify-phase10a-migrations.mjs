@@ -229,6 +229,113 @@ async function verifyLegacyLedgerProductProvenance(databaseUrl, ids) {
   }
 }
 
+async function verifyCashSessionSchema(databaseUrl, ids) {
+  const pool = new Pool({ connectionString: databaseUrl });
+  const client = await pool.connect();
+  const extra = {
+    user: 'c4000000-0000-4000-8000-000000000021',
+    user2: 'c4000000-0000-4000-8000-000000000022',
+    account: 'c4000000-0000-4000-8000-000000000023',
+    terminal: 'c4000000-0000-4000-8000-000000000024',
+    terminal2: 'c4000000-0000-4000-8000-000000000025',
+    zamurekTerminal: 'c4000000-0000-4000-8000-000000000026',
+    session: 'c4000000-0000-4000-8000-000000000027',
+    movement: 'c4000000-0000-4000-8000-000000000028',
+  };
+  const insertSession = async ({ id, terminalId, cashAccountId, operatorUserId, productCode = 'MONARQUE_CONNECT', currency = 'USD', establishmentId = ids.establishment, status = 'OPEN', closingValues = null }) => {
+    const values = closingValues ?? [null, null, null, null, null];
+    return client.query(
+      `INSERT INTO cash_sessions (id, organization_id, establishment_id, product_code, terminal_id, cash_account_id, operator_user_id, currency, opening_count, opened_at, status, expected_closing_amount, counted_closing_amount, closing_variance, closed_at, closed_by_user_id, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0, now(), $9, $10, $11, $12, $13, $14, now())`,
+      [id, ids.organization, establishmentId, productCode, terminalId, cashAccountId, operatorUserId, currency, status, ...values],
+    );
+  };
+  const expectRejected = async (label, expectedCode, operation) => {
+    await client.query('BEGIN');
+    let rejected = false;
+    try { await operation(); }
+    catch (error) {
+      rejected = error.code === expectedCode;
+      if (!rejected) throw error;
+    } finally { await client.query('ROLLBACK'); }
+    if (!rejected) throw new Error(`C4.2b database did not reject ${label} with ${expectedCode}`);
+  };
+
+  try {
+    await client.query('BEGIN');
+    await client.query(
+      `INSERT INTO users (id, email, normalized_email, password_hash, first_name, last_name, updated_at)
+       VALUES ($1, $2, $2, 'migration-proof-only', 'C4', 'Operator Two', now()),
+              ($3, $4, $4, 'migration-proof-only', 'C4', 'Operator Three', now())`,
+      [extra.user, `c4-migration-${extra.user}@example.invalid`, extra.user2, `c4-migration-${extra.user2}@example.invalid`],
+    );
+    await client.query(
+      `INSERT INTO cash_accounts (id, organization_id, establishment_id, code, name, currency, created_by_user_id, updated_at)
+       VALUES ($1, $2, $3, 'C4-MIGRATION-SECOND', 'C4 second drawer', 'USD', $4, now())`,
+      [extra.account, ids.organization, ids.establishment, ids.user],
+    );
+    await client.query(
+      `INSERT INTO pos_terminals (id, organization_id, establishment_id, product_code, code, display_name, created_by_user_id, updated_at)
+       VALUES ($1, $2, $3, 'MONARQUE_CONNECT', 'C4-TERMINAL-1', 'C4 terminal one', $4, now()),
+              ($5, $2, $3, 'MONARQUE_CONNECT', 'C4-TERMINAL-2', 'C4 terminal two', $4, now()),
+              ($6, $2, $3, 'ZAMUREK', 'C4-TERMINAL-Z', 'C4 ZAMUREK terminal', $4, now())`,
+      [extra.terminal, ids.organization, ids.establishment, ids.user, extra.terminal2, extra.zamurekTerminal],
+    );
+    await insertSession({ id: extra.session, terminalId: extra.terminal, cashAccountId: ids.cashAccount, operatorUserId: ids.user });
+    await client.query('COMMIT');
+
+    await expectRejected('second open session for the same physical account', '23505', () => insertSession({
+      id: 'c4000000-0000-4000-8000-000000000031', terminalId: extra.terminal2, cashAccountId: ids.cashAccount, operatorUserId: extra.user,
+    }));
+    await expectRejected('second open session for the same terminal', '23505', () => insertSession({
+      id: 'c4000000-0000-4000-8000-000000000032', terminalId: extra.terminal, cashAccountId: extra.account, operatorUserId: extra.user,
+    }));
+    await expectRejected('second open session for the same operator', '23505', () => insertSession({
+      id: 'c4000000-0000-4000-8000-000000000033', terminalId: extra.terminal2, cashAccountId: extra.account, operatorUserId: ids.user,
+    }));
+    await expectRejected('session product/terminal mismatch', '23503', () => insertSession({
+      id: 'c4000000-0000-4000-8000-000000000034', terminalId: extra.terminal, cashAccountId: ids.cashAccount, operatorUserId: extra.user, productCode: 'ZAMUREK',
+    }));
+    await expectRejected('session currency/account mismatch', '23503', () => insertSession({
+      id: 'c4000000-0000-4000-8000-000000000035', terminalId: extra.terminal2, cashAccountId: extra.account, operatorUserId: extra.user, currency: 'EUR',
+    }));
+    await expectRejected('closed session without close evidence', '23514', () => insertSession({
+      id: 'c4000000-0000-4000-8000-000000000036', terminalId: extra.terminal2, cashAccountId: extra.account, operatorUserId: extra.user, status: 'CLOSED',
+    }));
+    await expectRejected('inconsistent closing variance', '23514', () => insertSession({
+      id: 'c4000000-0000-4000-8000-000000000037', terminalId: extra.terminal2, cashAccountId: extra.account, operatorUserId: extra.user,
+      status: 'CLOSED', closingValues: ['100', '90', '2', new Date(), extra.user],
+    }));
+
+    await client.query(
+      `INSERT INTO cash_movements (id, organization_id, establishment_id, cash_account_id, product_code, cash_session_id, direction, amount, currency, occurred_at, reason, created_by_user_id)
+       VALUES ($1, $2, $3, $4, 'MONARQUE_CONNECT', $5, 'IN', 1, 'USD', now(), 'C4.2b session link proof', $6)`,
+      [extra.movement, ids.organization, ids.establishment, ids.cashAccount, extra.session, ids.user],
+    );
+    await expectRejected('cash movement session from a different product', '23503', () => client.query(
+      `INSERT INTO cash_movements (id, organization_id, establishment_id, cash_account_id, product_code, cash_session_id, direction, amount, currency, occurred_at, reason, created_by_user_id)
+       VALUES ('c4000000-0000-4000-8000-000000000038', $1, $2, $3, 'ZAMUREK', $4, 'IN', 1, 'USD', now(), 'invalid C4.2b scope proof', $5)`,
+      [ids.organization, ids.establishment, extra.account, extra.session, ids.user],
+    ));
+    await expectRejected('cash movement session attached to another drawer', '23503', () => client.query(
+      `INSERT INTO cash_movements (id, organization_id, establishment_id, cash_account_id, product_code, cash_session_id, direction, amount, currency, occurred_at, reason, created_by_user_id)
+       VALUES ('c4000000-0000-4000-8000-000000000039', $1, $2, $3, 'MONARQUE_CONNECT', $4, 'IN', 1, 'USD', now(), 'invalid C4.2b account proof', $5)`,
+      [ids.organization, ids.establishment, extra.account, extra.session, ids.user],
+    ));
+    await expectRejected('cash movement currency differs from the session', '23503', () => client.query(
+      `INSERT INTO cash_movements (id, organization_id, establishment_id, cash_account_id, product_code, cash_session_id, direction, amount, currency, occurred_at, reason, created_by_user_id)
+       VALUES ('c4000000-0000-4000-8000-000000000040', $1, $2, $3, 'MONARQUE_CONNECT', $4, 'IN', 1, 'EUR', now(), 'invalid C4.2b currency proof', $5)`,
+      [ids.organization, ids.establishment, ids.cashAccount, extra.session, ids.user],
+    ));
+  } catch (error) {
+    try { await client.query('ROLLBACK'); } catch {}
+    throw error;
+  } finally {
+    client.release();
+    await pool.end();
+  }
+}
+
 async function structuralProof(databaseUrl) {
   const pool = new Pool({ connectionString: databaseUrl });
   try {
@@ -646,8 +753,9 @@ try {
   const c4AfterCounts = await sourceCounts(databaseUrls.c4Upgrade);
   if (JSON.stringify(c4BeforeCounts) !== JSON.stringify(c4AfterCounts)) throw new Error('C4 product provenance migration changed historical source-table row counts');
   await verifyLegacyLedgerProductProvenance(databaseUrls.c4Upgrade, legacyLedgerIds);
+  await verifyCashSessionSchema(databaseUrls.c4Upgrade, legacyLedgerIds);
 
-  console.log(`Phase 10A.5 migration proof passed: empty database (${migrationDirectories.length} migrations), Phase 9.6 upgrade, C1 main upgrade, and pre-C4 main upgrade containing synthetic historical sales/invoice/payment/cash/inventory rows; C4 product provenance/defaults and same-product PostgreSQL constraints, product catalog/backfill, scoped entitlements, identity registry/challenges and immutability, exact C3 measure/currency registries, tenant-scoped catalog and pricing policy constraints/idempotency/immutability, audit enum values, projection constraints, idempotent seed, and historical source-row preservation verified.`);
+  console.log(`Phase 10A.5 migration proof passed: empty database (${migrationDirectories.length} migrations), Phase 9.6 upgrade, C1 main upgrade, and pre-C4 main upgrade containing synthetic historical sales/invoice/payment/cash/inventory rows; C4 product provenance/defaults and same-product PostgreSQL constraints; C4.2b POS terminal/session scopes, currency binding, closure checks, open-session concurrency constraints and CashMovement session linkage; product catalog/backfill, scoped entitlements, identity registry/challenges and immutability, exact C3 measure/currency registries, tenant-scoped catalog and pricing policy constraints/idempotency/immutability, audit enum values, projection constraints, idempotent seed, and historical source-row preservation verified.`);
 } finally {
   await dropDatabase(adminPool, databaseNames.empty);
   await dropDatabase(adminPool, databaseNames.upgrade);

@@ -1,6 +1,6 @@
 # C4.2 — Provenance produit et schéma POS : plan et preuves de tranche
 
-**Statut au 15/11/2026 : C4.2a — provenance des ledgers livrée par PR #193; C4.2b — modèles POS et sessions non démarrés.** La CI complète de la PR [run 43650452436](https://github.com/jupi-z/Monarque-Connect/actions/runs/43650452436) a réussi sur le head `bc773121087a205a0644e3c40bd39f0e91a76493`. La CI post-fusion [run 43651147283](https://github.com/jupi-z/Monarque-Connect/actions/runs/43651147283) a réussi sur `main@e6aa2a253cd3fbeebbb4e3e6ca3d21d43f0fe12a`.
+**Statut au 15/11/2026 : C4.2a — provenance des ledgers livrée par PR #193; C4.2b.1 — modèles de terminaux/sessions et lien CashMovement en cours dans la PR #195; C4.2b.2 — reçus POS/lignes/tenders et lien Inventory planifiés.** La CI complète de la PR [run 43650452436](https://github.com/jupi-z/Monarque-Connect/actions/runs/43650452436) a réussi sur le head `bc773121087a205a0644e3c40bd39f0e91a76493`. La CI post-fusion [run 43651147283](https://github.com/jupi-z/Monarque-Connect/actions/runs/43651147283) a réussi sur `main@e6aa2a253cd3fbeebbb4e3e6ca3d21d43f0fe12a`.
 **Contrat parent :** C4.1 fusionné par PR #191 au `main@dc41dd3eaa8e11ead45502ac9752b5e78c948c43`; CI post-fusion [run 43643293201](https://github.com/jupi-z/Monarque-Connect/actions/runs/43643293201) réussie.  
 **Suivi :** [issue #190](https://github.com/jupi-z/Monarque-Connect/issues/190).  
 **Normes :** [Docs/128](128_C4_POS_TRANSACTION_CONTRACT.md), [Docs/114](114_PHASE_10A5_BOUNDARY_INVARIANTS.md), D-02 et D-04.
@@ -35,14 +35,13 @@ Valeur historique et défaut de compatibilité : `MONARQUE_CONNECT`. Cette valeu
 
 Pour ce backfill, la migration introduit directement une colonne `NOT NULL DEFAULT 'MONARQUE_CONNECT'`. Le défaut constant attribue les lignes historiques de façon déterministe et préserve le comportement des anciens écrivains qui omettent encore ce champ. PostgreSQL 11+ applique un défaut constant sans réécrire les tuples existants; le runner CI utilise PostgreSQL 17. La compatibilité du moteur PostgreSQL d'un éventuel déploiement devra être vérifiée avant exécution. La preuve de migration crée des écritures historiques sous le schéma antérieur, applique la migration, puis vérifie leur attribution et le maintien du défaut legacy.
 
-Après ajout des colonnes :
+Après ajout des colonnes de provenance en C4.2a :
 
 1. vérifier qu'aucun `productCode` n'est nul ou absent du registre produit ;
 2. ajouter les index composites de lecture `(organization_id, product_code, establishment_id, created_at, id)` adaptés aux listes canoniques ;
 3. ajouter les clés uniques composites nécessaires aux relations tenant + produit ;
 4. imposer les relations de même produit `Invoice → SalesOrder`, `PaymentRecord → Invoice` et `PaymentRecord reversal → PaymentRecord` par FK composite `(id, organization_id, product_code)` ;
-5. ajouter à `CashMovement` des références nullable `cashSessionId` et `posSaleId`, qui restent null pour les écritures historiques et non POS ;
-6. ajouter à `InventoryMovement` une référence nullable `posSaleLineId`, sans modifier les anciens `sourceType`, `sourceId`, `sourceLineId` ou leurs clés de déduplication.
+5. Les références POS de caisse/vente et de stock sont ajoutées dans les sous-tranches C4.2b.1/C4.2b.2, sans modifier les anciens `sourceType`, `sourceId`, `sourceLineId` ou leurs clés de déduplication.
 
 Les noms physiques de contraintes doivent être stables et explicites. Les contraintes de clé étrangère sur des tables volumineuses doivent être ajoutées `NOT VALID`, vérifiées par requêtes anti-join, puis validées séparément. La migration ne doit pas créer d'index unique si les contrôles préalables trouvent des doublons : elle s'arrête et rapporte les lignes fautives.
 
@@ -58,13 +57,15 @@ Session associant une organisation, un établissement, un produit, un terminal, 
 
 La base impose au plus une session ouverte à la fois par compte physique, par terminal configuré et par opérateur au sein de l'organisation. Les index uniques partiels PostgreSQL (`WHERE status = 'OPEN'`) sont créés en SQL explicite; Prisma ne prétend pas les représenter dans son schéma déclaratif. La session référence un compte de caisse du même tenant et établissement, et un terminal du même tenant, établissement et produit.
 
+**C4.2b.1** livre `PosTerminal`, `CashSession` et `CashMovement.cashSessionId`. La session est liée au compte par tenant, établissement et devise; un mouvement rattaché doit correspondre à la même session, au même tenant, établissement, produit et compte. Les contraintes d'ouverture unique s'appliquent au tiroir, terminal et opérateur physiques, sans partition par produit. Ce sous-lot n'ajoute aucun endpoint ni commande d'ouverture/fermeture.
+
 ### `PosSale`, `PosSaleLine`, `PosSaleTender`
 
 - `PosSale` est le reçu technique immuable d'une commande POS acceptée : tenant, établissement, produit, session, terminal, auteur, hash/clé idempotents, références uniques aux `SalesOrder`, `Invoice` et `PaymentRecord` canoniques, devise, montants tendered/appliqué/rendu et horodatage. La référence au `CashMovement` est portée par la relation nullable inverse `CashMovement.posSaleId`, afin d'éviter une FK circulaire.
 - `PosSaleLine` relie une `PricingQuote` non expirée/non révoquée et son offre/article, la ligne `SalesOrderLine`, la ligne `InvoiceLine` et, si l'article est suivi, le mouvement de stock correspondant. Les références sont contraintes à partager tenant et produit. Les valeurs financières acceptées sont déjà snapshottées dans Sales/Invoice et restent expliquées par la quote C3 immuable.
 - `PosSaleTender` conserve le moyen et les montants du tender. La première tranche n'accepte que `CASH`, un tender par vente et une seule devise; le modèle reste extensible sans autoriser des paiements mixtes dans le runtime V1.
 
-`CashMovement.posSaleId` est unique lorsque non nul et référence une `PosSale` du même tenant/produit. `CashMovement.cashSessionId` référence une session de même tenant/produit/établissement. `InventoryMovement.posSaleLineId` référence la ligne POS de même tenant/produit. Ces champs additionnels ne remplacent pas les sources de mouvement existantes.
+**C4.2b.2** ajoutera `CashMovement.posSaleId` unique lorsqu'il est non nul, lié à une `PosSale` du même tenant/produit, ainsi que `InventoryMovement.posSaleLineId` lié à la ligne POS du même tenant/produit. Ces références additionnelles ne remplaceront pas les sources de mouvement existantes.
 
 Les tables POS sont append-only après la confirmation transactionnelle. Les corrections et remboursements ultérieurs sont des écritures compensatoires des domaines Payment/Cash/Inventory, sans modification ou suppression du reçu POS confirmé. Les triggers d'immuabilité éventuels seront ajoutés avec la commande métier qui définit précisément quelles colonnes peuvent évoluer pendant les transitions de session; aucune transition métier ne sera cachée dans cette migration.
 
@@ -113,7 +114,8 @@ Les migrations C4.2 ne prouvent ni une transaction POS de bout en bout ni la cl�
 | C4.1 contrat et OpenAPI proposée | FROZEN; PR #191 et CI post-fusion vérifiées |
 | C4.2a — provenance produit des cinq ledgers | LIVRÉ par PR #193, merge `e6aa2a253cd3fbeebbb4e3e6ca3d21d43f0fe12a`; CI PR et post-merge réussies |
 | Plan des modèles/contraintes POS C4.2b | DÉFINI dans ce document |
-| Migration Prisma POS C4.2b | NOT STARTED |
-| Modèles POS / services runtime | NOT STARTED |
+| C4.2b.1 — Terminaux, sessions et scope CashMovement | PR #195; CI NOT RUN; aucune commande runtime |
+| C4.2b.2 — Reçu POS, lignes, tenders et scope Inventory | NOT STARTED |
+| Services runtime POS | NOT STARTED |
 | Tests PostgreSQL POS C4.2b | NOT RUN |
 | Paiement PSP réel, fiscalité officielle, production | NON CONFIGURÉS / GATES EXTERNES |
