@@ -1,6 +1,6 @@
 # C4.2 — Provenance produit et schéma POS : plan et preuves de tranche
 
-**Statut au 15/11/2026 : C4.2a — provenance des ledgers implémentée dans la PR #193; C4.2b — modèles POS et sessions non démarrés.** La CI PR #193 [run 43649520460](https://github.com/jupi-z/Monarque-Connect/actions/runs/43649520460) a réussi sur le head `d6b1ec180425acf8b925a6327f3a5bfc8708e8e0`. La validation post-fusion reste à vérifier après fusion.
+**Statut au 15/11/2026 : C4.2a — provenance des ledgers livrée par PR #193; C4.2b — modèles POS et sessions non démarrés.** La CI complète de la PR [run 43650452436](https://github.com/jupi-z/Monarque-Connect/actions/runs/43650452436) a réussi sur le head `bc773121087a205a0644e3c40bd39f0e91a76493`. La CI post-fusion [run 43651147283](https://github.com/jupi-z/Monarque-Connect/actions/runs/43651147283) a réussi sur `main@e6aa2a253cd3fbeebbb4e3e6ca3d21d43f0fe12a`.
 **Contrat parent :** C4.1 fusionné par PR #191 au `main@dc41dd3eaa8e11ead45502ac9752b5e78c948c43`; CI post-fusion [run 43643293201](https://github.com/jupi-z/Monarque-Connect/actions/runs/43643293201) réussie.  
 **Suivi :** [issue #190](https://github.com/jupi-z/Monarque-Connect/issues/190).  
 **Normes :** [Docs/128](128_C4_POS_TRANSACTION_CONTRACT.md), [Docs/114](114_PHASE_10A5_BOUNDARY_INVARIANTS.md), D-02 et D-04.
@@ -102,7 +102,7 @@ Les tables d'orchestration vides peuvent être créées dans une migration disti
 - **C4.2b, avant fusion :** refus PostgreSQL des liens POS inter-tenant/inter-produit et des sessions ouvertes en doublon par compte/terminal/opérateur ;
 - tests de reprise des backfills, index et contraintes, plus intégrité Outbox/audit historiques ;
 - contrats OpenAPI historiques, tests Sales/Cash/Inventory/Billing et tests de scope C1/C2 ;
-- CI GitHub-hosted complète sur chaque PR puis sur le commit fusionné. Pour C4.2a, la CI PR est verte; le contrôle post-fusion reste en attente.
+- CI GitHub-hosted complète sur chaque PR puis sur le commit fusionné. Pour C4.2a, la CI PR et la CI post-fusion sont vertes (runs #43650452436 et #43651147283).
 
 Les migrations C4.2 ne prouvent ni une transaction POS de bout en bout ni la clôture de caisse fonctionnelle. Celles-ci restent C4.3/C4.4. Aucun résultat de migration de production n'est déclaré.
 
@@ -111,7 +111,7 @@ Les migrations C4.2 ne prouvent ni une transaction POS de bout en bout ni la cl�
 | Élément | État |
 |---|---|
 | C4.1 contrat et OpenAPI proposée | FROZEN; PR #191 et CI post-fusion vérifiées |
-| C4.2a — provenance produit des cinq ledgers | IMPLÉMENTÉ dans PR #193; migration PostgreSQL et tests d'upgrade réussis en CI PR; post-merge NOT RUN |
+| C4.2a — provenance produit des cinq ledgers | LIVRÉ par PR #193, merge `e6aa2a253cd3fbeebbb4e3e6ca3d21d43f0fe12a`; CI PR et post-merge réussies |
 | Plan des modèles/contraintes POS C4.2b | DÉFINI dans ce document |
 | Migration Prisma POS C4.2b | NOT STARTED |
 | Modèles POS / services runtime | NOT STARTED |
