@@ -294,7 +294,7 @@ async function verifyCashSessionSchema(databaseUrl, ids) {
       id: 'c4000000-0000-4000-8000-000000000033', terminalId: extra.terminal2, cashAccountId: extra.account, operatorUserId: ids.user,
     }));
     await expectRejected('session product/terminal mismatch', '23503', () => insertSession({
-      id: 'c4000000-0000-4000-8000-000000000034', terminalId: extra.terminal, cashAccountId: ids.cashAccount, operatorUserId: extra.user, productCode: 'ZAMUREK',
+      id: 'c4000000-0000-4000-8000-000000000034', terminalId: extra.zamurekTerminal, cashAccountId: extra.account, operatorUserId: extra.user2,
     }));
     await expectRejected('session currency/account mismatch', '23503', () => insertSession({
       id: 'c4000000-0000-4000-8000-000000000035', terminalId: extra.terminal2, cashAccountId: extra.account, operatorUserId: extra.user, currency: 'EUR',
