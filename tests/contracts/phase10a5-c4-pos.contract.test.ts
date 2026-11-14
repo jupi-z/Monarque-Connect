@@ -18,10 +18,11 @@ type Operation = {
   requestBody?: { required?: boolean; content?: Record<string, { schema?: Schema }> };
   responses?: Record<string, { $ref?: string; content?: Record<string, { schema?: Schema }> }>;
 };
+type PathItem = { parameters?: Parameter[]; get?: Operation; post?: Operation };
 type Contract = {
   info: { 'x-contract-status'?: string };
   servers: Array<{ url: string }>;
-  paths: Record<string, Record<string, Operation & { parameters?: Parameter[] }>>;
+  paths: Record<string, PathItem>;
   components: { parameters: Record<string, Parameter>; schemas: Record<string, Schema> };
 };
 
@@ -29,10 +30,10 @@ async function loadContract(): Promise<Contract> {
   return parse(await readFile(new URL('../../contracts/phase10a5-c4-pos-proposed.openapi.yaml', import.meta.url), 'utf8')) as Contract;
 }
 
-function operation(contract: Contract, method: string, path: string): Operation & { parameters?: Parameter[] } {
+function operation(contract: Contract, method: 'get' | 'post', path: string): Operation & { parameters?: Parameter[] } {
   const pathItem = contract.paths[path];
   if (!pathItem) throw new Error(`Missing proposed path ${path}`);
-  const result = pathItem[method.toLowerCase()];
+  const result = pathItem[method];
   if (!result) throw new Error(`Missing proposed operation ${method} ${path}`);
   return { ...result, parameters: [...(pathItem.parameters ?? []), ...(result.parameters ?? [])] };
 }
