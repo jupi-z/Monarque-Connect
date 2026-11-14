@@ -1,6 +1,6 @@
 # Phase 10A.5 — Convergence Monarque Connect × ZAMUREK
 
-**État vérifié le 14/11/2026 : C0–C3 sont techniquement clôturés; C4 est autorisé au cadrage contractuel, sans migration ni code POS.** Le dernier main vérifié est `5620b41e43f15b0b2553ba7b470f4f335c757ed9`, avec Backend CI [40856194101](https://github.com/jupi-z/Monarque-Connect/actions/runs/40856194101) réussie. C3 inclut le catalogue/mesures, les prix et FX versionnés, politiques de taxe/remise avec snapshots et révocation append-only des devis; voir [Docs/127](127_C3_CLOSURE_EVIDENCE.md). C5–C8 restent planifiés et non autorisés. Les fournisseurs FX réels, la validation fiscale, PSP, production et commercialisation restent des gates externes distincts.
+**État vérifié le 14/11/2026 : C0–C3 sont techniquement clôturés; C4.1 est gelé et fusionné; C4.2 est au stade de plan de migration, sans migration ni code POS.** Le dernier main vérifié est `dc41dd3eaa8e11ead45502ac9752b5e78c948c43`; sa Backend CI post-fusion [43643293201](https://github.com/jupi-z/Monarque-Connect/actions/runs/43643293201) a réussi après la PR #191. C3 inclut le catalogue/mesures, les prix et FX versionnés, politiques de taxe/remise avec snapshots et révocation append-only des devis; voir [Docs/127](127_C3_CLOSURE_EVIDENCE.md). C5–C8 restent planifiés. Les fournisseurs FX réels, la validation fiscale, PSP, production et commercialisation restent des gates externes distincts.
 
 ## Objectif / résultat
 Obtenir **un seul Core transactionnel** intégrable par ZAMUREK, sans rupture des modules déjà livrés. Monarque Connect est le dépôt propriétaire du Core et reste privé selon la décision du propriétaire du 14/11/2026; aucune licence open source n'est accordée. ZAMUREK progresse par étapes : cadrage avant contrats stables; SDK et tests contractuels après stabilisation des contrats Core nécessaires; intégration fonctionnelle après livraison des opérations transactionnelles concernées; commercialisation après les gates techniques et externes applicables. Aucun développement applicatif ZAMUREK n'est inclus dans C0/C1.
@@ -30,8 +30,9 @@ Obtenir **un seul Core transactionnel** intégrable par ZAMUREK, sans rupture de
 | C1.1–C1.4 | DONE | PR #158–#162 fusionnées; preuves dans Docs/118. |
 | C2.1–C2.4 | DONE | PR #164–#168 fusionnées; clôture documentaire PR #169; issue #163 close; baseline fonctionnelle `bef5d7fa92522f71466b9933917853ed96796dd7`, CI post-fusion #559 success; baseline documentaire actuelle `7e724fb7d07669d6c1e66342e0222f4bd81c77f9`, CI #561 success. |
 | C3 | DONE — clôture technique | C3.1–C3.4 intégrés; PR #187 fusionnée dans `main@46b8b61`; CI PR #40850299703 et post-fusion #40851397121 réussies. Détails et limites dans [Docs/123](123_C3_EXECUTION_STATUS.md) et [Docs/127](127_C3_CLOSURE_EVIDENCE.md). |
-| C4.1 | CONTRACT DRAFT / issue #190 ouverte | Contrat et OpenAPI proposée dans Docs/128 et `contracts/phase10a5-c4-pos-proposed.openapi.yaml`; aucun runtime/migration. |
-| C4.2–C4.7 | PLANNED / NOT STARTED | Après gel et fusion de C4.1; migration additive et CI obligatoires. |
+| C4.1 | DONE — contract freeze | PR #191 merged at `dc41dd3`; PR CI #43642631800 and post-merge main CI #43643293201 succeeded. Normative contract: Docs/128; proposed OpenAPI remains non-runtime. |
+| C4.2 | DESIGN READY FOR IMPLEMENTATION REVIEW | Additive product provenance and POS persistence plan in Docs/129; no schema migration or runtime code started. |
+| C4.3–C4.7 | PLANNED / NOT STARTED | Each lot requires its own contract, migration and CI gates. |
 | C5–C8 | PLANNED / NOT AUTHORIZED | Hors périmètre actuel. |
 
 ## Principes d'intégration

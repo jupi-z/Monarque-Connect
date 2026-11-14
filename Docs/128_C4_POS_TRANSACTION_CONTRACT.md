@@ -1,7 +1,8 @@
 # C4 — Contrat normatif POS et orchestration transactionnelle
 
-**Statut au 14/11/2026 : DRAFT CONTRACT — aucune migration et aucun parcours POS livré.**
-**Baseline de cadrage :** `main@5620b41e43f15b0b2553ba7b470f4f335c757ed9`.
+**Statut au 14/11/2026 : C4.1 CONTRACT FROZEN — aucune migration et aucun parcours POS livré.**
+**Baseline initiale de cadrage :** `main@5620b41e43f15b0b2553ba7b470f4f335c757ed9`.
+**Contrat C4.1 fusionné :** PR #191, merge commit `dc41dd3eaa8e11ead45502ac9752b5e78c948c43`; CI post-fusion réussie [run 43643293201](https://github.com/jupi-z/Monarque-Connect/actions/runs/43643293201).
 **Suivi GitHub :** [issue #190](https://github.com/jupi-z/Monarque-Connect/issues/190).
 **Décisions applicables :** Docs/104 ADR-039, Docs/114 B-00 à B-09 et décisions D-01 à D-10. Ce contrat les précise pour C4; il ne les remplace pas.
 
@@ -147,7 +148,7 @@ Chaque tranche aura une PR dédiée, CI GitHub-hosted verte, fusion contrôlée 
 
 | Tranche | Livrable | Dépendance / gates |
 |---|---|---|
-| C4.1 | Contrat normatif, matrice d'autorisations, OpenAPI proposé, issue de suivi | Ce draft; revue architecture et CI contractuelle; aucune migration |
+| C4.1 | Contrat normatif, matrice d'autorisations, OpenAPI proposé, issue de suivi | DONE; PR #191 fusionnée, CI PR et post-fusion vertes; aucune migration |
 | C4.2 | Additif de product provenance sur ventes existantes, modèles terminal/session/sale/tender, migration expand/backfill/constraints | C4.1 fusionné; base vide + upgrade, comptes/empreintes et stratégie rollback |
 | C4.3 | Ports transactionnels internes Sales/Invoice/Payment/Cash/Inventory; création/ouverture/fermeture de sessions | C4.2; tests PostgreSQL, scopes, concurrence, idempotence |
 | C4.4 | `ConfirmPosSale` cash synchrone alimenté par quotes C3; écriture atomique complète | C4.3; tests HTTP E2E, isolation, stock/caisse, audit/Outbox et doubles concurrents |
@@ -188,12 +189,12 @@ Risques qui ne sont pas résolus par le contrat : validation des règles légale
 
 | Gate | État |
 |---|---|
-| Baseline actuelle et CI `main` | Vérifiées le 14/11/2026; détails dans Docs/108 |
-| Spécification transactionnelle POS | DRAFT, présente dans ce document |
-| OpenAPI POS runtime | NOT PRESENT; à créer avec C4.1 et à implémenter ensuite |
+| Baseline C4.1 et CI `main` | `dc41dd3eaa8e11ead45502ac9752b5e78c948c43`; post-fusion verte, détails dans Docs/108 |
+| Spécification transactionnelle POS | FROZEN pour C4.1 dans PR #191; évolutions additives seulement |
+| OpenAPI POS runtime | NOT PRESENT; le contrat proposé C4.1 existe, son implémentation HTTP viendra avec les services C4 |
 | Migrations/code POS | NOT STARTED |
 | Tests PostgreSQL/E2E POS | NOT RUN |
 | Paiement PSP réel | NOT CONFIGURED |
 | Production / fiscalité | NOT AUTHORIZED / EXTERNAL GATES |
 
-**Décision :** C4 peut passer en revue contractuelle. Aucune migration ni code métier POS ne commence avant gel du contrat C4.1 et PR documentaire fusionnée avec CI PR/post-merge verte. Cette règle n'est pas une clôture C4.
+**Décision :** C4.1 est terminé. Le plan détaillé des modèles, contraintes SQL et migrations expand/backfill/validation de C4.2 est consigné dans [Docs/129](129_C4_2_PRODUCT_PROVENANCE_AND_POS_SCHEMA_PLAN.md). Aucune clôture fonctionnelle de C4 n'est revendiquée ici.
