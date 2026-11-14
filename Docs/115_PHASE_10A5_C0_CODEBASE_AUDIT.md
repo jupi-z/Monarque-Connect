@@ -170,6 +170,10 @@ Chaque lot est une ou plusieurs PR courtes avec contrats avant migrations, tests
 
 ## 12. Écarts documentaires et compatibilité inter-dépôts
 
+### Addendum de décision D-01 — 14/11/2026
+
+La décision propriétaire ultérieure remplace la visibilité publique décrite dans l'audit initial : Monarque Connect est maintenu **privé**. Le statut GitHub a été vérifié le 14/11/2026. La notice de propriété `LICENSE` existante est conservée; aucune licence open source n'est ajoutée. Cette mise à jour ne modifie pas la propriété du Core ni les contrats Core/ZAMUREK. La protection native de `main` n'a pas pu être vérifiée via les API GitHub du plan actuel pour un dépôt privé (403); elle n'est pas considérée comme activée sur la seule base de l'ancienne documentation.
+
 La documentation avait des règles incompatibles sur la visibilité et le calendrier ZAMUREK. D-01 confirme les dépôts publics intentionnels sans licence open source; D-09 remplace l'attente automatique jusqu'à Phase 12 par les gates progressifs contrat → SDK/tests → opérations réelles → commercialisation. Les roadmaps doivent refléter cela sans réduire les 43 capacités ZAMUREK.
 
 La PR #152 a été créée avant les corrections CI #156/#157; sa référence de base était dépassée et son échec historique venait d'un ancien merge commit. Elle a été synchronisée sur le main actuel sans conflit ni force-push. Le workflow actif de main est GitHub-hosted. Le runner auto-hébergé n'a pas été utilisé pour les vérifications de cette mission.

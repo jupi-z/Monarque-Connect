@@ -4,7 +4,7 @@ Le rapport [d'audit C0](115_PHASE_10A5_C0_CODEBASE_AUDIT.md) documente le code e
 
 Mise à jour après cette clôture historique : la synchronisation documentaire C2 PR #170 est fusionnée; le `main` observé pour l'ouverture C3 est `2dff07eae662d8de186d6f23cf831dd72c1dfec9`, avec CI post-fusion [run 40635438412](https://github.com/jupi-z/Monarque-Connect/actions/runs/40635438412) réussie. La ligne ci-dessus conserve l'état vérifié à l'époque de la PR #169.
 
-**Statut Phase 10A.5 = IN_PROGRESS. C0 = CLOSED; C1.1–C1.4 = DONE; C2.1–C2.4 = DONE / issue #163 CLOSED; C3.1–C3.4 = DONE techniquement / issue #171 CLOSED après publication des preuves.** C3.4 PR #187 fusionnée à `main@46b8b61b1ed670cd0b6e7c433db1986da61d468d`; CI PR [40850299703](https://github.com/jupi-z/Monarque-Connect/actions/runs/40850299703) et post-fusion [40851397121](https://github.com/jupi-z/Monarque-Connect/actions/runs/40851397121) réussies. Les résolveurs de contexte fiscal/remises et la révocation append-only des devis sont livrés; preuves détaillées dans [Docs/127](127_C3_CLOSURE_EVIDENCE.md). C4–C8 restent PLANNED / NOT AUTHORIZED. Les gates externes (fournisseur FX live, validation fiscale, PSP, sauvegarde/restauration opérationnelle, commercialisation) ne sont pas réputés satisfaits par C3.
+**Statut au 14/11/2026 : Phase 10A.5 IN_PROGRESS. C0=CLOSED; C1=DONE; C2=DONE; C3=DONE techniquement / issue #171 CLOSED; C4=CONTRACT DRAFT / issue #190 ouverte, aucun code/migration; C5–C8=PLANNED.** C3 preuves détaillées dans [Docs/127](127_C3_CLOSURE_EVIDENCE.md), sur `main@5620b41e43f15b0b2553ba7b470f4f335c757ed9`; dernière Backend CI connue sur ce SHA [run 40856194101](https://github.com/jupi-z/Monarque-Connect/actions/runs/40856194101), success. Le présent SHA est la baseline vérifiée pour le cadrage C4. Les gates externes (fournisseur FX live, validation fiscale, PSP, sauvegarde/restauration opérationnelle, commercialisation) ne sont pas réputés satisfaits.
 
 | Lot | Poids | Dépendances |
 |---|---:|---|
@@ -12,7 +12,7 @@ Mise à jour après cette clôture historique : la synchronisation documentaire 
 | C1 product catalog/entitlements | 12 | C0 |
 | C2 identity/tenancy/clients | 12 | C0; DONE, preuves Docs/120–121 |
 | C3 prix, catalogue, FX/unités | 12 | C1/C2; C3.1–C3.4 techniquement DONE, preuves Docs/122–127 et CI PR/main; aucun C4/POS inclus |
-| C4 Sales/POS/Cash transactionnel | 20 | C2/C3 |
+| C4 Sales/POS/Cash transactionnel | 20 | C2/C3; cadrage suivi par #190 et Docs/128, aucun code fonctionnel démarré |
 | C5 documents/impression/fiscalité | 10 | C4 |
 | C6 AI/events contrats partagés | 8 | C0/C2 |
 | C7 façade publique/merchant | 8 | C1–C6 selon endpoint |

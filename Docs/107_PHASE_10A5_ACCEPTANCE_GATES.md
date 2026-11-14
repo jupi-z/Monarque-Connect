@@ -2,7 +2,7 @@
 
 **État initial : NOT_RUN pour tous les critères, aucun code implémenté par ce cadrage.** Les invariants [Docs/114](114_PHASE_10A5_BOUNDARY_INVARIANTS.md) sont des critères **P0** supplémentaires avant migration ; une mise à jour documentaire n'est pas une preuve technique.
 
-**Mise à jour C3 du 28/10/2026 :** le gate documentaire C3.1 est satisfait par la PR #172, fusionnée dans `main@e19bd1fba2bb3757bb13ea8466383bd34fbb7846`; sa CI post-fusion #40639567210 est verte. Voir [Docs/122](122_C3_SHARED_CATALOG_PRICING_MEASURES_FX_CONTRACT.md) et [Docs/123](123_C3_EXECUTION_STATUS.md). Les gates d'implémentation C3.2–C3.4 restent `NOT_RUN`; aucune migration C3 n'est incluse dans la clôture C3.1.
+**État vérifié 14/11/2026 : C3.1–C3.4 sont clôturés techniquement selon [Docs/127](127_C3_CLOSURE_EVIDENCE.md); la note historique ci-dessous sur le premier gate C3 est conservée comme trace et ne décrit plus l'état courant. C4 est au cadrage contractuel; aucun POS runtime n'est déclaré.**
 
 | Gate | Priorité | Preuve exigée |
 |---|---|---|
@@ -35,3 +35,5 @@ Le statut des phases closes reste clos. Pas de « 100% » sans logs/test/commit 
 - **RELEASE_GO** : décisions distinctes Core, Monarque Connect et ZAMUREK, après prérequis techniques **et** externes applicables. Aucun critère légal n'est réputé rempli faute de preuve.
 
 Avant G-05/06, prouver que `PaymentRecord.invoiceId` demeure non-null, que chaque vente POS réussie a une Invoice canonique, et que les anciens KPI 10A demeurent exacts (Docs/114 B-03). Toute alternative nécessite une nouvelle ADR avant migration. Le contrat public est `ConfirmPosSale` pour finaliser le POS local ; `CapturePosTender` n'est qu'un port interne. Les PSP utilisent une intention durable et une finalisation déclenchée par preuve webhook vérifiée, jamais une capture client.
+
+**C4 gates:** G-05/G-06 restent NOT_RUN pour le parcours POS tant que les commandes transactionnelles et les tests HTTP/PostgreSQL ne sont pas livrés. Le contrat et les tests contractuels seuls ne valent pas preuve de vente opérationnelle.
