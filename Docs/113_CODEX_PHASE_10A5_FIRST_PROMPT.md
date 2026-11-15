@@ -1,6 +1,6 @@
 # Premier prompt Codex — phase 10A.5 Monarque Connect × ZAMUREK
 
-> **Statut : proposition de prompt, exécuter seulement après revue/merge du cadrage.** **Ne pas lancer C1–C8 avant acceptation de C0 et des invariants [Docs/114](114_PHASE_10A5_BOUNDARY_INVARIANTS.md).** Travailler dans le dépôt propriétaire Monarque Connect sur branche dédiée/PR ; sa visibilité GitHub observée au 27/10/2026 est publique et ne doit pas être considérée comme une protection de confidentialité. Ne jamais copier le code du Core dans ZAMUREK.
+> **Statut : proposition historique; la mention de visibilité d'octobre 2026 est supersédée par la décision privée du 14/11/2026, réaffirmée et vérifiée sur GitHub le 15/11/2026.** **Ne pas lancer C1–C8 avant acceptation de C0 et des invariants [Docs/114](114_PHASE_10A5_BOUNDARY_INVARIANTS.md).** Travailler dans le dépôt propriétaire Monarque Connect sur branche dédiée/PR. Ne jamais copier le code du Core dans ZAMUREK.
 
 ```text
 Tu travailles sur https://github.com/jupi-z/Monarque-Connect, sur une branche de travail propre créée à partir du dernier main validé. Vérifie les paramètres de visibilité et de contribution avant de publier des informations sensibles ; aucune donnée client, secret ou implémentation Core ne doit être copiée vers ZAMUREK.
