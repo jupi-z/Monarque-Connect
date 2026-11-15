@@ -392,13 +392,15 @@ async function verifyCashSessionSchema(databaseUrl, ids) {
        VALUES ('c4000000-0000-4000-8000-000000000060', $1, $2, 'MONARQUE_CONNECT', $3, $4, $5, $6, $7, $8, 'USD', 0.5, 0.5, 0, 'PAYMENT-AMOUNT-MISMATCH', repeat('f', 64), now())`,
       [ids.organization, ids.establishment, extra.terminal, extra.session, ids.user, ids.salesOrder, ids.invoice, ids.payment],
     ));
-    await expectRejected('POS line attached to another tenant', '23503', () => client.query(
-      `UPDATE pos_sale_lines SET organization_id = $1 WHERE id = $2`,
-      [extra.otherOrganization, extra.saleLine],
+    await expectRejected('POS line inserted for another tenant', '23503', () => client.query(
+      `INSERT INTO pos_sale_lines (id, organization_id, product_code, pos_sale_id, sales_order_id, invoice_id, line_index, pricing_quote_id, sales_order_line_id, invoice_line_id)
+       VALUES ('c4000000-0000-4000-8000-000000000076', $1, 'MONARQUE_CONNECT', $2, $3, $4, 2, $5, $6, $7)`,
+      [extra.otherOrganization, extra.sale, extra.posSalesOrder, extra.posInvoice, extra.quote, extra.posOrderLine, extra.posInvoiceLine],
     ));
-    await expectRejected('POS line linked to another product quote', '23503', () => client.query(
-      `UPDATE pos_sale_lines SET product_code = 'ZAMUREK' WHERE id = $1`,
-      [extra.saleLine],
+    await expectRejected('POS line inserted for another product', '23503', () => client.query(
+      `INSERT INTO pos_sale_lines (id, organization_id, product_code, pos_sale_id, sales_order_id, invoice_id, line_index, pricing_quote_id, sales_order_line_id, invoice_line_id)
+       VALUES ('c4000000-0000-4000-8000-000000000077', $1, 'ZAMUREK', $2, $3, $4, 2, $5, $6, $7)`,
+      [ids.organization, extra.sale, extra.posSalesOrder, extra.posInvoice, extra.quote, 'c4000000-0000-4000-8000-000000000078', 'c4000000-0000-4000-8000-000000000079'],
     ));
     await expectRejected('duplicate POS tender', '23505', () => client.query(
       `INSERT INTO pos_sale_tenders (id, organization_id, product_code, pos_sale_id, method, currency, amount_tendered, amount_applied, change_due)
