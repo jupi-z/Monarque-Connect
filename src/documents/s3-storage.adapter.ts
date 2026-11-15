@@ -31,7 +31,9 @@ export class S3StorageAdapter implements StorageAdapter, OnModuleDestroy {
   }
 
   beginUpload(input: { documentId: string; mediaType: string; byteSize: bigint }): Promise<UploadSession> {
-    if (input.byteSize < 1n || input.byteSize > MAX_SINGLE_PUT_BYTES || !input.mediaType.trim()) throw new ConflictException('Invalid object upload declaration');
+    if (input.byteSize < 1n || input.byteSize > MAX_SINGLE_PUT_BYTES || !input.mediaType.trim()) {
+      return Promise.reject(new ConflictException('Invalid object upload declaration'));
+    }
     const storageKey = `documents/${randomUUID()}`;
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
     const payload: SignedUpload = { key: storageKey, mediaType: input.mediaType, byteSize: input.byteSize.toString(), expiresAt: expiresAt.toISOString() };

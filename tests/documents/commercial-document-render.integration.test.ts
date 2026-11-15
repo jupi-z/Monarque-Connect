@@ -11,6 +11,7 @@ const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) })
 describe('C5 commercial render persistence', () => {
   let organizationId: string;
   let establishmentId: string;
+  let actorId: string;
 
   beforeAll(async () => {
     await prisma.$connect();
@@ -21,17 +22,26 @@ describe('C5 commercial render persistence', () => {
     await prisma.organization.create({ data: { id, businessTypeCode: businessType.code, name: 'C5 render fixture', handle: `c5-render-${id.slice(0, 8)}`, defaultCurrency: 'CDF' } });
     establishmentId = randomUUID();
     await prisma.establishment.create({ data: { id: establishmentId, organizationId, code: 'C5-RENDER', name: 'C5 render fixture', type: 'OFFICE' } });
+    actorId = randomUUID();
+    const email = `c5-render-${actorId}@example.test`;
+    await prisma.user.create({ data: { id: actorId, email, normalizedEmail: email, passwordHash: 'not-used', firstName: 'C5', lastName: 'Renderer' } });
   });
 
   afterAll(async () => {
-    if (organizationId) await prisma.organization.deleteMany({ where: { id: organizationId } });
+    if (organizationId) {
+      await prisma.commercialDocumentRender.deleteMany({ where: { organizationId, revision: 2 } });
+      await prisma.commercialDocumentRender.deleteMany({ where: { organizationId } });
+      await prisma.document.deleteMany({ where: { organizationId } });
+      await prisma.establishment.deleteMany({ where: { id: establishmentId } });
+      await prisma.organization.deleteMany({ where: { id: organizationId } });
+    }
+    if (actorId) await prisma.user.deleteMany({ where: { id: actorId } });
     await prisma.$disconnect();
   });
 
   it('scopes render metadata to its document tenant and rejects snapshot mutation in PostgreSQL', async () => {
     const documentId = randomUUID();
     const renderId = randomUUID();
-    const actorId = randomUUID();
     const sourceId = randomUUID();
     const snapshot = { source: 'C5 synthetic integration fixture', amount: '5900', currency: 'CDF' };
     const snapshotHash = 'a'.repeat(64);
