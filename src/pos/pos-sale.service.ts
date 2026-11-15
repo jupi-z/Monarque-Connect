@@ -266,7 +266,7 @@ export class PosSaleService {
     const candidate = await this.prisma.posSale.findFirst({ where: { id: posSaleId, organizationId },
       select: { productCode: true, establishmentId: true } });
     if (!candidate || !isProductCode(candidate.productCode)) throw new NotFoundException('POS sale not found');
-    const productCode = candidate.productCode as ProductCode;
+    const productCode = candidate.productCode;
     const keyToken = this.hash(`${organizationId}:${productCode}:${principal.userId}:POS_SALE_REFUND:${key}`);
     const inputHash = this.hash(JSON.stringify({ operation: 'POS_SALE_REFUND', posSaleId, cashSessionId: input.cashSessionId,
       reason, restockSaleLineIds: restockIds }));
