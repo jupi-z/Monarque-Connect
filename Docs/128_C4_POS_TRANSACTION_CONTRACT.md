@@ -2,7 +2,7 @@
 
 ## Addendum d'implémentation — 15/11/2026
 
-L'état historique de l'en-tête ci-dessous précède les PR #199 et le travail C4.4. C4.3 est livré par PR #199 et validé sur `main@4c0caad1c1317fdcc71122b691c7eed98627ff8d` (CI post-fusion [run 43673480492](https://github.com/jupi-z/Monarque-Connect/actions/runs/43673480492)). C4.4 ajoute la route `ConfirmPosSale`, ses ports transactionnels Cash/Inventory/Sales, ses tests E2E PostgreSQL et les contrats OpenAPI dans la PR #200. Ses trois premiers runs ont révélé des erreurs de lint, de typage et un défaut de projection Prisma E2E ([43711207229](https://github.com/jupi-z/Monarque-Connect/actions/runs/43711207229), [43711399339](https://github.com/jupi-z/Monarque-Connect/actions/runs/43711399339), [43711832821](https://github.com/jupi-z/Monarque-Connect/actions/runs/43711832821)); les corrections sont en attente d'une CI complète sur le SHA courant. C4.4 reste `IMPLEMENTED_NOT_TESTED`. C4.5 et C4.7 sont `PLANNED`; runtime PSP C4.6 est `EXTERNAL_PENDING` / `NOT_CONFIGURED`. Cet addendum ne déclare pas C4.4 accepté.
+L'état historique de l'en-tête ci-dessous précède les PR #199 et le travail C4.4. C4.3 est livré par PR #199 et validé sur `main@4c0caad1c1317fdcc71122b691c7eed98627ff8d` (CI post-fusion [run 43673480492](https://github.com/jupi-z/Monarque-Connect/actions/runs/43673480492)). C4.4 a été livré par PR #200, fusionnée au commit `e93e971ba66e0bf601b77c0c9d55f23a20447b17`; CI PR [run 43715965285](https://github.com/jupi-z/Monarque-Connect/actions/runs/43715965285) et post-fusion [run 43716644341](https://github.com/jupi-z/Monarque-Connect/actions/runs/43716644341) réussies. Le présent addendum C4.5 fixe les remboursements POS V1 et n'altère pas les contrats des ventes existantes. C4.5 demeure en cours jusqu'à CI et preuve post-fusion; PSP runtime C4.6 reste `EXTERNAL_PENDING` / `NOT_CONFIGURED`.
 
 **Statut au 15/11/2026 : C4.1 CONTRACT FROZEN; C4.2a provenance produit des ledgers livrée par PR #193. Aucun modèle POS ni parcours runtime POS n'est livré.** CI post-fusion C4.2a verte sur `main@e6aa2a253cd3fbeebbb4e3e6ca3d21d43f0fe12a` ([run 43651147283](https://github.com/jupi-z/Monarque-Connect/actions/runs/43651147283)).
 **Baseline initiale de cadrage :** `main@5620b41e43f15b0b2553ba7b470f4f335c757ed9`.
@@ -160,9 +160,19 @@ Chaque tranche aura une PR dédiée, CI GitHub-hosted verte, fusion contrôlée 
 | C4.2b.2 | Modèles sale/lines/tenders et relations Cash/Inventory | C4.2b.1; base vide + upgrade, contraintes inter-agrégats et stratégie forward-fix |
 | C4.3 | Ports transactionnels internes Sales/Invoice/Payment/Cash/Inventory; création/ouverture/fermeture de sessions | C4.2; tests PostgreSQL, scopes, concurrence, idempotence |
 | C4.4 | `ConfirmPosSale` cash synchrone alimenté par quotes C3; écriture atomique complète | C4.3; tests HTTP E2E, isolation, stock/caisse, audit/Outbox et doubles concurrents |
-| C4.5 | Retours/remboursements append-only, réconciliation session, états de reprise | C4.4; règles d'approbation et scénarios de panne testés |
+| C4.5 | Remboursement total CASH append-only depuis une session ouverte courante; disposition ligne par ligne; réconciliation via les ledgers canoniques | C4.4; tests HTTP/PostgreSQL, idempotence, concurrence et rollback |
 | C4.6 | Intention/webhook PSP générique si le contrat et les preuves de configuration le permettent | C4.4; fournisseur sandbox/configuration validée; jamais de PSP réel présumé |
 | C4.7 | Compatibilité, migrations historiques, hardening et preuves de clôture | Toutes les tranches techniques; gates externes distingués |
+
+## Addendum C4.5 — politique V1 de remboursement POS
+
+La V1 rembourse intégralement une vente POS réglée en espèces par un `PaymentRecord` CASH encore enregistré et non reversé. Les remboursements partiels et les ventes avec autres moyens de règlement sont hors périmètre. Le Core écrit un PaymentRecord de reversal lié à l'original, bascule l'Invoice selon les paiements encore encaissés, ajoute un mouvement `OUT` de caisse dans une session ouverte autorisée et conserve une ligne de disposition immuable par ligne de vente. Ces écritures, la provenance POS, l'audit et l'Outbox partagent la même transaction PostgreSQL.
+
+Le remboursement utilise une session distincte ouverte, un terminal actif et un compte de caisse du même tenant, produit, établissement et devise. Une session fermée n'est jamais rouverte. Le mouvement sortant est refusé si le comptage d'ouverture plus les mouvements nets de la session ne couvre pas le montant remboursé; le rollback doit alors conserver le paiement original et aucune autre écriture.
+
+Pour chaque ligne issue d'un mouvement de stock `SALE_OUT`, la commande conserve `RESTOCKED` ou `NOT_RESTOCKED`. Seules les lignes explicitement choisies sont réintégrées, par un mouvement `RECEIPT_IN` strictement égal et lié à la consommation d'origine. Les lignes non suivies sont `NOT_APPLICABLE`. Un dépôt d'origine inactif interdit sa réintégration et la commande doit être refaite avec disposition `NOT_RESTOCKED`.
+
+La clé d'idempotence est scoped tenant/produit/acteur/opération et liée au hash canonique du payload. Un rejeu strict est autorisé après revalidation des permissions et scopes; un payload divergent ou un second remboursement de la même vente est en conflit. Les deux permissions `pos:refund:request` et `pos:refund:approve` sont vérifiées sur l'opérateur exécutant. Un workflow de demande/approbation à deux acteurs n'est pas livré en V1.
 
 Chaque migration est expand/contract, ne modifie aucune migration fusionnée, et suit : base vide → upgrade des états historiques → fixture multi-produit → vérification d'intégrité → tests de reprise/backfill. Rollback applicatif/forward-fix explicite; aucune suppression de données historiques.
 

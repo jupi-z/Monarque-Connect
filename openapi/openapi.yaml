@@ -2851,6 +2851,29 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/Unprocessable" }
+  /organizations/{organizationId}/pos/sales/{posSaleId}/refund:
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - { name: posSaleId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [POS]
+      operationId: refundPosSale
+      x-runtime-status: implemented
+      x-required-permissions: [pos:refund:request, pos:refund:approve]
+      x-required-module: CASH
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/RefundPosSale" } } }
+      responses:
+        "201": { description: Full cash refund and compensating ledgers committed atomically, content: { application/json: { schema: { $ref: "#/components/schemas/PosRefundResult" } } } }
+        "200": { description: Authorized exact idempotent replay, content: { application/json: { schema: { $ref: "#/components/schemas/PosRefundResult" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
   /organizations/{organizationId}/pos/sessions/{cashSessionId}/close:
     parameters:
       - $ref: "#/components/parameters/OrganizationId"
@@ -7276,6 +7299,48 @@ components:
           maxItems: 100
           items: { $ref: "#/components/schemas/ConfirmPosSaleLine" }
         tender: { $ref: "#/components/schemas/CashTender" }
+    RefundPosSale:
+      type: object
+      additionalProperties: false
+      required: [cashSessionId, reason, restockSaleLineIds]
+      description: V1 refunds the entire original cash sale. Partial refunds and non-cash POS reversals are not supported.
+      properties:
+        cashSessionId: { type: string, format: uuid, description: New authorized open session; the original session is never reopened. }
+        reason: { type: string, minLength: 3, maxLength: 500 }
+        restockSaleLineIds:
+          type: array
+          uniqueItems: true
+          maxItems: 100
+          items: { type: string, format: uuid }
+          description: Explicit stock-tracked sale lines to restock; omitted stock lines are recorded as not restocked.
+    PosRefundResult:
+      type: object
+      additionalProperties: false
+      required: [id, status, posSaleId, invoiceId, cashSessionId, reversalPaymentRecordId, cashMovementId, amount, currency, reason, refundedAt, lines]
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [REFUNDED] }
+        posSaleId: { type: string, format: uuid }
+        invoiceId: { type: string, format: uuid }
+        cashSessionId: { type: string, format: uuid }
+        reversalPaymentRecordId: { type: string, format: uuid }
+        cashMovementId: { type: string, format: uuid }
+        amount: { type: string }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        reason: { type: string }
+        refundedAt: { type: string, format: date-time }
+        lines:
+          type: array
+          items: { $ref: "#/components/schemas/PosRefundLineResult" }
+    PosRefundLineResult:
+      type: object
+      additionalProperties: false
+      required: [posSaleLineId, disposition, quantity, inventoryMovementId]
+      properties:
+        posSaleLineId: { type: string, format: uuid }
+        disposition: { type: string, enum: [NOT_APPLICABLE, NOT_RESTOCKED, RESTOCKED] }
+        quantity: { type: string }
+        inventoryMovementId: { type: [string, 'null'], format: uuid }
     ConfirmPosSaleLine:
       type: object
       additionalProperties: false

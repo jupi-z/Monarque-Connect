@@ -62,6 +62,51 @@ export class CashMovementService {
     return { id };
   }
 
+  /** Internal POS refund port. The refund is paid only from its current open cash session. */
+  async recordPosSaleRefund(
+    tx: Prisma.TransactionClient,
+    principal: AuthPrincipal,
+    input: { organizationId: string; establishmentId: string; productCode: string; cashAccountId: string; cashSessionId: string; originalPaymentRecordId: string; reversalPaymentRecordId: string; amount: Prisma.Decimal; currency: string },
+    context: Context,
+  ): Promise<{ id: string }> {
+    const account = await this.lockAccount(tx, input.organizationId, input.cashAccountId);
+    if (account.status !== 'ACTIVE' || account.establishmentId !== input.establishmentId || account.currency.trim() !== input.currency) {
+      throw new ConflictException('POS refund cash account scope, currency, or status changed');
+    }
+    await tx.$queryRaw(Prisma.sql`SELECT id FROM "cash_sessions" WHERE id = ${input.cashSessionId}::uuid AND organization_id = ${input.organizationId}::uuid FOR UPDATE`);
+    const session = await tx.cashSession.findFirst({ where: { id: input.cashSessionId, organizationId: input.organizationId },
+      select: { id: true, establishmentId: true, productCode: true, cashAccountId: true, operatorUserId: true, currency: true, status: true, openingCount: true } });
+    if (!session || session.establishmentId !== input.establishmentId || session.productCode !== input.productCode
+      || session.cashAccountId !== input.cashAccountId || session.currency.trim() !== input.currency || session.status !== 'OPEN'
+      || session.operatorUserId !== principal.userId) {
+      throw new ConflictException('POS refund requires the authorized operator current open cash session');
+    }
+    if (!input.amount.isFinite() || input.amount.lte(0) || input.amount.decimalPlaces() > 4) {
+      throw new BadRequestException('POS refund amount is invalid');
+    }
+    const reversal = await tx.paymentRecord.findFirst({ where: { id: input.reversalPaymentRecordId, organizationId: input.organizationId,
+      productCode: input.productCode, establishmentId: input.establishmentId, methodCode: 'REVERSAL', status: 'REVERSED',
+      reversalOfId: input.originalPaymentRecordId, amount: input.amount, currency: input.currency }, select: { id: true } });
+    if (!reversal) throw new ConflictException('POS cash refund does not match its canonical payment reversal');
+    const alreadyWritten = await tx.cashMovement.findFirst({ where: { organizationId: input.organizationId, sourceType: 'PAYMENT_RECORD', sourceId: reversal.id }, select: { id: true } });
+    if (alreadyWritten) throw new ConflictException('POS refund cash movement already exists');
+    const [sessionIn, sessionOut] = await Promise.all([
+      tx.cashMovement.aggregate({ where: { organizationId: input.organizationId, cashSessionId: session.id, direction: 'IN' }, _sum: { amount: true } }),
+      tx.cashMovement.aggregate({ where: { organizationId: input.organizationId, cashSessionId: session.id, direction: 'OUT' }, _sum: { amount: true } }),
+    ]);
+    const sessionBalance = session.openingCount.add(sessionIn._sum.amount ?? new Prisma.Decimal(0)).sub(sessionOut._sum.amount ?? new Prisma.Decimal(0));
+    if (sessionBalance.lt(input.amount)) throw new ConflictException('POS cash session has insufficient counted cash for this refund');
+    const id = randomUUID();
+    await tx.cashMovement.create({ data: { id, organizationId: input.organizationId, establishmentId: input.establishmentId,
+      cashAccountId: account.id, cashSessionId: session.id, productCode: input.productCode, direction: 'OUT', amount: input.amount,
+      currency: input.currency, occurredAt: new Date(), reason: 'POS sale refund', sourceType: 'PAYMENT_RECORD', sourceId: reversal.id,
+      createdByUserId: principal.userId } });
+    await this.mutate(tx, 'CASH_MOVEMENT_CREATED', 'cash.movement.created.v1', principal, input.organizationId,
+      input.establishmentId, id, context, { direction: 'OUT', amount: input.amount.toFixed(4), currency: input.currency,
+        cashSessionId: session.id, cashAccountId: account.id, paymentRecordId: reversal.id, originalPaymentRecordId: input.originalPaymentRecordId });
+    return { id };
+  }
+
   async list(principal: AuthPrincipal, organizationId: string, query: CashMovementListQuery): Promise<unknown> {
     const context = await this.authorization.requireModule(principal, organizationId, 'CASH', 'cash:read');
     if (query.establishmentId) await this.authorization.assertEstablishment(context, query.establishmentId);

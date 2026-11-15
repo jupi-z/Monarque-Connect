@@ -366,6 +366,7 @@ enum AuditAction {
   POS_SESSION_OPENED
   POS_SESSION_CLOSED
   POS_SALE_CONFIRMED
+  POS_SALE_REFUNDED
   PROJECT_CREATED
   PROJECT_UPDATED
   PROJECT_STATUS_CHANGED
@@ -577,6 +578,12 @@ enum PosSaleTenderMethod {
   CASH
 }
 
+enum PosRefundLineDisposition {
+  NOT_APPLICABLE
+  NOT_RESTOCKED
+  RESTOCKED
+}
+
 enum CashMovementDirection {
   IN
   OUT
@@ -745,6 +752,7 @@ model User {
   posSessionsClosed                 CashSession[]                         @relation("CashSessionClosedBy")
   cashSessionCommandKeys             CashSessionIdempotencyKey[]
   createdPosSales                   PosSale[]                             @relation("PosSaleCreatedBy")
+  createdPosRefunds                 PosRefund[]                           @relation("PosRefundCreatedBy")
   createdMessagingConversations     Conversation[]                        @relation("MessagingConversationCreatedBy")
   messagingOrganizationParticipants ConversationOrganizationParticipant[] @relation("MessagingOrganizationParticipantCreatedBy")
   messagingUserParticipants         ConversationUserParticipant[]         @relation("MessagingUserParticipantUser")
@@ -896,6 +904,8 @@ model ProductCatalog {
   posSales      PosSale[]
   posSaleLines  PosSaleLine[]
   posSaleTenders PosSaleTender[]
+  posRefunds     PosRefund[]
+  posRefundLines PosRefundLine[]
   salesOrders   SalesOrder[]
   invoices      Invoice[]
   paymentRecords PaymentRecord[]
@@ -1243,6 +1253,8 @@ model Organization {
   posSales                          PosSale[]
   posSaleLines                      PosSaleLine[]
   posSaleTenders                    PosSaleTender[]
+  posRefunds                        PosRefund[]
+  posRefundLines                    PosRefundLine[]
   cashAccountIdempotencyKeys        CashAccountIdempotencyKey[]
   cashMovementIdempotencyKeys       CashMovementIdempotencyKey[]
   purchaseIdempotencyKeys           PurchaseIdempotencyKey[]
@@ -1757,6 +1769,7 @@ model Establishment {
   posTerminals                      PosTerminal[]
   cashSessions                      CashSession[]
   posSales                          PosSale[]
+  posRefunds                        PosRefund[]
   projects                          Project[]
   documents                         Document[]
   messagingOrganizationParticipants ConversationOrganizationParticipant[]
@@ -1922,6 +1935,7 @@ model CashSession {
   closedByUser          User?             @relation("CashSessionClosedBy", fields: [closedByUserId], references: [id], onDelete: Restrict)
   movements             CashMovement[]
   posSales              PosSale[]
+  posRefunds            PosRefund[]
   idempotencyKeys       CashSessionIdempotencyKey[]
 
   @@unique([id, organizationId, establishmentId, productCode], map: "cash_sessions_id_org_est_product_key")
@@ -2006,10 +2020,12 @@ model PosSale {
   tender          PosSaleTender?
   cashMovement    CashMovement? @relation("PosSaleSessionCashMovement")
   cashPaymentMovement CashMovement? @relation("PosSalePaymentCashMovement")
+  refunds         PosRefund[]
 
   @@unique([id, organizationId, productCode], map: "pos_sales_id_org_product_key")
   @@unique([id, organizationId, productCode, cashSessionId], map: "pos_sales_id_scope_session_key")
   @@unique([id, organizationId, productCode, currency], map: "pos_sales_id_scope_currency_key")
+  @@unique([id, organizationId, productCode, establishmentId, currency], map: "pos_sales_refund_scope_key")
   @@unique([id, organizationId, productCode, cashSessionId, currency], map: "pos_sales_id_scope_session_currency_key")
   @@unique([id, organizationId, productCode, salesOrderId, invoiceId], map: "pos_sales_id_scope_documents_key")
   @@unique([id, organizationId, productCode, paymentRecordId], map: "pos_sales_id_scope_payment_key")
@@ -2044,6 +2060,7 @@ model PosSaleLine {
   salesOrderLine   SalesOrderLine     @relation("PosSaleOrderLine", fields: [salesOrderLineId, organizationId, salesOrderId], references: [id, organizationId, salesOrderId], onDelete: Restrict, map: "pos_sale_lines_order_line_scope_fkey")
   invoiceLine      InvoiceLine        @relation("PosSaleInvoiceLine", fields: [invoiceLineId, organizationId, invoiceId], references: [id, organizationId, invoiceId], onDelete: Restrict, map: "pos_sale_lines_invoice_line_scope_fkey")
   inventoryMovement InventoryMovement?
+  refundLines      PosRefundLine[]
 
   @@unique([id, organizationId, productCode], map: "pos_sale_lines_id_org_product_key")
   @@unique([posSaleId, lineIndex], map: "pos_sale_lines_sale_line_index_key")
@@ -2075,6 +2092,72 @@ model PosSaleTender {
   @@unique([posSaleId, organizationId, productCode, currency], map: "pos_sale_tenders_sale_currency_key")
   @@index([organizationId, productCode, createdAt, id], map: "pos_sale_tenders_scope_created_idx")
   @@map("pos_sale_tenders")
+}
+
+/// Immutable POS refund provenance; canonical financial and inventory ledgers remain authoritative.
+model PosRefund {
+  id                      String       @id @db.Uuid
+  organizationId          String       @map("organization_id") @db.Uuid
+  establishmentId         String       @map("establishment_id") @db.Uuid
+  productCode             String       @map("product_code") @db.VarChar(64)
+  posSaleId               String       @map("pos_sale_id") @db.Uuid
+  invoiceId               String       @map("invoice_id") @db.Uuid
+  cashSessionId           String       @map("cash_session_id") @db.Uuid
+  cashAccountId           String       @map("cash_account_id") @db.Uuid
+  originalPaymentRecordId String       @map("original_payment_record_id") @db.Uuid
+  reversalPaymentRecordId String       @map("reversal_payment_record_id") @db.Uuid
+  cashMovementId          String       @map("cash_movement_id") @db.Uuid
+  createdByUserId         String       @map("created_by_user_id") @db.Uuid
+  amount                  Decimal      @db.Decimal(19, 4)
+  currency                String       @db.Char(3)
+  reason                  String       @db.VarChar(500)
+  idempotencyKey          String       @map("idempotency_key") @db.VarChar(200)
+  inputHash               String       @map("input_hash") @db.VarChar(64)
+  refundedAt              DateTime     @map("refunded_at") @db.Timestamptz(6)
+  createdAt               DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  organization            Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  establishment           Establishment @relation(fields: [establishmentId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  product                 ProductCatalog @relation(fields: [productCode], references: [code], onDelete: Restrict)
+  posSale                 PosSale       @relation(fields: [posSaleId, organizationId, productCode, establishmentId, currency], references: [id, organizationId, productCode, establishmentId, currency], onDelete: Restrict, map: "pos_refunds_sale_scope_fkey")
+  invoice                 Invoice       @relation(fields: [invoiceId, organizationId, productCode], references: [id, organizationId, productCode], onDelete: Restrict, map: "pos_refunds_invoice_scope_fkey")
+  cashSession             CashSession   @relation(fields: [cashSessionId, organizationId, establishmentId, productCode, cashAccountId, currency], references: [id, organizationId, establishmentId, productCode, cashAccountId, currency], onDelete: Restrict, map: "pos_refunds_session_scope_fkey")
+  originalPayment         PaymentRecord @relation("PosRefundOriginalPayment", fields: [originalPaymentRecordId, organizationId, productCode, invoiceId], references: [id, organizationId, productCode, invoiceId], onDelete: Restrict, map: "pos_refunds_original_payment_scope_fkey")
+  reversalPayment         PaymentRecord @relation("PosRefundReversalPayment", fields: [reversalPaymentRecordId, organizationId, productCode, invoiceId], references: [id, organizationId, productCode, invoiceId], onDelete: Restrict, map: "pos_refunds_reversal_payment_scope_fkey")
+  cashMovement            CashMovement  @relation("PosRefundCashMovement", fields: [cashMovementId, organizationId, productCode], references: [id, organizationId, productCode], onDelete: Restrict, map: "pos_refunds_cash_movement_scope_fkey")
+  createdByUser           User          @relation("PosRefundCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  lines                   PosRefundLine[]
+
+  @@unique([id, organizationId, productCode], map: "pos_refunds_id_org_product_key")
+  @@unique([organizationId, productCode, posSaleId], map: "pos_refunds_sale_once_key")
+  @@unique([organizationId, productCode, idempotencyKey], map: "pos_refunds_idempotency_key")
+  @@unique([organizationId, productCode, reversalPaymentRecordId], map: "pos_refunds_reversal_payment_once_key")
+  @@unique([organizationId, productCode, cashMovementId], map: "pos_refunds_cash_movement_once_key")
+  @@index([organizationId, productCode, establishmentId, refundedAt, id], map: "pos_refunds_scope_refunded_idx")
+  @@map("pos_refunds")
+}
+
+/// One immutable disposition per original POS line in the full-refund V1 contract.
+model PosRefundLine {
+  id                  String                    @id @db.Uuid
+  organizationId      String                    @map("organization_id") @db.Uuid
+  productCode         String                    @map("product_code") @db.VarChar(64)
+  posRefundId         String                    @map("pos_refund_id") @db.Uuid
+  posSaleLineId       String                    @map("pos_sale_line_id") @db.Uuid
+  inventoryMovementId String?                   @map("inventory_movement_id") @db.Uuid
+  disposition         PosRefundLineDisposition
+  quantity            Decimal                   @db.Decimal(19, 6)
+  createdAt           DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
+  organization        Organization              @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  product             ProductCatalog            @relation(fields: [productCode], references: [code], onDelete: Restrict)
+  posRefund           PosRefund                 @relation(fields: [posRefundId, organizationId, productCode], references: [id, organizationId, productCode], onDelete: Restrict, map: "pos_refund_lines_refund_scope_fkey")
+  posSaleLine         PosSaleLine               @relation(fields: [posSaleLineId, organizationId, productCode], references: [id, organizationId, productCode], onDelete: Restrict, map: "pos_refund_lines_sale_line_scope_fkey")
+  inventoryMovement   InventoryMovement?        @relation(fields: [inventoryMovementId, organizationId, productCode], references: [id, organizationId, productCode], onDelete: Restrict, map: "pos_refund_lines_inventory_scope_fkey")
+
+  @@unique([id, organizationId, productCode], map: "pos_refund_lines_id_org_product_key")
+  @@unique([organizationId, posSaleLineId], map: "pos_refund_lines_sale_line_once_key")
+  @@unique([organizationId, inventoryMovementId], map: "pos_refund_lines_inventory_once_key")
+  @@index([posRefundId, organizationId, productCode], map: "pos_refund_lines_refund_idx")
+  @@map("pos_refund_lines")
 }
 
 model CashAccountIdempotencyKey {
@@ -2122,6 +2205,7 @@ model CashMovement {
   cashSession         CashSession?                 @relation(fields: [cashSessionId, organizationId, establishmentId, productCode, cashAccountId, currency], references: [id, organizationId, establishmentId, productCode, cashAccountId, currency], onDelete: Restrict, map: "cash_movements_session_scope_fkey")
   posSale             PosSale?                     @relation("PosSaleSessionCashMovement", fields: [posSaleId, organizationId, productCode, cashSessionId, currency], references: [id, organizationId, productCode, cashSessionId, currency], onDelete: Restrict, map: "cash_movements_pos_sale_scope_fkey")
   posSalePayment      PosSale?                     @relation("PosSalePaymentCashMovement", fields: [posSaleId, organizationId, productCode, sourceId], references: [id, organizationId, productCode, paymentRecordId], onDelete: Restrict, map: "cash_movements_pos_sale_payment_fkey")
+  posRefund            PosRefund?                   @relation("PosRefundCashMovement")
   createdByUser       User                         @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
   correctedMovement   CashMovement?                @relation("CashMovementCorrection", fields: [correctedMovementId, organizationId], references: [id, organizationId], onDelete: Restrict)
   correction          CashMovement?                @relation("CashMovementCorrection")
@@ -2691,6 +2775,7 @@ model InventoryMovement {
   warehouse                  Warehouse                   @relation(fields: [warehouseId, organizationId], references: [id, organizationId], onDelete: Restrict)
   item                       Item                        @relation(fields: [itemId, organizationId], references: [id, organizationId], onDelete: Restrict)
   goodsReceiptInventoryEntry GoodsReceiptInventoryEntry?
+  posRefundLines              PosRefundLine[]
   posSaleLine                PosSaleLine?                @relation(fields: [posSaleLineId, organizationId, productCode], references: [id, organizationId, productCode], onDelete: Restrict, map: "inventory_movements_pos_sale_line_scope_fkey")
 
   @@unique([organizationId, idempotencyKey])
@@ -2991,6 +3076,7 @@ model Invoice {
   lines           InvoiceLine[]
   payments        PaymentRecord[]
   posSale         PosSale?         @relation("PosSaleInvoice")
+  posRefunds      PosRefund[]
 
   @@unique([id, organizationId])
   @@unique([id, organizationId, productCode], map: "invoices_id_org_product_key")
@@ -3053,6 +3139,8 @@ model PaymentRecord {
   reversalOf       PaymentRecord?      @relation("PaymentReversal", fields: [reversalOfId, organizationId, productCode], references: [id, organizationId, productCode], onDelete: Restrict, map: "payment_records_reversal_product_fkey")
   reversals        PaymentRecord[]     @relation("PaymentReversal")
   posSale          PosSale?             @relation("PosSalePaymentRecord")
+  posRefundOriginal PosRefund[]          @relation("PosRefundOriginalPayment")
+  posRefundReversal PosRefund?           @relation("PosRefundReversalPayment")
 
   @@unique([id, organizationId])
   @@unique([id, organizationId, productCode], map: "payment_records_id_org_product_key")
