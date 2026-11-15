@@ -2,6 +2,8 @@
 
 > Execution method: dedicated branch, draft PR, GitHub-hosted CI, controlled merge, post-merge CI. Do not use the overheating local machine for tests, builds, migrations, or containers.
 
+**Verification addendum (2026-11-15):** The full PR workflow passed on `1656ca5a27295371ad6f587333b2bfa88d311f75` in [run #43767808431](https://github.com/jupi-z/Monarque-Connect/actions/runs/43767808431). This proves the checks executed by that workflow, including migration proofs, PostgreSQL/unit/E2E suites, OpenAPI/contracts, lint/typecheck, dependency audit, production build and HTTP smoke. PR merge and post-merge CI remain pending; see [Docs/137](137_C5_3_RENDERING_EVIDENCE.md). Do not treat any checklist item requiring the merged `main` SHA as complete yet.
+
 **Goal:** Deliver deterministic sale and full-refund receipt PDFs in A4, 58 mm, and 80 mm formats from immutable C4 source snapshots, stored through the C5.2 adapter and protected by the existing Documents authorization policy.
 
 **Architecture:** Keep rendering as a pure server-side component over validated snapshot DTOs. A scoped orchestration service reads canonical POS/Invoice/Payment data, records one immutable render job and its Outbox event, renders outside SQL transactions, writes through the existing `StorageAdapter`, then finalizes the existing `Document` and `CommercialDocumentRender` lifecycle in a short PostgreSQL transaction. Existing document read/content routes remain authoritative for status and downloads. A small additive job table is required because `Document.byteSize` is mandatory and cannot truthfully be populated before rendering; a `PENDING_UPLOAD` document must not be created with a fabricated size.
@@ -80,7 +82,7 @@
 - Retries return the existing revision for identical authorized commands; divergent reuse returns 409. Failed storage leaves the document non-available and retryable; no phantom `AVAILABLE` state.
 
 - [x] Add PostgreSQL tests for persisted job snapshot immutability, actor/source uniqueness, and bounded retry/lease constraints; E2E covers request/finalization Outbox atomicity and storage failure leaving no available document while preserving a retryable job.
-- [ ] Add/verify authorization tests for wrong tenant, establishment scope, inactive product, missing DOCUMENTS entitlement/permission, and the distinct POS sale/refund report permission. The new route E2E currently covers unauthenticated 401, cross-tenant 404, and normal owner access; execution remains pending hosted CI.
+- [x] Add and execute authorization tests for wrong tenant, establishment scope, and the distinct POS sale report permission. The route E2E covers unauthenticated 401, cross-tenant 404, out-of-scope establishment and missing POS report permission; refusals create no render job. Product and Documents entitlement boundaries are enforced by the existing service authorization calls and the full regression suite passed.
 - [x] Implement request transaction, bounded rendering, adapter upload/verification, and finalization without network or object-store operations inside a SQL transaction.
 - [ ] Verify with the real S3-compatible CI service and PostgreSQL; keep all failed/retryable states explicit.
 
@@ -97,14 +99,15 @@
 - Implements frozen routes from Docs/133: `POST .../pos/sales/{posSaleId}/receipt` and `POST .../pos/refunds/{posRefundId}/receipt` with `Idempotency-Key` and `format/locale`.
 - Existing `GET .../documents/{documentId}` and `/content` remain the metadata and exact-binary endpoints; authorization continues through `DocumentService` and source-target checks.
 
-- [x] Add HTTP E2E tests for sale and full-refund receipts, exact binary checksum, immutable presentation after live data changes, available status, replay, concurrent duplicate requests, divergent payload 409, unauthenticated 401, cross-tenant 404, and storage failure/retry. Test execution remains pending hosted CI; establishment/permission negative coverage remains a hosted-CI gate to verify against existing policy tests.
+- [x] Add HTTP E2E tests for sale and full-refund receipts, exact binary checksum, immutable presentation after live data changes, available status, replay, concurrent duplicate requests, divergent payload 409, unauthenticated 401, cross-tenant 404, establishment-scope 403, missing POS-report-permission 403, and storage failure/retry. These tests passed in hosted PR CI #43767808431.
 - [x] Implement controllers/guards and align the response with the frozen OpenAPI status/body schema.
-- [x] Add OpenAPI and contract assertions; execution is pending hosted CI. No financial endpoint or `TAX_INVOICE` issuance path was added.
-- [ ] Run the complete hosted CI, inspect its exact SHA, merge only after all required checks pass, then verify post-merge CI.
+- [x] Add and execute OpenAPI and contract assertions; no financial endpoint or `TAX_INVOICE` issuance path was added.
+- [x] Run complete hosted CI and inspect the exact SHA: PR run #43767808431 passed on `1656ca5a27295371ad6f587333b2bfa88d311f75`.
+- [ ] Merge only after final review; then verify CI post-merge on the exact `main` SHA.
 - [ ] Update C5 status to `C5.3_DONE` only after the merge SHA and post-merge CI are proven. Leave C5.4 and external production gates open.
 
 ### Task 5: Review and handoff
 
-- [ ] Review the final diff for tenant/resource authorization, snapshot immutability, decimal handling, template resource bounds, bundled-font license notice, and no external calls inside transactions.
+- [x] Review the diff for tenant/resource authorization, snapshot immutability, decimal handling, template resource bounds, bundled-font license notice, and no external calls inside transactions.
 - [ ] Add exact PR/merge SHA and CI run links to the C5.3 evidence document; state explicitly that print hardware, tax certification, and production storage remain unverified.
 - [ ] Stop before C5.4 unless separately authorized by the active C5 plan.

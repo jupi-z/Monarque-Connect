@@ -6,6 +6,8 @@
 
 **État C5 vérifié le 15/11/2026 :** C5.1 contrat `DONE` (PR #205, CI PR #43741502527 et post-fusion #43742193273); C5.2 stockage `DONE` (PR #206 fusionnée au commit `41707a811a732e4832b3834111c41f459822ff76`, CI PR #43749450098 et post-fusion #43750624198 réussies; preuves [Docs/135](135_C5_2_STORAGE_CLOSURE_EVIDENCE.md)). C5.3 est `IN_PROGRESS` sur une branche dédiée; le code et les tests sont préparés, mais migration, tests PostgreSQL/E2E, audit runtime et CI hébergée restent `NOT_RUN` jusqu'à preuve sur la PR. C5.4 demeure `PLANNED`. G-07T reste `PARTIAL` jusqu'à la clôture prouvée de C5.3/C5.4. G-07E (fiscalité/homologation) demeure un gate externe qui bloque tout `COMMERCIAL_GO` applicable.
 
+**Addendum C5.3 vérifié le 15/11/2026 :** PR #208 CI [run #43767808431](https://github.com/jupi-z/Monarque-Connect/actions/runs/43767808431) réussie sur `1656ca5a27295371ad6f587333b2bfa88d311f75`; migrations, tests PostgreSQL/E2E, OpenAPI, contrats, audit, build et smoke HTTP du workflow ont réussi. La PR reste ouverte/en brouillon à cette mise à jour; fusion et CI post-fusion `NOT_RUN`. Détails dans [Docs/137](137_C5_3_RENDERING_EVIDENCE.md). C5.4 reste `PLANNED`; G-07T n'est pas clos.
+
 | Gate | Priorité | Preuve exigée |
 |---|---|---|
 | G-01 CI base préservée | P0 | CI main/pr vérifiée sans régression phases 1→10A, migrations base vide + upgrade |
