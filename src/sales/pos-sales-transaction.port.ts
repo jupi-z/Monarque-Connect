@@ -137,10 +137,22 @@ export class PosSalesTransactionPort {
   }
 
   private documentLine(line: PosSalesLineSnapshot): Omit<PosSalesLineSnapshot, 'pricingQuoteId' | 'warehouseId'> {
-    const { pricingQuoteId, warehouseId, ...documentLine } = line;
-    void pricingQuoteId;
-    void warehouseId;
-    return documentLine;
+    return {
+      itemId: line.itemId,
+      itemNameSnapshot: line.itemNameSnapshot,
+      itemSkuSnapshot: line.itemSkuSnapshot,
+      descriptionSnapshot: line.descriptionSnapshot,
+      unitSnapshot: line.unitSnapshot,
+      quantity: line.quantity,
+      unitPrice: line.unitPrice,
+      discountAmount: line.discountAmount,
+      taxMode: line.taxMode,
+      taxCodeSnapshot: line.taxCodeSnapshot,
+      taxRate: line.taxRate,
+      netAmount: line.netAmount,
+      taxAmount: line.taxAmount,
+      grossAmount: line.grossAmount,
+    };
   }
 
   private async auditAndEvent(

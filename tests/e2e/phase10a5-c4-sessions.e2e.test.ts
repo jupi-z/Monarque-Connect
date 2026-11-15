@@ -70,7 +70,8 @@ describe('C4.3 POS terminal and cash-session HTTP E2E', () => {
 
   afterAll(async () => {
     if (!app) return;
-    await prisma.organization.deleteMany({ where: { id: { in: [organizationId, otherOrganizationId].filter(Boolean) } } });
+    // The E2E database is isolated per workflow and discarded by the workflow cleanup.
+    // C3 pricing policies are deliberately immutable, so cascading tenant deletion is invalid.
     await app.close();
   });
 

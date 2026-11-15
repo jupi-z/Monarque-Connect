@@ -1,6 +1,6 @@
 # C4.4 — Confirmation atomique d'une vente POS cash
 
-**État au 15/11/2026 : IMPLEMENTED_NOT_TESTED — PR/CI `NOT_RUN`.** Branche de travail issue de `main@4c0caad1c1317fdcc71122b691c7eed98627ff8d` (C4.3 PR #199). Ce document décrit les changements soumis à vérification, sans prétendre que les contrôles distants ont réussi.
+**État au 15/11/2026 : IMPLEMENTED — CI en cours de correction.** Branche PR #200 issue de `main@4c0caad1c1317fdcc71122b691c7eed98627ff8d` (C4.3 PR #199). Le premier run [43711207229](https://github.com/jupi-z/Monarque-Connect/actions/runs/43711207229) a échoué au lint (import E2E absent et assertions non nécessaires). Le second run [43711399339](https://github.com/jupi-z/Monarque-Connect/actions/runs/43711399339) a confirmé le lint vert puis échoué au typecheck (`exactOptionalPropertyTypes`). Le troisième run [43711832821](https://github.com/jupi-z/Monarque-Connect/actions/runs/43711832821) a passé lint, typecheck, Prisma et les autres E2E, puis a révélé un champ interne illégal dans une ligne Sales et une suppression de fixture incompatible avec l'immutabilité C3. Ces causes sont corrigées dans le code courant; le nouveau SHA et sa CI restent à vérifier. Aucun run échoué n'est présenté comme une validation.
 
 ## Périmètre livré sur la branche
 
@@ -18,7 +18,7 @@
 
 Le test E2E cible vérifie le parcours HTTP, l'immuabilité des quotes, les liens canoniques Invoice/Payment/Cash/Inventory, l'absence de doublons après replay, le conflit d'idempotence divergente, la prévention d'un sous-paiement, l'isolation tenant, la concurrence sur une même clé et le rollback après échec de stock.
 
-Tous ces scénarios restent `NOT_RUN` sur la branche tant qu'une CI GitHub-hosted couvrant le SHA courant n'est pas terminée avec succès. Le poste local n'est pas utilisé pour le build, Prisma, Docker ou les tests lourds.
+Tous ces scénarios restent non validés sur le SHA courant tant qu'une CI GitHub-hosted complète n'est pas terminée avec succès. Le run #43711832821 a exécuté la suite E2E et constaté une panne POS; 12 autres fichiers E2E et 52 tests ont réussi au cours de cette exécution. Le poste local n'est pas utilisé pour le build, Prisma, Docker ou les tests lourds.
 
 ## Limites connues
 

@@ -2,7 +2,7 @@
 
 ## État C4 vérifié — 15/11/2026
 
-C4.3 (ports transactionnels, terminaux et sessions de caisse) est fusionné par PR #199 dans `main@4c0caad1c1317fdcc71122b691c7eed98627ff8d`; la CI post-fusion [run 43673480492](https://github.com/jupi-z/Monarque-Connect/actions/runs/43673480492) est verte. C4.4 est en préparation sur branche dédiée et n'a pas encore de résultat CI. C4.5 et C4.7 restent planifiés; PSP réel C4.6 reste externe et non configuré. Les lignes historiques ci-dessous décrivant C4.3 comme futur ou l'absence de runtime sont à lire comme des états à leur date, pas comme l'état courant. Aucun élément de C4.4+ n'est encore déclaré livré/accepté.
+C4.3 (ports transactionnels, terminaux et sessions de caisse) est fusionné par PR #199 dans `main@4c0caad1c1317fdcc71122b691c7eed98627ff8d`; la CI post-fusion [run 43673480492](https://github.com/jupi-z/Monarque-Connect/actions/runs/43673480492) est verte. C4.4 est en développement dans la PR #200; ses trois premiers runs CI ont échoué au lint, au typecheck et à l'E2E POS. Les corrections sont en attente d'une nouvelle validation complète. C4.5 et C4.7 restent planifiés; PSP réel C4.6 reste externe et non configuré. Les lignes historiques ci-dessous décrivant C4.3 comme futur ou l'absence de runtime sont à lire comme des états à leur date, pas comme l'état courant. Aucun élément de C4.4+ n'est encore déclaré accepté.
 
 La roadmap est ordonnée pour éviter de construire les modules métier avant les mécanismes qui déterminent **qui peut y accéder, dans quel tenant, dans quel établissement et sous quel plan**.
 
