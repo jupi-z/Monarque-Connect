@@ -238,7 +238,7 @@ export class PosSaleService {
         if (replay) return { replayed: true, sale: replay };
         throw error;
       }
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034') {
+      if (this.isSerializationConflict(error)) {
         const replay = await this.tryResolveConcurrentReplay(
           principal, organizationId, productCode, keyToken, inputHash,
         );
@@ -410,5 +410,18 @@ export class PosSaleService {
 
   private isUniqueViolation(error: unknown): boolean {
     return error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
+  }
+
+  private isSerializationConflict(error: unknown): boolean {
+    if (!(error instanceof Prisma.PrismaClientKnownRequestError)) return false;
+    if (error.code === 'P2034') return true;
+    if (error.code !== 'P2010') return false;
+
+    const adapterError = error.meta?.driverAdapterError;
+    if (!adapterError || typeof adapterError !== 'object') return false;
+    const cause = (adapterError as Record<string, unknown>).cause;
+    if (!cause || typeof cause !== 'object') return false;
+    const details = cause as Record<string, unknown>;
+    return details.originalCode === '40001' && details.kind === 'TransactionWriteConflict';
   }
 }
