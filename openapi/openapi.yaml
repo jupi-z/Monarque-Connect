@@ -25,6 +25,7 @@ tags:
   - { name: Purchases }
   - { name: Expenses }
   - { name: Cash }
+  - { name: POS }
   - { name: Inventory }
   - { name: Projects }
   - { name: Exports }
@@ -2699,6 +2700,160 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+
+  /organizations/{organizationId}/pos/terminals:
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+    get:
+      tags: [POS]
+      operationId: listPosTerminals
+      x-runtime-status: implemented
+      x-required-permission: pos:session:read
+      parameters:
+        - { name: establishmentId, in: query, required: true, schema: { type: string, format: uuid } }
+        - $ref: "#/components/parameters/ProductCode"
+      responses:
+        "200": { description: Authorized POS terminals, content: { application/json: { schema: { $ref: "#/components/schemas/PosTerminalPage" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [POS]
+      operationId: createPosTerminal
+      x-runtime-status: implemented
+      x-required-permission: pos:terminal:manage
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CreatePosTerminal" } } }
+      responses:
+        "201": { description: Terminal registered, content: { application/json: { schema: { $ref: "#/components/schemas/PosTerminal" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /organizations/{organizationId}/pos/terminals/{terminalId}:
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - { name: terminalId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [POS]
+      operationId: getPosTerminal
+      x-runtime-status: implemented
+      x-required-permission: pos:session:read
+      responses:
+        "200": { description: Authorized POS terminal, content: { application/json: { schema: { $ref: "#/components/schemas/PosTerminal" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /organizations/{organizationId}/pos/terminals/{terminalId}/activate:
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - { name: terminalId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [POS]
+      operationId: activatePosTerminal
+      x-runtime-status: implemented
+      x-required-permission: pos:terminal:manage
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200": { description: Terminal activated, content: { application/json: { schema: { $ref: "#/components/schemas/PosTerminal" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /organizations/{organizationId}/pos/terminals/{terminalId}/deactivate:
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - { name: terminalId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [POS]
+      operationId: deactivatePosTerminal
+      x-runtime-status: implemented
+      x-required-permission: pos:terminal:manage
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200": { description: Terminal deactivated when no session is open, content: { application/json: { schema: { $ref: "#/components/schemas/PosTerminal" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /organizations/{organizationId}/pos/sessions:
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+    post:
+      tags: [POS]
+      operationId: openPosCashSession
+      x-runtime-status: implemented
+      x-required-permission: pos:session:open
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/OpenPosCashSession" } } }
+      responses:
+        "201": { description: Cash session opened without a cash ledger write, content: { application/json: { schema: { $ref: "#/components/schemas/PosCashSession" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+    get:
+      tags: [POS]
+      operationId: listPosCashSessions
+      x-runtime-status: implemented
+      x-required-permission: pos:session:read
+      parameters:
+        - { name: establishmentId, in: query, required: true, schema: { type: string, format: uuid } }
+        - $ref: "#/components/parameters/ProductCode"
+        - { name: status, in: query, required: false, schema: { type: string, enum: [OPEN, CLOSED] } }
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200": { description: Authorized sessions in the establishment, content: { application/json: { schema: { $ref: "#/components/schemas/PosCashSessionPage" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /organizations/{organizationId}/pos/sessions/{cashSessionId}/close:
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - { name: cashSessionId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [POS]
+      operationId: closePosCashSession
+      x-runtime-status: implemented
+      x-required-permission: pos:session:close
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ClosePosCashSession" } } }
+      responses:
+        "200": { description: Session closed with a ledger-derived expected amount and recorded counted variance, content: { application/json: { schema: { $ref: "#/components/schemas/PosCashSession" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /organizations/{organizationId}/pos/sessions/{cashSessionId}:
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - { name: cashSessionId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [POS]
+      operationId: getPosCashSession
+      x-runtime-status: implemented
+      x-required-permission: pos:session:read
+      responses:
+        "200": { description: Authorized POS cash session, content: { application/json: { schema: { $ref: "#/components/schemas/PosCashSession" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
 
   /organizations/{organizationId}/projects:
     parameters:
@@ -7058,3 +7213,79 @@ components:
           items: { $ref: "#/components/schemas/IntelligenceAlert" }
         hasMore: { type: boolean }
         nextCursor: { type: [string, 'null'], minLength: 1, maxLength: 2048 }
+    PosTerminal:
+      type: object
+      additionalProperties: false
+      required: [id, organizationId, establishmentId, productCode, code, name, status, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        organizationId: { type: string, format: uuid }
+        establishmentId: { type: string, format: uuid }
+        productCode: { type: string, pattern: '^[A-Z][A-Z0-9_]{1,63}$' }
+        code: { type: string, minLength: 2, maxLength: 64, pattern: '^[A-Z0-9][A-Z0-9_-]{1,63}$' }
+        name: { type: string, minLength: 1, maxLength: 160 }
+        status: { type: string, enum: [ACTIVE, INACTIVE] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    PosTerminalPage:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/PosTerminal" } }
+    CreatePosTerminal:
+      type: object
+      additionalProperties: false
+      required: [productCode, establishmentId, code, name]
+      properties:
+        productCode: { type: string, pattern: '^[A-Z][A-Z0-9_]{1,63}$' }
+        establishmentId: { type: string, format: uuid }
+        code: { type: string, pattern: '^[A-Z0-9][A-Z0-9_-]{1,63}$' }
+        name: { type: string, minLength: 1, maxLength: 160 }
+    OpenPosCashSession:
+      type: object
+      additionalProperties: false
+      required: [productCode, establishmentId, terminalId, cashAccountId, openingCount]
+      properties:
+        productCode: { type: string, pattern: '^[A-Z][A-Z0-9_]{1,63}$' }
+        establishmentId: { type: string, format: uuid }
+        terminalId: { type: string, format: uuid }
+        cashAccountId: { type: string, format: uuid }
+        openingCount: { type: string, pattern: '^(0|[1-9][0-9]{0,14})(\\.[0-9]{1,4})?$' }
+    ClosePosCashSession:
+      type: object
+      additionalProperties: false
+      required: [countedAmount]
+      properties:
+        countedAmount: { type: string, pattern: '^(0|[1-9][0-9]{0,14})(\\.[0-9]{1,4})?$' }
+        reasonCode: { type: string, enum: [BALANCED, CASH_VARIANCE, OPERATOR_HANDOFF, OTHER], description: A non-zero variance requires CASH_VARIANCE and a non-empty note. }
+        note: { type: string, maxLength: 500, description: Persisted with the closed session; required when variance is non-zero. }
+    PosCashSession:
+      type: object
+      additionalProperties: false
+      required: [id, organizationId, productCode, establishmentId, terminalId, cashAccountId, operatorUserId, currency, status, openedAt, closedAt, openingCount, expectedAmount, countedAmount, varianceAmount, closingReasonCode, closingNote, closedByUserId]
+      properties:
+        id: { type: string, format: uuid }
+        organizationId: { type: string, format: uuid }
+        productCode: { type: string, pattern: '^[A-Z][A-Z0-9_]{1,63}$' }
+        establishmentId: { type: string, format: uuid }
+        terminalId: { type: string, format: uuid }
+        cashAccountId: { type: string, format: uuid }
+        operatorUserId: { type: string, format: uuid }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        status: { type: string, enum: [OPEN, CLOSED] }
+        openedAt: { type: string, format: date-time }
+        closedAt: { type: [string, 'null'], format: date-time }
+        openingCount: { type: string, pattern: '^(0|[1-9][0-9]{0,14})(\\.[0-9]{1,4})?$' }
+        expectedAmount: { type: [string, 'null'], pattern: '^-?(0|[1-9][0-9]{0,14})(\\.[0-9]{1,4})?$' }
+        countedAmount: { type: [string, 'null'], pattern: '^(0|[1-9][0-9]{0,14})(\\.[0-9]{1,4})?$' }
+        varianceAmount: { type: [string, 'null'], pattern: '^-?(0|[1-9][0-9]{0,14})(\\.[0-9]{1,4})?$' }
+        closingReasonCode: { type: [string, 'null'], enum: [BALANCED, CASH_VARIANCE, OPERATOR_HANDOFF, OTHER, null] }
+        closingNote: { type: [string, 'null'], maxLength: 500 }
+        closedByUserId: { type: [string, 'null'], format: uuid }
+    PosCashSessionPage:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/PosCashSession" } }

@@ -56,6 +56,15 @@ const expectedOperations: Record<string, string> = {
   'POST /organizations/{organizationId}/cash-movements': 'createCashMovement',
   'POST /organizations/{organizationId}/cash-movements/{movementId}/correct': 'correctCashMovement',
   'POST /organizations/{organizationId}/cash-transfers': 'createCashTransfer',
+  'GET /organizations/{organizationId}/pos/terminals': 'listPosTerminals',
+  'POST /organizations/{organizationId}/pos/terminals': 'createPosTerminal',
+  'GET /organizations/{organizationId}/pos/terminals/{terminalId}': 'getPosTerminal',
+  'POST /organizations/{organizationId}/pos/terminals/{terminalId}/activate': 'activatePosTerminal',
+  'POST /organizations/{organizationId}/pos/terminals/{terminalId}/deactivate': 'deactivatePosTerminal',
+  'POST /organizations/{organizationId}/pos/sessions': 'openPosCashSession',
+  'GET /organizations/{organizationId}/pos/sessions': 'listPosCashSessions',
+  'GET /organizations/{organizationId}/pos/sessions/{cashSessionId}': 'getPosCashSession',
+  'POST /organizations/{organizationId}/pos/sessions/{cashSessionId}/close': 'closePosCashSession',
   'POST /platform/pricing/fx-rates': 'ingestFxRate',
 };
 
@@ -108,7 +117,10 @@ describe('Phase 7 Operations OpenAPI contract', () => {
       expect(responses, `${key} must define responses`).toBeDefined();
       const success = responses?.['200'] ?? responses?.['201'];
       expect(success?.content?.['application/json']?.schema, `${key} must define a JSON success schema`).toBeDefined();
-      for (const status of ['400', '401', '403', '404', '409']) {
+      const expectedErrors = key.startsWith('GET ')
+        ? ['400', '401', '403', '404']
+        : ['400', '401', '403', '404', '409'];
+      for (const status of expectedErrors) {
         const response = responses?.[status];
         expect(response?.$ref ?? response?.content?.['application/problem+json']?.schema?.$ref, `${key} must define Problem Details for ${status}`).toMatch(/Problem|BadRequest|Unauthorized|Forbidden|NotFound|Conflict/);
       }

@@ -19,6 +19,10 @@ paths:
           in: query
           required: true
           schema: { type: string, format: uuid }
+        - name: productCode
+          in: query
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 64 }
       responses:
         '200':
           description: Terminals in the authorized establishment scope.
@@ -62,6 +66,38 @@ paths:
         '200':
           description: Terminal deactivated if no open session is attached.
           content: { application/json: { schema: { $ref: '#/components/schemas/PosTerminal' } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /organizations/{organizationId}/pos/terminals/{terminalId}:
+    parameters:
+      - $ref: '#/components/parameters/OrganizationId'
+      - name: terminalId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getPosTerminal
+      responses:
+        '200': { description: Authorized terminal, content: { application/json: { schema: { $ref: '#/components/schemas/PosTerminal' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /organizations/{organizationId}/pos/terminals/{terminalId}/activate:
+    parameters:
+      - $ref: '#/components/parameters/OrganizationId'
+      - name: terminalId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: activatePosTerminal
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200': { description: Terminal activated, content: { application/json: { schema: { $ref: '#/components/schemas/PosTerminal' } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -126,6 +162,10 @@ paths:
           in: query
           required: true
           schema: { type: string, format: uuid }
+        - name: productCode
+          in: query
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 64 }
         - name: status
           in: query
           schema: { type: string, enum: [OPEN, CLOSED] }
@@ -164,6 +204,21 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+  /organizations/{organizationId}/pos/sessions/{cashSessionId}:
+    parameters:
+      - $ref: '#/components/parameters/OrganizationId'
+      - name: cashSessionId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getPosCashSession
+      responses:
+        '200': { description: Authorized cash session, content: { application/json: { schema: { $ref: '#/components/schemas/PosCashSession' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /organizations/{organizationId}/pos/sales/{posSaleId}:
     parameters:
       - $ref: '#/components/parameters/OrganizationId'
@@ -263,8 +318,8 @@ components:
       required: [countedAmount]
       properties:
         countedAmount: { type: string, pattern: '^(0|[1-9][0-9]{0,14})(\.[0-9]{1,4})?$' }
-        reasonCode: { type: string, enum: [BALANCED, CASH_VARIANCE, OPERATOR_HANDOFF, OTHER] }
-        note: { type: string, maxLength: 500 }
+        reasonCode: { type: string, enum: [BALANCED, CASH_VARIANCE, OPERATOR_HANDOFF, OTHER], description: A non-zero variance requires CASH_VARIANCE and a non-empty note. }
+        note: { type: string, maxLength: 500, description: Persisted with the closed session; required when variance is non-zero. }
     PosCashSession:
       type: object
       required: [id, productCode, establishmentId, terminalId, cashAccountId, currency, status, openedAt, openingCount]

@@ -191,6 +191,26 @@ export class AuthorizationService {
     }
   }
 
+  async assertEstablishmentInTransaction(
+    tx: Prisma.TransactionClient,
+    context: AuthorizationContext,
+    establishmentId: string,
+  ): Promise<void> {
+    const establishment = await tx.establishment.findFirst({
+      where: { id: establishmentId, organizationId: context.organizationId, status: 'ACTIVE' },
+      select: { id: true },
+    });
+    if (!establishment || (context.scopeMode === 'SELECTED_ESTABLISHMENTS' && !context.establishmentIds.includes(establishmentId))) {
+      this.logTestDenial({
+        branch: 'transaction-establishment-scope',
+        scopeMode: context.scopeMode,
+        establishmentActiveInOrganization: Boolean(establishment),
+        scopeIncludesEstablishment: context.scopeMode === 'ALL_ESTABLISHMENTS' || context.establishmentIds.includes(establishmentId),
+      });
+      throw new ForbiddenException('Establishment access denied');
+    }
+  }
+
   private async logMembershipDenial(principal: AuthPrincipal, organizationId: string): Promise<void> {
     if (process.env.NODE_ENV !== 'test') return;
     try {
@@ -264,6 +284,15 @@ export type Permission =
   | 'expenses:write'
   | 'cash:read'
   | 'cash:write'
+  | 'pos:terminal:manage'
+  | 'pos:session:read'
+  | 'pos:session:open'
+  | 'pos:session:close'
+  | 'pos:sale:create'
+  | 'pos:tender:cash'
+  | 'pos:reports:read'
+  | 'pos:refund:request'
+  | 'pos:refund:approve'
   | 'crm:read'
   | 'crm:write'
   | 'network:discovery:read'
@@ -305,6 +334,7 @@ export const rolePermissions: Record<TenantRole, readonly Permission[]> = {
     'organization:read', 'organization:write', 'establishments:read', 'establishments:write', 'memberships:write', 'capabilities:read',
     'parties:read', 'parties:write', 'catalog:read', 'catalog:write', 'pricing:quote:create', 'pricing:quote:read', 'pricing:quote:revoke', 'pricing:price:publish', 'pricing:policy:manage', 'pricing:tax:manage', 'inventory:read', 'inventory:write',
     'expenses:read', 'expenses:write', 'cash:read', 'cash:write',
+    'pos:terminal:manage', 'pos:session:read', 'pos:session:open', 'pos:session:close', 'pos:sale:create', 'pos:tender:cash', 'pos:reports:read', 'pos:refund:request', 'pos:refund:approve',
     'crm:read', 'crm:write', 'network:discovery:read', 'network:connections:read', 'network:connections:write',
     'network:inquiries:read', 'network:inquiries:write', 'network:profile:read', 'network:profile:write', 'network:trust:read',
     'sales:quotes:read', 'sales:quotes:write', 'sales:orders:read', 'sales:orders:write',
@@ -317,6 +347,7 @@ export const rolePermissions: Record<TenantRole, readonly Permission[]> = {
     'organization:read', 'organization:write', 'establishments:read', 'establishments:write', 'memberships:write', 'capabilities:read',
     'parties:read', 'parties:write', 'catalog:read', 'catalog:write', 'pricing:quote:create', 'pricing:quote:read', 'pricing:quote:revoke', 'pricing:price:publish', 'pricing:policy:manage', 'pricing:tax:manage', 'inventory:read', 'inventory:write',
     'expenses:read', 'expenses:write', 'cash:read', 'cash:write',
+    'pos:terminal:manage', 'pos:session:read', 'pos:session:open', 'pos:session:close', 'pos:sale:create', 'pos:tender:cash', 'pos:reports:read', 'pos:refund:request', 'pos:refund:approve',
     'crm:read', 'crm:write', 'network:discovery:read', 'network:connections:read', 'network:connections:write',
     'network:inquiries:read', 'network:inquiries:write', 'network:profile:read', 'network:profile:write', 'network:trust:read',
     'sales:quotes:read', 'sales:quotes:write', 'sales:orders:read', 'sales:orders:write',
@@ -327,6 +358,7 @@ export const rolePermissions: Record<TenantRole, readonly Permission[]> = {
   ],
   SALES: [
     'organization:read', 'establishments:read', 'capabilities:read', 'parties:read', 'parties:write', 'catalog:read', 'catalog:write', 'pricing:quote:create', 'pricing:quote:read',
+    'pos:session:read', 'pos:session:open', 'pos:session:close', 'pos:sale:create', 'pos:tender:cash',
     'crm:read', 'crm:write', 'network:discovery:read', 'network:connections:read', 'network:connections:write',
     'network:inquiries:read', 'network:inquiries:write', 'network:profile:read', 'network:trust:read',
     'sales:quotes:read', 'sales:quotes:write', 'sales:orders:read', 'sales:orders:write', 'sales:invoices:read', 'sales:payments:read',
@@ -335,6 +367,7 @@ export const rolePermissions: Record<TenantRole, readonly Permission[]> = {
   ],
   FINANCE: [
     'organization:read', 'establishments:read', 'capabilities:read', 'parties:read', 'catalog:read', 'pricing:quote:read', 'inventory:read', 'crm:read',
+    'pos:session:read', 'pos:reports:read', 'pos:refund:approve',
     'expenses:read', 'expenses:write', 'cash:read', 'cash:write',
     'sales:quotes:read', 'sales:orders:read', 'sales:invoices:read', 'sales:invoices:write', 'sales:payments:read', 'sales:payments:write',
     'purchases:rfqs:read', 'purchases:orders:read', 'purchases:receipts:read',
@@ -342,6 +375,7 @@ export const rolePermissions: Record<TenantRole, readonly Permission[]> = {
   ],
   OPERATIONS: [
     'organization:read', 'establishments:read', 'capabilities:read', 'parties:read', 'parties:write', 'catalog:read', 'catalog:write', 'pricing:quote:create', 'pricing:quote:read', 'inventory:read', 'inventory:write',
+    'pos:session:read',
     'expenses:read', 'expenses:write', 'cash:read',
     'crm:read', 'network:discovery:read', 'network:connections:read', 'network:connections:write', 'network:inquiries:read', 'network:inquiries:write',
     'sales:quotes:read', 'sales:orders:read', 'sales:orders:write', 'sales:invoices:read', 'sales:payments:read',

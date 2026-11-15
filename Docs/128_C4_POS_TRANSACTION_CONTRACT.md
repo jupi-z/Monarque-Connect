@@ -79,7 +79,9 @@ Le principal autorisé est `STAFF`; la source de rôle/permissions est le member
 | Créer ou configurer un terminal | `pos:terminal:manage` | OWNER/ADMIN ou rôle POS explicitement habilité |
 | Ouvrir une session | `pos:session:open` | STAFF affecté à l'établissement et terminal actif |
 | Finaliser vente cash | `pos:sale:create` + `pos:tender:cash` | session ouverte, compte cash actif, entitlement du produit |
-| Fermer sa session | `pos:session:close` | opérateur de session; approbation distincte pour écart au-delà d'une politique configurée |
+| Fermer sa session | `pos:session:close` | opérateur de session; approbation distincte si un seuil de politique est configuré |
+
+**État runtime C4.3 (branche de travail, CI non exécutée à ce stade).** Le cadrage des commandes locales ajoute les routes de gestion des terminaux, d'ouverture/consultation/clôture des sessions et leurs ports transactionnels. La clôture calcule le solde attendu depuis le comptage d'ouverture et les mouvements `CashMovement` liés à la session, puis conserve le comptage réel, l'écart, le code de raison et la note explicative. Un écart non nul exige `CASH_VARIANCE` et une note. Aucun seuil d'approbation ni politique de double validation n'existe actuellement dans le Core; aucun montant arbitraire n'est donc introduit. Cette tranche journalise l'écart et ne crée ni ajustement de caisse, ni validation superviseur. Toute exigence d'approbation conditionnelle reste non livrée jusqu'à l'existence d'une politique autorisée et versionnée.
 | Lire rapport/clôture | `pos:reports:read` | scope d'établissement; données agrégées minimales |
 | Demander/autoriser remboursement | `pos:refund:request` / `pos:refund:approve` | séparation demandeur/approbateur quand la politique l'exige; compensation append-only |
 

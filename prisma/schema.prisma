@@ -360,6 +360,11 @@ enum AuditAction {
   CASH_MOVEMENT_CREATED
   CASH_MOVEMENT_CORRECTED
   CASH_TRANSFER_CREATED
+  POS_TERMINAL_CREATED
+  POS_TERMINAL_ACTIVATED
+  POS_TERMINAL_DEACTIVATED
+  POS_SESSION_OPENED
+  POS_SESSION_CLOSED
   PROJECT_CREATED
   PROJECT_UPDATED
   PROJECT_STATUS_CHANGED
@@ -734,8 +739,10 @@ model User {
   createdCashAccounts               CashAccount[]
   createdCashMovements              CashMovement[]
   createdPosTerminals               PosTerminal[]                         @relation("PosTerminalCreatedBy")
+  posTerminalCommandKeys             PosTerminalIdempotencyKey[]
   posSessionsAsOperator             CashSession[]                         @relation("CashSessionOperator")
   posSessionsClosed                 CashSession[]                         @relation("CashSessionClosedBy")
+  cashSessionCommandKeys             CashSessionIdempotencyKey[]
   createdPosSales                   PosSale[]                             @relation("PosSaleCreatedBy")
   createdMessagingConversations     Conversation[]                        @relation("MessagingConversationCreatedBy")
   messagingOrganizationParticipants ConversationOrganizationParticipant[] @relation("MessagingOrganizationParticipantCreatedBy")
@@ -1230,6 +1237,8 @@ model Organization {
   cashMovements                     CashMovement[]
   posTerminals                      PosTerminal[]
   cashSessions                      CashSession[]
+  posTerminalIdempotencyKeys        PosTerminalIdempotencyKey[]
+  cashSessionIdempotencyKeys        CashSessionIdempotencyKey[]
   posSales                          PosSale[]
   posSaleLines                      PosSaleLine[]
   posSaleTenders                    PosSaleTender[]
@@ -1874,6 +1883,7 @@ model PosTerminal {
   createdByUser   User              @relation("PosTerminalCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
   sessions        CashSession[]
   posSales        PosSale[]
+  idempotencyKeys PosTerminalIdempotencyKey[]
 
   @@unique([organizationId, productCode, code], map: "pos_terminals_org_product_code_key")
   @@unique([id, organizationId, establishmentId, productCode], map: "pos_terminals_id_org_est_product_key")
@@ -1896,6 +1906,8 @@ model CashSession {
   expectedClosingAmount Decimal?          @map("expected_closing_amount") @db.Decimal(19, 4)
   countedClosingAmount  Decimal?          @map("counted_closing_amount") @db.Decimal(19, 4)
   closingVariance       Decimal?          @map("closing_variance") @db.Decimal(19, 4)
+  closingReasonCode     String?           @map("closing_reason_code") @db.VarChar(32)
+  closingNote           String?           @map("closing_note") @db.VarChar(500)
   closedAt              DateTime?         @map("closed_at") @db.Timestamptz(6)
   closedByUserId        String?           @map("closed_by_user_id") @db.Uuid
   createdAt             DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -1909,6 +1921,7 @@ model CashSession {
   closedByUser          User?             @relation("CashSessionClosedBy", fields: [closedByUserId], references: [id], onDelete: Restrict)
   movements             CashMovement[]
   posSales              PosSale[]
+  idempotencyKeys       CashSessionIdempotencyKey[]
 
   @@unique([id, organizationId, establishmentId, productCode], map: "cash_sessions_id_org_est_product_key")
   @@unique([id, organizationId, establishmentId, productCode, currency], map: "cash_sessions_id_scope_product_currency_key")
@@ -1917,6 +1930,46 @@ model CashSession {
   @@index([organizationId, productCode, establishmentId, status, openedAt, id], map: "cash_sessions_org_product_est_status_opened_idx")
   @@index([organizationId, cashAccountId, openedAt, id], map: "cash_sessions_org_account_opened_idx")
   @@map("cash_sessions")
+}
+
+model PosTerminalIdempotencyKey {
+  id              String       @id @db.Uuid
+  organizationId  String       @map("organization_id") @db.Uuid
+  actorUserId     String       @map("actor_user_id") @db.Uuid
+  operation       String       @db.VarChar(64)
+  key             String       @db.VarChar(200)
+  payloadHash     String       @map("payload_hash") @db.VarChar(128)
+  establishmentId String       @map("establishment_id") @db.Uuid
+  productCode     String       @map("product_code") @db.VarChar(64)
+  terminalId      String       @map("terminal_id") @db.Uuid
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  actorUser       User         @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+  terminal        PosTerminal  @relation(fields: [terminalId, organizationId, establishmentId, productCode], references: [id, organizationId, establishmentId, productCode], onDelete: Cascade, map: "pos_terminal_idempotency_terminal_scope_fkey")
+
+  @@unique([organizationId, actorUserId, operation, key], map: "pos_terminal_idempotency_command_key")
+  @@index([organizationId, terminalId, createdAt])
+  @@map("pos_terminal_idempotency_keys")
+}
+
+model CashSessionIdempotencyKey {
+  id              String      @id @db.Uuid
+  organizationId  String      @map("organization_id") @db.Uuid
+  actorUserId     String      @map("actor_user_id") @db.Uuid
+  operation       String      @db.VarChar(64)
+  key             String      @db.VarChar(200)
+  payloadHash     String      @map("payload_hash") @db.VarChar(128)
+  establishmentId String      @map("establishment_id") @db.Uuid
+  productCode     String      @map("product_code") @db.VarChar(64)
+  cashSessionId   String      @map("cash_session_id") @db.Uuid
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  actorUser       User        @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+  cashSession     CashSession @relation(fields: [cashSessionId, organizationId, establishmentId, productCode], references: [id, organizationId, establishmentId, productCode], onDelete: Cascade, map: "cash_session_idempotency_session_scope_fkey")
+
+  @@unique([organizationId, actorUserId, operation, key], map: "cash_session_idempotency_command_key")
+  @@index([organizationId, cashSessionId, createdAt])
+  @@map("cash_session_idempotency_keys")
 }
 
 /// Immutable orchestration receipt for one accepted POS sale. Canonical ledgers remain authoritative.

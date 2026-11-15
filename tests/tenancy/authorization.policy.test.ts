@@ -138,6 +138,20 @@ describe('tenant authorization policy', () => {
     expect(rolePermissions.VIEWER).not.toEqual(expect.arrayContaining(['inventory:write', 'expenses:write', 'cash:write']));
   });
 
+  it('keeps POS terminal administration separate from cashier session permissions', () => {
+    for (const role of ['OWNER', 'ADMIN'] as const) {
+      expect(rolePermissions[role]).toEqual(expect.arrayContaining(['pos:terminal:manage', 'pos:session:read', 'pos:session:open', 'pos:session:close']));
+    }
+    expect(rolePermissions.SALES).toEqual(expect.arrayContaining(['pos:session:read', 'pos:session:open', 'pos:session:close', 'pos:sale:create', 'pos:tender:cash']));
+    for (const role of ['SALES', 'FINANCE', 'OPERATIONS', 'VIEWER'] as const) {
+      expect(rolePermissions[role]).not.toContain('pos:terminal:manage');
+    }
+    for (const role of ['FINANCE', 'OPERATIONS', 'VIEWER'] as const) {
+      expect(rolePermissions[role]).not.toContain('pos:session:open');
+      expect(rolePermissions[role]).not.toContain('pos:session:close');
+    }
+  });
+
   it('grants Intelligence read to every tenant role without granting source permissions', () => {
     for (const role of ['OWNER', 'ADMIN', 'SALES', 'FINANCE', 'OPERATIONS', 'VIEWER'] as const) {
       expect(rolePermissions[role]).toContain('intelligence:read');

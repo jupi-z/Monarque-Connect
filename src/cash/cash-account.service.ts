@@ -94,13 +94,21 @@ export class CashAccountService {
     const eventType = status === 'ACTIVE' ? 'cash.account.reactivated' : 'cash.account.deactivated';
     const key = this.key(rawKey); const hash = this.hash({ operation, accountId, status, reason: input.reason.trim() }); const event = this.eventContext();
     return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw(Prisma.sql`SELECT id FROM "cash_accounts" WHERE id = ${accountId}::uuid AND organization_id = ${organizationId}::uuid FOR UPDATE`);
       const existing = await this.findCommand(tx, organizationId, principal.userId, operation, key, hash);
       if (existing) return this.responseFromTx(tx, organizationId, existing.cashAccountId);
-      const changed = await tx.cashAccount.updateMany({ where: { id: accountId, organizationId, status: current.status }, data: { status } });
+      const lockedAccount = await tx.cashAccount.findFirst({ where: { id: accountId, organizationId }, select });
+      if (!lockedAccount) throw new NotFoundException('Cash account not found');
+      if (lockedAccount.status === status) return this.serialize(lockedAccount);
+      if (status === 'INACTIVE') {
+        const openSession = await tx.cashSession.findFirst({ where: { organizationId, cashAccountId: accountId, status: 'OPEN' }, select: { id: true } });
+        if (openSession) throw new ConflictException('A cash account with an open POS session cannot be deactivated');
+      }
+      const changed = await tx.cashAccount.updateMany({ where: { id: accountId, organizationId, status: lockedAccount.status }, data: { status } });
       if (!changed.count) throw new ConflictException('Cash account was changed concurrently');
       const account = await tx.cashAccount.findFirstOrThrow({ where: { id: accountId, organizationId }, select });
       await tx.cashAccountIdempotencyKey.create({ data: { id: randomUUID(), organizationId, actorUserId: principal.userId, operation, key, payloadHash: hash, establishmentId: account.establishmentId, cashAccountId: account.id } });
-      await this.mutate(tx, action, eventType, principal, organizationId, account.establishmentId, account.id, event, { accountId: account.id, previousStatus: current.status, status, reason: input.reason.trim() });
+      await this.mutate(tx, action, eventType, principal, organizationId, account.establishmentId, account.id, event, { accountId: account.id, previousStatus: lockedAccount.status, status, reason: input.reason.trim() });
       return this.serialize(account);
     });
   }
