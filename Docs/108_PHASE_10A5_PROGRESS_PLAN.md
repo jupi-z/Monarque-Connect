@@ -1,8 +1,8 @@
 # Phase 10A.5 — suivi et progression (modèle)
 
-## Addendum C5 — cadrage ouvert après C4
+## Addendum C5 — état vérifié le 15/11/2026
 
-Baseline vérifiée `main@7fda31ce8f0d33d94eb8952bd32ff126cd86b68a`; CI post-fusion #43742193273 réussie. C4 CASH V1 est clos (issue #190). C5 est suivi par l'issue [#204](https://github.com/jupi-z/Monarque-Connect). Le contrat [Docs/133](133_C5_COMMERCIAL_DOCUMENTS_CONTRACT.md) est gelé via PR #205 (CI PR #43741502527, post-fusion #43742193273). C5.2 est en cours sur branche dédiée; aucune implémentation de cette tranche n'est encore fusionnée. C5 couvre le rendu de reçus commerciaux POS; fiscalité officielle, fournisseur/stockage de production et commercialisation ne sont pas inclus dans ce statut.
+C4 CASH V1 est clos (issue #190). C5 est suivi par l'issue [#204](https://github.com/jupi-z/Monarque-Connect). Le contrat [Docs/133](133_C5_COMMERCIAL_DOCUMENTS_CONTRACT.md) est gelé via PR #205 (CI PR #43741502527 et post-fusion #43742193273 réussies). C5.2 stockage persistant est `DONE`: PR #206 fusionnée dans `main@41707a811a732e4832b3834111c41f459822ff76`; CI PR [#43749450098](https://github.com/jupi-z/Monarque-Connect/actions/runs/43749450098) verte sur le SHA PR `5295374c2285a8184cb7d86925b48057d89210c9`, puis CI post-fusion [#43750624198](https://github.com/jupi-z/Monarque-Connect/actions/runs/43750624198) verte sur le commit de fusion. Les preuves et limites figurent dans [Docs/135](135_C5_2_STORAGE_CLOSURE_EVIDENCE.md). C5.3 rendus commerciaux et C5.4 durcissement/clôture restent `PLANNED`. Fiscalité officielle, fournisseur/stockage de production, résidence et rétention applicables, sauvegarde/restauration et commercialisation demeurent des gates externes distincts.
 
 ## Addendum de suivi C4 — 15/11/2026
 
