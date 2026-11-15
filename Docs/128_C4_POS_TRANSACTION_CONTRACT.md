@@ -1,5 +1,9 @@
 # C4 — Contrat normatif POS et orchestration transactionnelle
 
+## Addendum d'implémentation — 15/11/2026
+
+L'état historique de l'en-tête ci-dessous précède les PR #199 et le travail C4.4. C4.3 est livré par PR #199 et validé sur `main@4c0caad1c1317fdcc71122b691c7eed98627ff8d` (CI post-fusion [run 43673480492](https://github.com/jupi-z/Monarque-Connect/actions/runs/43673480492)). C4.4 ajoute la route `ConfirmPosSale`, ses ports transactionnels Cash/Inventory/Sales, ses tests E2E PostgreSQL et les contrats OpenAPI dans la PR #200. Ses trois premiers runs ont révélé des erreurs de lint, de typage et un défaut de projection Prisma E2E ([43711207229](https://github.com/jupi-z/Monarque-Connect/actions/runs/43711207229), [43711399339](https://github.com/jupi-z/Monarque-Connect/actions/runs/43711399339), [43711832821](https://github.com/jupi-z/Monarque-Connect/actions/runs/43711832821)); les corrections sont en attente d'une CI complète sur le SHA courant. C4.4 reste `IMPLEMENTED_NOT_TESTED`. C4.5 et C4.7 sont `PLANNED`; runtime PSP C4.6 est `EXTERNAL_PENDING` / `NOT_CONFIGURED`. Cet addendum ne déclare pas C4.4 accepté.
+
 **Statut au 15/11/2026 : C4.1 CONTRACT FROZEN; C4.2a provenance produit des ledgers livrée par PR #193. Aucun modèle POS ni parcours runtime POS n'est livré.** CI post-fusion C4.2a verte sur `main@e6aa2a253cd3fbeebbb4e3e6ca3d21d43f0fe12a` ([run 43651147283](https://github.com/jupi-z/Monarque-Connect/actions/runs/43651147283)).
 **Baseline initiale de cadrage :** `main@5620b41e43f15b0b2553ba7b470f4f335c757ed9`.
 **Contrat C4.1 fusionné :** PR #191, merge commit `dc41dd3eaa8e11ead45502ac9752b5e78c948c43`; CI post-fusion réussie [run 43643293201](https://github.com/jupi-z/Monarque-Connect/actions/runs/43643293201).

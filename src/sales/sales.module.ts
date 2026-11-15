@@ -11,10 +11,12 @@ import { InvoiceController } from './invoice.controller.js';
 import { InvoiceService } from './invoice.service.js';
 import { PaymentController } from './payment.controller.js';
 import { PaymentService } from './payment.service.js';
+import { PosSalesTransactionPort } from './pos-sales-transaction.port.js';
 
 @Module({
   imports: [AuthModule, EventModule, EntitlementsModule, TenancyModule],
   controllers: [QuoteController, OrderController, InvoiceController, PaymentController],
-  providers: [QuoteService, OrderService, InvoiceService, PaymentService],
+  providers: [QuoteService, OrderService, InvoiceService, PaymentService, PosSalesTransactionPort],
+  exports: [PosSalesTransactionPort],
 })
 export class SalesModule {}

@@ -2828,6 +2828,29 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /organizations/{organizationId}/pos/sales/confirm:
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+    post:
+      tags: [POS]
+      operationId: confirmPosSale
+      x-runtime-status: implemented
+      x-required-permissions: [pos:sale:create, pos:tender:cash]
+      x-required-module: CASH
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ConfirmPosSale" } } }
+      responses:
+        "201": { description: Cash POS sale and canonical ledgers committed atomically, content: { application/json: { schema: { $ref: "#/components/schemas/PosSaleResult" } } } }
+        "200": { description: Strict idempotent replay after current authorization checks, content: { application/json: { schema: { $ref: "#/components/schemas/PosSaleResult" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
   /organizations/{organizationId}/pos/sessions/{cashSessionId}/close:
     parameters:
       - $ref: "#/components/parameters/OrganizationId"
@@ -7237,6 +7260,63 @@ components:
         status: { type: string, enum: [ACTIVE, INACTIVE] }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+    ConfirmPosSale:
+      type: object
+      additionalProperties: false
+      required: [productCode, establishmentId, terminalId, cashSessionId, lines, tender]
+      properties:
+        productCode: { type: string, enum: [MONARQUE_CONNECT, ZAMUREK] }
+        establishmentId: { type: string, format: uuid }
+        terminalId: { type: string, format: uuid }
+        cashSessionId: { type: string, format: uuid }
+        partyId: { type: [string, 'null'], format: uuid }
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items: { $ref: "#/components/schemas/ConfirmPosSaleLine" }
+        tender: { $ref: "#/components/schemas/CashTender" }
+    ConfirmPosSaleLine:
+      type: object
+      additionalProperties: false
+      required: [pricingQuoteId]
+      properties:
+        pricingQuoteId: { type: string, format: uuid }
+        warehouseId: { type: string, format: uuid, description: Required when the quoted Item is inventory tracked. }
+    CashTender:
+      type: object
+      additionalProperties: false
+      required: [cashAccountId, amountTendered]
+      properties:
+        cashAccountId: { type: string, format: uuid }
+        amountTendered: { type: string, pattern: '^(0|[1-9][0-9]{0,14})(\.[0-9]{1,4})?$' }
+    PosSaleResult:
+      type: object
+      additionalProperties: false
+      required: [id, status, organizationId, establishmentId, productCode, terminalId, cashSessionId, salesOrderId, salesOrderNumber, invoiceId, invoiceNumber, paymentRecordId, cashMovementId, posSaleLineIds, currency, amountNet, amountTax, amountDue, amountTendered, amountApplied, changeDue, confirmedAt]
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [CONFIRMED] }
+        organizationId: { type: string, format: uuid }
+        establishmentId: { type: string, format: uuid }
+        productCode: { type: string, enum: [MONARQUE_CONNECT, ZAMUREK] }
+        terminalId: { type: string, format: uuid }
+        cashSessionId: { type: string, format: uuid }
+        salesOrderId: { type: string, format: uuid }
+        salesOrderNumber: { type: string }
+        invoiceId: { type: string, format: uuid }
+        invoiceNumber: { type: string }
+        paymentRecordId: { type: string, format: uuid }
+        cashMovementId: { type: string, format: uuid }
+        posSaleLineIds: { type: array, items: { type: string, format: uuid } }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        amountNet: { type: string }
+        amountTax: { type: string }
+        amountDue: { type: string }
+        amountTendered: { type: string }
+        amountApplied: { type: string }
+        changeDue: { type: string }
+        confirmedAt: { type: string, format: date-time }
     PosTerminalPage:
       type: object
       additionalProperties: false
