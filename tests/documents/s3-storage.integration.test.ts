@@ -17,7 +17,7 @@ describe('C5 durable S3-compatible storage', () => {
   beforeAll(async () => { await client.send(new CreateBucketCommand({ Bucket: bucket })); });
   afterAll(async () => {
     await client.send(new DeleteBucketCommand({ Bucket: bucket })).catch(() => undefined);
-    await storage.destroy();
+    storage.destroy();
   });
 
   it('stores exact bytes with verified size/checksum, makes matching retries idempotent and rejects divergent retries', async () => {
@@ -40,8 +40,8 @@ describe('C5 durable S3-compatible storage', () => {
     await expect(storage.writeUpload(wrongSizeUpload.storageKey, wrongSizeUpload.uploadToken, Readable.from(bytes))).rejects.toThrow(/byte size/i);
 
     const stream = await storage.readStream(upload.storageKey);
-    const chunks: Buffer[] = [];
-    for await (const chunk of stream) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    const chunks: Uint8Array[] = [];
+    for await (const chunk of stream) chunks.push(new Uint8Array(chunk as Uint8Array));
     expect(Buffer.concat(chunks)).toEqual(bytes);
     await storage.revoke(upload.storageKey);
     await expect(storage.readStream(upload.storageKey)).rejects.toThrow(/unavailable/i);

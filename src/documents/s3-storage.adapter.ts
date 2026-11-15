@@ -30,12 +30,12 @@ export class S3StorageAdapter implements StorageAdapter, OnModuleDestroy {
     });
   }
 
-  async beginUpload(input: { documentId: string; mediaType: string; byteSize: bigint }): Promise<UploadSession> {
+  beginUpload(input: { documentId: string; mediaType: string; byteSize: bigint }): Promise<UploadSession> {
     if (input.byteSize < 1n || input.byteSize > MAX_SINGLE_PUT_BYTES || !input.mediaType.trim()) throw new ConflictException('Invalid object upload declaration');
     const storageKey = `documents/${randomUUID()}`;
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
     const payload: SignedUpload = { key: storageKey, mediaType: input.mediaType, byteSize: input.byteSize.toString(), expiresAt: expiresAt.toISOString() };
-    return { storageKey, uploadToken: this.sign(payload), expiresAt };
+    return Promise.resolve({ storageKey, uploadToken: this.sign(payload), expiresAt });
   }
 
   async writeUpload(storageKey: string, uploadToken: string, content: Readable): Promise<UploadReceipt> {
@@ -115,7 +115,7 @@ export class S3StorageAdapter implements StorageAdapter, OnModuleDestroy {
 
   onModuleDestroy(): void { this.client.destroy(); }
 
-  async destroy(): Promise<void> { this.client.destroy(); }
+  destroy(): void { this.client.destroy(); }
 
   private async head(storageKey: string) {
     try { return await this.client.send(new HeadObjectCommand({ Bucket: this.config.bucket, Key: storageKey, ChecksumMode: 'ENABLED' })); }
