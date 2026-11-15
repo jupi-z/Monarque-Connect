@@ -37,7 +37,7 @@ describe('commercial receipt source snapshot', () => {
   });
 
   it('fails closed for unissued, unpaid, mismatched, or legacy presentation data', async () => {
-    await expect(buildSaleReceiptSnapshot(transactionWithSale(saleRow({ sellerNameSnapshot: null })), organizationId, saleId)).rejects.toThrow(/snapshot unavailable/i);
+    await expect(buildSaleReceiptSnapshot(transactionWithSale(saleRow({ sellerNameSnapshot: null })), organizationId, saleId)).rejects.toThrow(/presentation snapshot is unavailable/i);
     await expect(buildSaleReceiptSnapshot(transactionWithSale(saleRow({ invoice: { ...saleRow().invoice, status: 'DRAFT' } })), organizationId, saleId)).rejects.toThrow(/complete confirmed/i);
     await expect(buildSaleReceiptSnapshot(transactionWithSale(saleRow({ paymentRecord: { ...saleRow().paymentRecord, invoiceId: randomUUID() } })), organizationId, saleId)).rejects.toThrow(/complete confirmed/i);
     await expect(buildSaleReceiptSnapshot(transactionWithSale(null), organizationId, saleId)).rejects.toThrow(/not found/i);
