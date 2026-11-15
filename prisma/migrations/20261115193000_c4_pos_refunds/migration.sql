@@ -142,7 +142,7 @@ DECLARE
   original_movement RECORD;
   return_movement RECORD;
 BEGIN
-  SELECT s."pos_sale_id", l."invoice_line_id", il."quantity"
+  SELECT s."id", l."invoice_line_id", il."quantity"
     INTO sale_id, invoice_line, line_quantity
     FROM "pos_sale_lines" l
     JOIN "pos_refunds" r ON r."id" = NEW."pos_refund_id" AND r."organization_id" = NEW."organization_id" AND r."product_code" = NEW."product_code"
