@@ -2,7 +2,7 @@
 
 **État initial : NOT_RUN pour tous les critères, aucun code implémenté par ce cadrage.** Les invariants [Docs/114](114_PHASE_10A5_BOUNDARY_INVARIANTS.md) sont des critères **P0** supplémentaires avant migration ; une mise à jour documentaire n'est pas une preuve technique.
 
-**État vérifié 14/11/2026 : C3.1–C3.4 sont clôturés techniquement selon [Docs/127](127_C3_CLOSURE_EVIDENCE.md); la note historique ci-dessous sur le premier gate C3 est conservée comme trace et ne décrit plus l'état courant. C4 est au cadrage contractuel; aucun POS runtime n'est déclaré.**
+**État C4 vérifié 15/11/2026 :** C4.3 sessions/terminaux, C4.4 vente CASH et C4.5 remboursement CASH sont fusionnés et ont une CI post-fusion verte; preuves respectives dans [Docs/108](108_PHASE_10A5_PROGRESS_PLAN.md), [Docs/130](130_C4_4_POS_CASH_SALE_STATUS.md) et [Docs/131](131_C4_5_POS_REFUNDS_STATUS.md). Le parcours local CASH couvre désormais vente, rendu, écritures canoniques, reversal et restitution de stock. C4.7 reste en cours pour les pannes injectées à chaque frontière transactionnelle, compatibilité et clôture. C4.6 PSP reste `EXTERNAL_PENDING` / `NOT_CONFIGURED`; aucun paiement électronique réel n'est déclaré. Les états plus anciens de cette matrice sont conservés comme historique.
 
 | Gate | Priorité | Preuve exigée |
 |---|---|---|
@@ -36,4 +36,4 @@ Le statut des phases closes reste clos. Pas de « 100% » sans logs/test/commit 
 
 Avant G-05/06, prouver que `PaymentRecord.invoiceId` demeure non-null, que chaque vente POS réussie a une Invoice canonique, et que les anciens KPI 10A demeurent exacts (Docs/114 B-03). Toute alternative nécessite une nouvelle ADR avant migration. Le contrat public est `ConfirmPosSale` pour finaliser le POS local ; `CapturePosTender` n'est qu'un port interne. Les PSP utilisent une intention durable et une finalisation déclenchée par preuve webhook vérifiée, jamais une capture client.
 
-**C4 gates:** G-05/G-06 restent NOT_RUN pour le parcours POS tant que les commandes transactionnelles et les tests HTTP/PostgreSQL ne sont pas livrés. Le contrat et les tests contractuels seuls ne valent pas preuve de vente opérationnelle.
+**C4 gates — état courant :** sous-périmètre POS CASH de G-05/G-06 `TESTED` pour les scénarios livrés et CI post-fusion #43722489486; validation de rollback par failpoint et matrice de non-régression restent sous C4.7. G-05/G-06 globaux de Phase 10A.5 restent partiels si d'autres parcours applicables ne sont pas livrés. Les PSP électroniques restent `EXTERNAL_PENDING`, pas `PASS`.

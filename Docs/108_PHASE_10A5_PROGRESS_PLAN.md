@@ -2,7 +2,7 @@
 
 ## Addendum de suivi C4 — 15/11/2026
 
-C4.3 et C4.4 sont fusionnés et validés. C4.4 PR #200 est intégrée à `main@e93e971ba66e0bf601b77c0c9d55f23a20447b17`; CI PR [run 43715965285](https://github.com/jupi-z/Monarque-Connect/actions/runs/43715965285) et post-fusion [run 43716644341](https://github.com/jupi-z/Monarque-Connect/actions/runs/43716644341) réussies. C4.5 est `IN_PROGRESS` dans une branche dédiée; les tests ne sont pas encore exécutés. C4.6 PSP reste `EXTERNAL_PENDING` / `NOT_CONFIGURED`; C4.7 n'a pas commencé. Détails C4.5 : [Docs/131](131_C4_5_POS_REFUNDS_STATUS.md). Les statuts plus anciens ci-dessous sont conservés comme historique et ne décrivent pas l'état courant.
+C4.3 et C4.4 sont fusionnés et validés. C4.5 est fusionné par PR #201 au commit `85576e1d2bcfe52e0148dbcfde02f31f3361b6f2`; la CI PR [run 43721535528](https://github.com/jupi-z/Monarque-Connect/actions/runs/43721535528) et la CI post-fusion [run 43722489486](https://github.com/jupi-z/Monarque-Connect/actions/runs/43722489486) sont réussies sur les SHAs concernés. C4.6 reste `EXTERNAL_PENDING` / `NOT_CONFIGURED`, faute de fournisseur PSP et de preuves d'accès sandbox autorisés. C4.7 est `IN_PROGRESS` dans une PR de hardening dédiée; les tests d'injection PostgreSQL pour les étapes d'atomicité sont en cours de validation. Voir [Docs/131](131_C4_5_POS_REFUNDS_STATUS.md) et [Docs/132](132_C4_7_POS_HARDENING_STATUS.md). Les statuts plus anciens ci-dessous sont conservés comme historique et ne décrivent pas l'état courant.
 
 ## Addendum d'état — 15/11/2026
 

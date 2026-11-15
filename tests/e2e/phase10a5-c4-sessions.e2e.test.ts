@@ -199,6 +199,48 @@ describe('C4.3 POS terminal and cash-session HTTP E2E', () => {
       lines: [{ pricingQuoteId: quote.id, warehouseId: warehouse.id }], tender: { cashAccountId, amountTendered: '10000' } };
     const key = `c4-pos-sale-${suffix}`;
 
+    const writeCounts = async () => ({
+      salesOrders: await prisma.salesOrder.count({ where: { organizationId } }),
+      salesOrderLines: await prisma.salesOrderLine.count({ where: { organizationId } }),
+      invoices: await prisma.invoice.count({ where: { organizationId } }),
+      invoiceLines: await prisma.invoiceLine.count({ where: { organizationId } }),
+      payments: await prisma.paymentRecord.count({ where: { organizationId } }),
+      posSales: await prisma.posSale.count({ where: { organizationId } }),
+      posSaleLines: await prisma.posSaleLine.count({ where: { organizationId } }),
+      posTenders: await prisma.posSaleTender.count({ where: { organizationId } }),
+      cashMovements: await prisma.cashMovement.count({ where: { organizationId } }),
+      inventoryMovements: await prisma.inventoryMovement.count({ where: { organizationId } }),
+      auditEvents: await prisma.auditEvent.count({ where: { organizationId } }),
+      outboxEvents: await prisma.outboxEvent.count({ where: { organizationId } }),
+    });
+    const failureStages: Array<{ table: string; filter?: { column: string; value: string } }> = [
+      { table: 'invoices' },
+      { table: 'payment_records' },
+      { table: 'pos_sales' },
+      { table: 'cash_movements' },
+      { table: 'inventory_movements' },
+      { table: 'audit_events', filter: { column: 'action', value: 'POS_SALE_CONFIRMED' } },
+      { table: 'outbox_events', filter: { column: 'event_type', value: 'pos.sale.confirmed.v1' } },
+    ];
+    for (const [index, stage] of failureStages.entries()) {
+      const beforeFailure = await writeCounts();
+      const triggerSuffix = randomUUID().replaceAll('-', '');
+      const functionName = `test_pos_fail_${triggerSuffix}`;
+      const triggerName = `${functionName}_trigger`;
+      const filter = stage.filter ? ` WHEN (NEW."${stage.filter.column}" = '${stage.filter.value}')` : '';
+      await prisma.$executeRawUnsafe(`CREATE FUNCTION "${functionName}"() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'test-only POS transaction failpoint' USING ERRCODE = 'P0001'; END; $$`);
+      await prisma.$executeRawUnsafe(`CREATE TRIGGER "${triggerName}" BEFORE INSERT ON "${stage.table}" FOR EACH ROW${filter} EXECUTE FUNCTION "${functionName}"()`);
+      try {
+        await request(server()).post(route).set('Authorization', `Bearer ${token}`)
+          .set('Idempotency-Key', `c4-pos-failpoint-${index}-${suffix}`).send(command).expect(500);
+      } finally {
+        await prisma.$executeRawUnsafe(`DROP TRIGGER IF EXISTS "${triggerName}" ON "${stage.table}"`);
+        await prisma.$executeRawUnsafe(`DROP FUNCTION IF EXISTS "${functionName}"()`);
+      }
+      expect(await writeCounts(), `PostgreSQL failure at ${stage.table} must roll back the entire POS sale`).toEqual(beforeFailure);
+    }
+    expect((await prisma.cashSession.findUniqueOrThrow({ where: { id: session.id }, select: { status: true } })).status).toBe('OPEN');
+
     const before = {
       salesOrders: await prisma.salesOrder.count({ where: { organizationId } }), invoices: await prisma.invoice.count({ where: { organizationId } }),
       payments: await prisma.paymentRecord.count({ where: { organizationId } }), cash: await prisma.cashMovement.count({ where: { organizationId, cashSessionId: session.id } }),
