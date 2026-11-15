@@ -1,8 +1,10 @@
 # Matrice de recette 10A.5 — critères de fermeture
 
-**État initial : NOT_RUN pour tous les critères, aucun code implémenté par ce cadrage.** Les invariants [Docs/114](114_PHASE_10A5_BOUNDARY_INVARIANTS.md) sont des critères **P0** supplémentaires avant migration ; une mise à jour documentaire n'est pas une preuve technique.
+**Relevé initial historique : NOT_RUN pour tous les critères, aucun code implémenté par le cadrage de cette matrice.** Les invariants [Docs/114](114_PHASE_10A5_BOUNDARY_INVARIANTS.md) sont des critères **P0** supplémentaires avant migration ; une mise à jour documentaire n'est pas une preuve technique. Les états actuels sont précisés dans les addenda datés ci-dessous.
 
 **État C4 vérifié 15/11/2026 :** C4.3 sessions/terminaux, C4.4 vente CASH, C4.5 remboursement CASH et C4.7 hardening sont fusionnés avec CI post-fusion verte; preuves dans [Docs/108](108_PHASE_10A5_PROGRESS_PLAN.md), [Docs/130](130_C4_4_POS_CASH_SALE_STATUS.md), [Docs/131](131_C4_5_POS_REFUNDS_STATUS.md) et [Docs/132](132_C4_7_POS_HARDENING_STATUS.md). Le parcours local CASH V1 couvre vente, rendu, écritures canoniques, reversal, restitution de stock et rollback injecté à chaque frontière majeure. C4.6 PSP reste `EXTERNAL_PENDING` / `NOT_CONFIGURED`; aucun paiement électronique live/sandbox n'est déclaré. Les états plus anciens de cette matrice sont conservés comme historique.
+
+**État C5 :** `CONTRACT_IN_PROGRESS`, issue [#204](https://github.com/jupi-z/Monarque-Connect/issues/204), contrat [Docs/133](133_C5_COMMERCIAL_DOCUMENTS_CONTRACT.md). G-07T (rendus et stockage technique) n'est pas encore prouvé; G-07E (fiscalité/homologation) demeure un gate externe qui bloque tout `COMMERCIAL_GO` applicable.
 
 | Gate | Priorité | Preuve exigée |
 |---|---|---|

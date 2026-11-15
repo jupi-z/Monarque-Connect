@@ -1,6 +1,10 @@
 # 21 — Roadmap d'exécution v1.2
 
-## État C4 vérifié — 15/11/2026
+## C5 — état de reprise vérifié après clôture C4
+
+`main@290a8414ecf09c82a6c95404fc718f79611bd73f` est confirmé par la CI post-fusion [#43726475285](https://github.com/jupi-z/Monarque-Connect/actions/runs/43726475285). C4 CASH V1 est clos (issue #190). C5 est ouvert sous l'issue [#204](https://github.com/jupi-z/Monarque-Connect/issues/204); contrat proposé [Docs/133](133_C5_COMMERCIAL_DOCUMENTS_CONTRACT.md), statut [Docs/134](134_C5_EXECUTION_STATUS.md). C5.1 contrat/OpenAPI est en cours; aucune migration ni implémentation C5 n'est encore livrée. Fiscalisation officielle, PSP, stockage cible de production, résidence/restauration et commercialisation restent des gates externes distincts.
+
+## État des livraisons C4 — relevé historique du 15/11/2026
 
 C4.3 est fusionné par PR #199, avec CI post-fusion [run 43673480492](https://github.com/jupi-z/Monarque-Connect/actions/runs/43673480492) verte. C4.4 PR #200 est fusionnée au commit `e93e971ba66e0bf601b77c0c9d55f23a20447b17`; CI PR [run 43715965285](https://github.com/jupi-z/Monarque-Connect/actions/runs/43715965285) et post-fusion [run 43716644341](https://github.com/jupi-z/Monarque-Connect/actions/runs/43716644341) réussies. C4.5 est fusionné par PR #201 au commit `85576e1d2bcfe52e0148dbcfde02f31f3361b6f2`; CI PR [run 43721535528](https://github.com/jupi-z/Monarque-Connect/actions/runs/43721535528) et post-fusion [run 43722489486](https://github.com/jupi-z/Monarque-Connect/actions/runs/43722489486) réussies. C4.7 hardening est fusionné par PR #202 au commit `962fb1fdc09d6f83ae693663d2a826ebc1a8040e`; CI PR [run 43723700967](https://github.com/jupi-z/Monarque-Connect/actions/runs/43723700967) et post-fusion [run 43724577036](https://github.com/jupi-z/Monarque-Connect/actions/runs/43724577036) réussies. Le parcours POS CASH V1 est techniquement terminé. C4.6 PSP demeure `EXTERNAL_PENDING` / `NOT_CONFIGURED`; l'intégration PSP et la commercialisation restent hors du verdict technique. Voir [Docs/131](131_C4_5_POS_REFUNDS_STATUS.md) et [Docs/132](132_C4_7_POS_HARDENING_STATUS.md). Le `main` de référence vaut `962fb1fdc09d6f83ae693663d2a826ebc1a8040e`.
 
