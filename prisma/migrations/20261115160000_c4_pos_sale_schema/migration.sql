@@ -90,6 +90,10 @@ CREATE UNIQUE INDEX "pos_sales_order_once_key"
   ON "pos_sales"("organization_id", "product_code", "sales_order_id");
 CREATE UNIQUE INDEX "pos_sales_invoice_once_key"
   ON "pos_sales"("organization_id", "product_code", "invoice_id");
+CREATE UNIQUE INDEX "pos_sales_order_relation_key"
+  ON "pos_sales"("sales_order_id", "organization_id", "product_code");
+CREATE UNIQUE INDEX "pos_sales_invoice_relation_key"
+  ON "pos_sales"("invoice_id", "organization_id", "product_code");
 CREATE UNIQUE INDEX "pos_sales_payment_once_key"
   ON "pos_sales"("organization_id", "product_code", "payment_record_id");
 CREATE INDEX "pos_sales_org_product_est_confirmed_idx"

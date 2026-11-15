@@ -1747,8 +1747,6 @@ model Establishment {
   posTerminals                      PosTerminal[]
   cashSessions                      CashSession[]
   posSales                          PosSale[]
-  posSaleLines                      PosSaleLine[]
-  posSaleTenders                    PosSaleTender[]
   projects                          Project[]
   documents                         Document[]
   messagingOrganizationParticipants ConversationOrganizationParticipant[]
@@ -1961,6 +1959,8 @@ model PosSale {
   @@unique([id, organizationId, productCode, cashSessionId, currency], map: "pos_sales_id_scope_session_currency_key")
   @@unique([id, organizationId, productCode, salesOrderId, invoiceId], map: "pos_sales_id_scope_documents_key")
   @@unique([id, organizationId, productCode, paymentRecordId], map: "pos_sales_id_scope_payment_key")
+  @@unique([salesOrderId, organizationId, productCode], map: "pos_sales_order_relation_key")
+  @@unique([invoiceId, organizationId, productCode], map: "pos_sales_invoice_relation_key")
   @@unique([paymentRecordId, organizationId, productCode, invoiceId], map: "pos_sales_payment_scope_invoice_key")
   @@unique([organizationId, productCode, idempotencyKey], map: "pos_sales_org_product_idempotency_key")
   @@unique([organizationId, productCode, salesOrderId], map: "pos_sales_order_once_key")

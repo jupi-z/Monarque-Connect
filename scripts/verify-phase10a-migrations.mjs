@@ -568,6 +568,7 @@ async function structuralProof(databaseUrl) {
     const posIndexNames = new Set(posIndexes.rows.map((row) => row.indexname));
     for (const required of [
       'pos_sales_org_product_idempotency_key', 'pos_sales_order_once_key', 'pos_sales_invoice_once_key',
+      'pos_sales_order_relation_key', 'pos_sales_invoice_relation_key',
       'pos_sales_payment_once_key', 'pos_sales_payment_scope_invoice_key', 'pos_sale_lines_sale_line_index_key', 'pos_sale_lines_order_line_once_key',
       'pos_sale_lines_invoice_line_once_key', 'pos_sale_lines_order_relation_key', 'pos_sale_lines_invoice_relation_key',
       'pos_sale_tenders_one_per_sale_key', 'cash_movements_pos_sale_session_once_key',
