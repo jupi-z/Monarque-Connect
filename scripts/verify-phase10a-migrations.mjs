@@ -258,6 +258,10 @@ async function verifyCashSessionSchema(databaseUrl, ids) {
     posPayment: 'c4000000-0000-4000-8000-000000000072',
     posOrderLine: 'c4000000-0000-4000-8000-000000000073',
     posInvoiceLine: 'c4000000-0000-4000-8000-000000000074',
+    posSalesOrder2: 'c4000000-0000-4000-8000-000000000080',
+    posInvoice2: 'c4000000-0000-4000-8000-000000000081',
+    posPayment2: 'c4000000-0000-4000-8000-000000000082',
+    sale2: 'c4000000-0000-4000-8000-000000000083',
   };
   const insertSession = async ({ id, terminalId, cashAccountId, operatorUserId, productCode = 'MONARQUE_CONNECT', currency = 'USD', establishmentId = ids.establishment, status = 'OPEN', closingValues = null }) => {
     const values = closingValues ?? [null, null, null, null, null];
@@ -374,6 +378,26 @@ async function verifyCashSessionSchema(databaseUrl, ids) {
        VALUES ($1, $2, $3, $4, 'MONARQUE_CONNECT', $5, $6, 'SALE_OUT', 'SALE', -1, now(), $7)`,
       [extra.posInventoryMovement, ids.organization, ids.establishment, ids.warehouse, extra.saleLine, ids.item, ids.user],
     );
+    await client.query(
+      `INSERT INTO sales_orders (id, organization_id, establishment_id, number, currency, total_net, total_tax, total_gross, updated_at)
+       VALUES ($1, $2, $3, 'C4-POS-SCHEMA-SO-2', 'USD', 1, 0, 1, now())`,
+      [extra.posSalesOrder2, ids.organization, ids.establishment],
+    );
+    await client.query(
+      `INSERT INTO invoices (id, organization_id, establishment_id, number, source_order_id, currency, total_net, total_tax, total_gross, updated_at)
+       VALUES ($1, $2, $3, 'C4-POS-SCHEMA-INV-2', $4, 'USD', 1, 0, 1, now())`,
+      [extra.posInvoice2, ids.organization, ids.establishment, extra.posSalesOrder2],
+    );
+    await client.query(
+      `INSERT INTO payment_records (id, organization_id, establishment_id, invoice_id, amount, currency, method_code)
+       VALUES ($1, $2, $3, $4, 1, 'USD', 'CASH')`,
+      [extra.posPayment2, ids.organization, ids.establishment, extra.posInvoice2],
+    );
+    await client.query(
+      `INSERT INTO pos_sales (id, organization_id, establishment_id, product_code, terminal_id, cash_session_id, created_by_user_id, sales_order_id, invoice_id, payment_record_id, currency, amount_tendered, amount_applied, change_due, idempotency_key, input_hash, confirmed_at)
+       VALUES ($1, $2, $3, 'MONARQUE_CONNECT', $4, $5, $6, $7, $8, $9, 'USD', 1, 1, 0, 'C4-SCHEMA-PROOF-2', repeat('1', 64), now())`,
+      [extra.sale2, ids.organization, ids.establishment, extra.terminal, extra.session, ids.user, extra.posSalesOrder2, extra.posInvoice2, extra.posPayment2],
+    );
     const businessType = await client.query('SELECT code FROM business_types ORDER BY code LIMIT 1');
     await client.query(
       `INSERT INTO organizations (id, business_type_code, name, handle, default_currency, updated_at)
@@ -412,17 +436,20 @@ async function verifyCashSessionSchema(databaseUrl, ids) {
        VALUES ('c4000000-0000-4000-8000-000000000064', $1, 'MONARQUE_CONNECT', $2, 'CASH', 'USD', 2, 1, 1)`,
       [ids.organization, extra.sale],
     ));
-    await expectRejected('cash movement linked to a different session', '23503', () => client.query(
-      `UPDATE cash_movements SET cash_session_id = 'c4000000-0000-4000-8000-000000000065' WHERE id = $1`,
-      [extra.posCashMovement],
+    await expectRejected('cash movement inserted with a different session', '23503', () => client.query(
+      `INSERT INTO cash_movements (id, organization_id, establishment_id, cash_account_id, product_code, cash_session_id, pos_sale_id, direction, amount, currency, occurred_at, reason, source_type, source_id, created_by_user_id)
+       VALUES ('c4000000-0000-4000-8000-000000000084', $1, $2, $3, 'MONARQUE_CONNECT', 'c4000000-0000-4000-8000-000000000065', $4, 'IN', 1, 'USD', now(), 'invalid C4 session proof', 'PAYMENT_RECORD', $5, $6)`,
+      [ids.organization, ids.establishment, ids.cashAccount, extra.sale2, extra.posPayment2, ids.user],
     ));
     await expectRejected('POS cash movement amount differs from net applied amount', '23514', () => client.query(
-      `UPDATE cash_movements SET amount = 2 WHERE id = $1`,
-      [extra.posCashMovement],
+      `INSERT INTO cash_movements (id, organization_id, establishment_id, cash_account_id, product_code, cash_session_id, pos_sale_id, direction, amount, currency, occurred_at, reason, source_type, source_id, created_by_user_id)
+       VALUES ('c4000000-0000-4000-8000-000000000085', $1, $2, $3, 'MONARQUE_CONNECT', $4, $5, 'IN', 2, 'USD', now(), 'invalid C4 net amount proof', 'PAYMENT_RECORD', $6, $7)`,
+      [ids.organization, ids.establishment, ids.cashAccount, extra.session, extra.sale2, extra.posPayment2, ids.user],
     ));
     await expectRejected('POS cash movement source differs from canonical payment', '23503', () => client.query(
-      `UPDATE cash_movements SET source_id = 'c4000000-0000-4000-8000-000000000063' WHERE id = $1`,
-      [extra.posCashMovement],
+      `INSERT INTO cash_movements (id, organization_id, establishment_id, cash_account_id, product_code, cash_session_id, pos_sale_id, direction, amount, currency, occurred_at, reason, source_type, source_id, created_by_user_id)
+       VALUES ('c4000000-0000-4000-8000-000000000086', $1, $2, $3, 'MONARQUE_CONNECT', $4, $5, 'IN', 1, 'USD', now(), 'invalid C4 source proof', 'PAYMENT_RECORD', 'c4000000-0000-4000-8000-000000000063', $6)`,
+      [ids.organization, ids.establishment, ids.cashAccount, extra.session, extra.sale2, ids.user],
     ));
     await expectRejected('inventory movement inserted against another product line', '23503', () => client.query(
       `INSERT INTO inventory_movements (id, organization_id, establishment_id, warehouse_id, product_code, pos_sale_line_id, item_id, movement_type, source_type, quantity_delta, occurred_at, created_by_user_id)
