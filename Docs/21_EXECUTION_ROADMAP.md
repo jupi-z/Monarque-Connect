@@ -2,7 +2,7 @@
 
 ## État C4 vérifié — 15/11/2026
 
-C4.3 (ports transactionnels, terminaux et sessions de caisse) est fusionné par PR #199 dans `main@4c0caad1c1317fdcc71122b691c7eed98627ff8d`; la CI post-fusion [run 43673480492](https://github.com/jupi-z/Monarque-Connect/actions/runs/43673480492) est verte. C4.4 est en développement dans la PR #200; ses trois premiers runs CI ont échoué au lint, au typecheck et à l'E2E POS. Les corrections sont en attente d'une nouvelle validation complète. C4.5 et C4.7 restent planifiés; PSP réel C4.6 reste externe et non configuré. Les lignes historiques ci-dessous décrivant C4.3 comme futur ou l'absence de runtime sont à lire comme des états à leur date, pas comme l'état courant. Aucun élément de C4.4+ n'est encore déclaré accepté.
+C4.3 est fusionné par PR #199, avec CI post-fusion [run 43673480492](https://github.com/jupi-z/Monarque-Connect/actions/runs/43673480492) verte. C4.4 PR #200 est fusionnée au commit `e93e971ba66e0bf601b77c0c9d55f23a20447b17`; CI PR [run 43715965285](https://github.com/jupi-z/Monarque-Connect/actions/runs/43715965285) et post-fusion [run 43716644341](https://github.com/jupi-z/Monarque-Connect/actions/runs/43716644341) réussies. C4.5 — remboursements CASH append-only — est en cours sur branche dédiée et attend sa CI. C4.6 PSP est `EXTERNAL_PENDING` / `NOT_CONFIGURED`; C4.7 reste planifié. Les statuts plus anciens ci-dessous sont historiques; les preuves C4.5 sont suivies dans [Docs/131](131_C4_5_POS_REFUNDS_STATUS.md).
 
 La roadmap est ordonnée pour éviter de construire les modules métier avant les mécanismes qui déterminent **qui peut y accéder, dans quel tenant, dans quel établissement et sous quel plan**.
 

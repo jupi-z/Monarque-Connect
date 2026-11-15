@@ -132,6 +132,55 @@ export class PosSalesTransactionPort {
     return { paymentRecordId };
   }
 
+  /** Full, append-linked reversal for the POS return command; the caller owns the transaction. */
+  async reversePosCashPayment(
+    tx: Prisma.TransactionClient,
+    principal: AuthPrincipal,
+    input: { organizationId: string; establishmentId: string; productCode: string; invoiceId: string; paymentRecordId: string; refundId: string; idempotencyKey: string; occurredAt: Date },
+    context: { requestId: string; correlationId: string },
+  ): Promise<{ reversalPaymentRecordId: string; amount: Prisma.Decimal; currency: string }> {
+    await tx.$queryRaw(Prisma.sql`SELECT id FROM "invoices" WHERE id = ${input.invoiceId}::uuid AND organization_id = ${input.organizationId}::uuid FOR UPDATE`);
+    const invoice = await tx.invoice.findFirst({ where: { id: input.invoiceId, organizationId: input.organizationId, productCode: input.productCode },
+      select: { id: true, establishmentId: true, totalGross: true, status: true } });
+    const original = await tx.paymentRecord.findFirst({ where: { id: input.paymentRecordId, organizationId: input.organizationId,
+      productCode: input.productCode, invoiceId: input.invoiceId }, select: { id: true, establishmentId: true, amount: true, currency: true,
+        methodCode: true, status: true, reversalOfId: true } });
+    if (!invoice || !original || invoice.establishmentId !== input.establishmentId || original.establishmentId !== input.establishmentId
+      || invoice.status !== 'PAID' || original.status !== 'RECORDED' || original.reversalOfId !== null
+      || original.methodCode !== 'CASH' || !original.amount.eq(invoice.totalGross)) {
+      throw new ConflictException('POS refund requires the unreversed full cash payment for its paid invoice');
+    }
+    const previousReversal = await tx.paymentRecord.findFirst({ where: { organizationId: input.organizationId, productCode: input.productCode,
+      reversalOfId: original.id }, select: { id: true } });
+    if (previousReversal) throw new ConflictException('POS cash payment already has a reversal');
+    const updated = await tx.paymentRecord.updateMany({ where: { id: original.id, organizationId: input.organizationId,
+      productCode: input.productCode, status: 'RECORDED', reversalOfId: null }, data: { status: 'REVERSED', reversedAt: input.occurredAt } });
+    if (updated.count !== 1) throw new ConflictException('POS cash payment changed concurrently');
+    const reversalPaymentRecordId = randomUUID();
+    await tx.paymentRecord.create({ data: { id: reversalPaymentRecordId, organizationId: input.organizationId,
+      establishmentId: input.establishmentId, productCode: input.productCode, invoiceId: input.invoiceId, amount: original.amount,
+      currency: original.currency, methodCode: 'REVERSAL', reference: `POS refund ${input.refundId}`, status: 'REVERSED',
+      reversalOfId: original.id, idempotencyKey: input.idempotencyKey, recordedAt: input.occurredAt, reversedAt: input.occurredAt,
+      recordedByUserId: principal.userId } });
+    const remaining = await tx.paymentRecord.findMany({ where: { organizationId: input.organizationId, productCode: input.productCode,
+      invoiceId: input.invoiceId, status: 'RECORDED', reversalOfId: null }, select: { amount: true } });
+    const paid = remaining.reduce((sum, row) => sum.add(row.amount), new Prisma.Decimal(0)).toDecimalPlaces(4, Prisma.Decimal.ROUND_HALF_UP);
+    const nextStatus = paid.gte(invoice.totalGross) ? 'PAID' : paid.gt(0) ? 'PARTIALLY_PAID' : 'ISSUED';
+    const invoiceUpdate = await tx.invoice.updateMany({ where: { id: invoice.id, organizationId: input.organizationId, productCode: input.productCode, status: 'PAID' }, data: { status: nextStatus } });
+    if (invoiceUpdate.count !== 1) throw new ConflictException('POS invoice changed while recording refund');
+    await this.auditAndEvent(tx, { action: 'PAYMENT_REVERSED', eventType: 'sales.payment.reversed', aggregateType: 'PaymentRecord',
+      aggregateId: reversalPaymentRecordId, principal, organizationId: input.organizationId, establishmentId: input.establishmentId, context,
+      payload: { invoiceId: input.invoiceId, paymentRecordId: reversalPaymentRecordId, reversalOfId: original.id,
+        amount: original.amount.toFixed(4), currency: original.currency, status: 'REVERSED', reason: 'POS sale refund' },
+      audit: { invoiceId: input.invoiceId, reversalOfId: original.id, amount: original.amount.toFixed(4), currency: original.currency,
+        status: 'REVERSED', reason: 'POS sale refund' }, purpose: 'sales-payment' });
+    if (nextStatus !== invoice.status) await this.auditAndEvent(tx, { action: 'INVOICE_STATUS_CHANGED', eventType: 'sales.invoice.status_changed',
+      aggregateType: 'Invoice', aggregateId: invoice.id, principal, organizationId: input.organizationId, establishmentId: input.establishmentId,
+      context, payload: { previousStatus: invoice.status, status: nextStatus }, audit: { previousStatus: invoice.status, status: nextStatus },
+      purpose: 'sales-invoice' });
+    return { reversalPaymentRecordId, amount: original.amount, currency: original.currency.trim() };
+  }
+
   private sum(values: string[]): Prisma.Decimal {
     return values.reduce((total, value) => total.add(value), new Prisma.Decimal(0)).toDecimalPlaces(4, Prisma.Decimal.ROUND_HALF_UP);
   }
@@ -157,7 +206,7 @@ export class PosSalesTransactionPort {
 
   private async auditAndEvent(
     tx: Prisma.TransactionClient,
-    input: { action: 'ORDER_STATUS_CHANGED' | 'INVOICE_CREATED' | 'INVOICE_STATUS_CHANGED' | 'PAYMENT_RECORDED'; eventType: string; aggregateType: string; aggregateId: string; principal: AuthPrincipal; organizationId: string; establishmentId: string; context: { requestId: string; correlationId: string }; payload: Record<string, unknown>; audit: Record<string, unknown>; purpose: string },
+    input: { action: 'ORDER_STATUS_CHANGED' | 'INVOICE_CREATED' | 'INVOICE_STATUS_CHANGED' | 'PAYMENT_RECORDED' | 'PAYMENT_REVERSED'; eventType: string; aggregateType: string; aggregateId: string; principal: AuthPrincipal; organizationId: string; establishmentId: string; context: { requestId: string; correlationId: string }; payload: Record<string, unknown>; audit: Record<string, unknown>; purpose: string },
   ): Promise<void> {
     await tx.auditEvent.create({ data: {
       id: randomUUID(), action: input.action, actorUserId: input.principal.userId, organizationId: input.organizationId,

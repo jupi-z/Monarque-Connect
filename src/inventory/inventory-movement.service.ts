@@ -65,6 +65,46 @@ export class InventoryMovementService {
     return { id, quantityDelta: delta.toFixed(6) };
   }
 
+  /** Internal POS return port. It appends the exact opposite movement in the sale's warehouse. */
+  async restockForPosRefund(
+    tx: Prisma.TransactionClient,
+    principal: AuthPrincipal,
+    input: { organizationId: string; establishmentId: string; productCode: string; posSaleId: string; posSaleLineId: string; refundId: string },
+    event: { requestId: string; correlationId: string },
+  ): Promise<{ id: string; quantityDelta: string }> {
+    const original = await tx.inventoryMovement.findFirst({ where: { organizationId: input.organizationId, productCode: input.productCode,
+      posSaleLineId: input.posSaleLineId, movementType: 'SALE_OUT', sourceType: 'SALE', sourceId: input.posSaleId },
+      select: { id: true, establishmentId: true, warehouseId: true, itemId: true, quantityDelta: true, sourceLineId: true } });
+    if (!original || original.establishmentId !== input.establishmentId || !original.sourceLineId || !original.quantityDelta.isNegative()) {
+      throw new ConflictException('Original POS stock consumption is missing or inconsistent');
+    }
+    const quantity = original.quantityDelta.negated();
+    if (quantity.lte(0) || quantity.decimalPlaces() > 6 || quantity.gte('1000000000000')) {
+      throw new ConflictException('Original POS stock quantity cannot be safely restored');
+    }
+    await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`${input.organizationId}:${original.warehouseId}:${original.itemId}`}, 0))`);
+    const warehouse = await tx.warehouse.findFirst({ where: { id: original.warehouseId, organizationId: input.organizationId,
+      establishmentId: input.establishmentId, active: true }, select: { id: true } });
+    if (!warehouse) throw new ConflictException('Original inventory warehouse is inactive; choose NOT_RESTOCKED for this returned item');
+    const balanceKey = { organizationId: input.organizationId, warehouseId: original.warehouseId, itemId: original.itemId };
+    const balance = await tx.inventoryBalance.findUnique({ where: { organizationId_warehouseId_itemId: balanceKey } });
+    const next = (balance?.quantity ?? new Prisma.Decimal(0)).add(quantity);
+    if (next.gte('1000000000000')) throw new BadRequestException('Restocked inventory balance exceeds the supported range');
+    const id = randomUUID();
+    await tx.inventoryMovement.create({ data: { id, organizationId: input.organizationId, establishmentId: input.establishmentId,
+      warehouseId: original.warehouseId, productCode: input.productCode, itemId: original.itemId, movementType: 'RECEIPT_IN',
+      sourceType: 'SALE', quantityDelta: quantity.toFixed(6), sourceId: input.posSaleId, sourceLineId: original.sourceLineId,
+      sourceRevision: 'POS_RETURN_V1', idempotencyKey: `pos-refund:${input.refundId}:${input.posSaleLineId}`,
+      reason: 'POS sale return restock', occurredAt: new Date(), createdByUserId: principal.userId } });
+    await tx.inventoryBalance.upsert({ where: { organizationId_warehouseId_itemId: balanceKey },
+      create: { ...balanceKey, quantity: next.toFixed(6) }, update: { quantity: next.toFixed(6) } });
+    await this.recordMutation(tx, 'INVENTORY_MOVEMENT_CREATED', principal, input.organizationId, input.establishmentId, id, event,
+      { movementType: 'RECEIPT_IN', sourceType: 'SALE', quantityDelta: quantity.toFixed(6), warehouseId: original.warehouseId,
+        itemId: original.itemId, posSaleId: input.posSaleId, posSaleLineId: input.posSaleLineId, refundId: input.refundId,
+        balanceAfter: next.toFixed(6) }, 'inventory.movement.created.v1');
+    return { id, quantityDelta: quantity.toFixed(6) };
+  }
+
   async create(principal: AuthPrincipal, organizationId: string, input: InventoryMovementCommand, rawIdempotencyKey: string): Promise<unknown> {
     const context = await this.authorization.requireModule(principal, organizationId, 'INVENTORY', 'inventory:write');
     await this.authorization.assertEstablishment(context, input.establishmentId);

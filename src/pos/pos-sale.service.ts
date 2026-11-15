@@ -14,6 +14,7 @@ import { AuthorizationService } from '../tenancy/authorization.service.js';
 import { CashMovementService } from '../cash/cash-movement.service.js';
 import { PosSalesTransactionPort, type PosSalesLineSnapshot } from '../sales/pos-sales-transaction.port.js';
 import type { ConfirmPosSaleDto } from './confirm-pos-sale.dto.js';
+import type { RefundPosSaleDto } from './refund-pos-sale.dto.js';
 
 const Decimal = Prisma.Decimal;
 const MAX_MONEY = new Decimal('1000000000000000');
@@ -249,6 +250,150 @@ export class PosSaleService {
     }
   }
 
+  async refund(
+    principal: AuthPrincipal,
+    organizationId: string,
+    posSaleId: string,
+    input: RefundPosSaleDto,
+    rawIdempotencyKey?: string,
+  ): Promise<{ replayed: boolean; refund: Record<string, unknown> }> {
+    const key = this.idempotencyKey(rawIdempotencyKey);
+    const reason = input.reason.trim();
+    if (reason.length < 3 || reason.length > 500) throw new BadRequestException('Refund reason must contain 3 to 500 characters');
+    const restockIds = [...input.restockSaleLineIds].sort();
+    if (new Set(restockIds).size !== restockIds.length) throw new BadRequestException('A POS sale line may appear only once in restockSaleLineIds');
+    await this.authorization.requireMembership(principal, organizationId);
+    const candidate = await this.prisma.posSale.findFirst({ where: { id: posSaleId, organizationId },
+      select: { productCode: true, establishmentId: true } });
+    if (!candidate || !isProductCode(candidate.productCode)) throw new NotFoundException('POS sale not found');
+    const productCode = candidate.productCode;
+    const keyToken = this.hash(`${organizationId}:${productCode}:${principal.userId}:POS_SALE_REFUND:${key}`);
+    const inputHash = this.hash(JSON.stringify({ operation: 'POS_SALE_REFUND', posSaleId, cashSessionId: input.cashSessionId,
+      reason, restockSaleLineIds: restockIds }));
+    const ambient = currentEventContext();
+    const context: EventContext = ambient?.requestId
+      ? { requestId: ambient.requestId, correlationId: ambient.correlationId }
+      : createRequestContext();
+
+    try {
+      const result = await this.prisma.$transaction(async (tx) => {
+        const auth = await this.authorization.requireModuleForProductInTransaction(tx, principal, organizationId, productCode, 'CASH', 'pos:refund:request');
+        await this.authorization.requireModuleForProductInTransaction(tx, principal, organizationId, productCode, 'CASH', 'pos:refund:approve');
+        await this.authorization.assertEstablishmentInTransaction(tx, auth, candidate.establishmentId);
+
+        const replay = await tx.posRefund.findFirst({ where: { organizationId, productCode, idempotencyKey: keyToken },
+          select: { id: true, posSaleId: true, createdByUserId: true, inputHash: true, establishmentId: true } });
+        if (replay) {
+          if (replay.createdByUserId !== principal.userId || replay.posSaleId !== posSaleId || replay.inputHash !== inputHash) {
+            throw new ConflictException('Idempotency-Key was already used with a different POS refund command');
+          }
+          await this.authorization.assertEstablishmentInTransaction(tx, auth, replay.establishmentId);
+          return { replayed: true, refund: await this.refundResponse(tx, organizationId, productCode, replay.id) };
+        }
+        if (await tx.posRefund.findFirst({ where: { organizationId, productCode, posSaleId }, select: { id: true } })) {
+          throw new ConflictException('POS sale has already been fully refunded');
+        }
+
+        const sessionCandidate = await tx.cashSession.findFirst({ where: { id: input.cashSessionId, organizationId },
+          select: { cashAccountId: true, terminalId: true, establishmentId: true, productCode: true, currency: true, operatorUserId: true } });
+        if (!sessionCandidate) throw new NotFoundException('POS refund cash session not found');
+        if (sessionCandidate.establishmentId !== candidate.establishmentId || sessionCandidate.productCode !== productCode) {
+          throw new ConflictException('POS refund cash session is outside the sale establishment or product');
+        }
+        // Preserve the account -> terminal -> session order used by POS sale and session-close commands.
+        await tx.$queryRaw(Prisma.sql`SELECT id FROM "cash_accounts" WHERE id = ${sessionCandidate.cashAccountId}::uuid AND organization_id = ${organizationId}::uuid FOR UPDATE`);
+        await tx.$queryRaw(Prisma.sql`SELECT id FROM "pos_terminals" WHERE id = ${sessionCandidate.terminalId}::uuid AND organization_id = ${organizationId}::uuid FOR UPDATE`);
+        await tx.$queryRaw(Prisma.sql`SELECT id FROM "cash_sessions" WHERE id = ${input.cashSessionId}::uuid AND organization_id = ${organizationId}::uuid FOR UPDATE`);
+        await tx.$queryRaw(Prisma.sql`SELECT id FROM "pos_sales" WHERE id = ${posSaleId}::uuid AND organization_id = ${organizationId}::uuid FOR UPDATE`);
+
+        const [session, terminal, account, sale] = await Promise.all([
+          tx.cashSession.findFirst({ where: { id: input.cashSessionId, organizationId }, select: { id: true, establishmentId: true,
+            productCode: true, terminalId: true, cashAccountId: true, operatorUserId: true, currency: true, status: true } }),
+          tx.posTerminal.findFirst({ where: { id: sessionCandidate.terminalId, organizationId }, select: { id: true, establishmentId: true, productCode: true, status: true } }),
+          tx.cashAccount.findFirst({ where: { id: sessionCandidate.cashAccountId, organizationId }, select: { id: true, establishmentId: true, currency: true, status: true } }),
+          tx.posSale.findFirst({ where: { id: posSaleId, organizationId, productCode }, select: { id: true, establishmentId: true,
+            invoiceId: true, paymentRecordId: true, amountApplied: true, currency: true, lines: { select: { id: true,
+              invoiceLine: { select: { quantity: true } }, inventoryMovement: { select: { id: true } } }, orderBy: { lineIndex: 'asc' } } } }),
+        ]);
+        if (!session || !terminal || !account || !sale) throw new NotFoundException('POS sale, terminal, session, or cash account not found');
+        if (session.operatorUserId !== principal.userId) throw new ForbiddenException('Only the active refund-session operator may refund a POS sale');
+        if (session.status !== 'OPEN' || terminal.status !== 'ACTIVE' || account.status !== 'ACTIVE') {
+          throw new ConflictException('POS refund requires an active terminal, cash account, and open session');
+        }
+        if (session.terminalId !== terminal.id || terminal.establishmentId !== sale.establishmentId || terminal.productCode !== productCode
+          || session.establishmentId !== sale.establishmentId || session.productCode !== productCode || account.establishmentId !== sale.establishmentId
+          || session.cashAccountId !== account.id || account.currency.trim() !== sale.currency.trim() || session.currency.trim() !== sale.currency.trim()) {
+          throw new ConflictException('POS refund terminal, account, session, and original sale scopes do not match');
+        }
+        if (sale.establishmentId !== candidate.establishmentId || sale.lines.length === 0 || !sale.amountApplied.isFinite() || sale.amountApplied.lte(0)) {
+          throw new ConflictException('POS sale is not eligible for a full refund');
+        }
+        const saleLineIds = new Set(sale.lines.map((line) => line.id));
+        for (const lineId of restockIds) {
+          const line = sale.lines.find((item) => item.id === lineId);
+          if (!line) throw new BadRequestException('restockSaleLineIds must reference lines of the target POS sale');
+          if (!line.inventoryMovement) throw new BadRequestException('A non-stock POS sale line cannot be restocked');
+        }
+        if (saleLineIds.size !== sale.lines.length) throw new ConflictException('POS sale line graph is inconsistent');
+
+        const refundedAt = new Date();
+        const refundId = randomUUID();
+        const reversal = await this.sales.reversePosCashPayment(tx, principal, {
+          organizationId, establishmentId: sale.establishmentId, productCode, invoiceId: sale.invoiceId,
+          paymentRecordId: sale.paymentRecordId, refundId, idempotencyKey: `pos-refund:${keyToken}`, occurredAt: refundedAt,
+        }, context);
+        if (!reversal.amount.eq(sale.amountApplied) || reversal.currency !== sale.currency.trim()) {
+          throw new ConflictException('Canonical payment reversal differs from the POS sale snapshot');
+        }
+        const cash = await this.cashMovements.recordPosSaleRefund(tx, principal, {
+          organizationId, establishmentId: sale.establishmentId, productCode, cashAccountId: account.id, cashSessionId: session.id,
+          originalPaymentRecordId: sale.paymentRecordId, reversalPaymentRecordId: reversal.reversalPaymentRecordId,
+          amount: reversal.amount, currency: reversal.currency,
+        }, context);
+        const restocked = new Map<string, string>();
+        for (const lineId of restockIds) {
+          const movement = await this.inventoryMovements.restockForPosRefund(tx, principal, {
+            organizationId, establishmentId: sale.establishmentId, productCode, posSaleId, posSaleLineId: lineId, refundId,
+          }, context);
+          restocked.set(lineId, movement.id);
+        }
+        await tx.posRefund.create({ data: { id: refundId, organizationId, establishmentId: sale.establishmentId, productCode,
+          posSaleId, invoiceId: sale.invoiceId, cashSessionId: session.id, cashAccountId: account.id,
+          originalPaymentRecordId: sale.paymentRecordId, reversalPaymentRecordId: reversal.reversalPaymentRecordId,
+          cashMovementId: cash.id, createdByUserId: principal.userId, amount: sale.amountApplied, currency: sale.currency,
+          reason, idempotencyKey: keyToken, inputHash, refundedAt } });
+        await tx.posRefundLine.createMany({ data: sale.lines.map((line) => ({ id: randomUUID(), organizationId, productCode,
+          posRefundId: refundId, posSaleLineId: line.id, inventoryMovementId: restocked.get(line.id) ?? null,
+          disposition: line.inventoryMovement ? (restocked.has(line.id) ? 'RESTOCKED' : 'NOT_RESTOCKED') : 'NOT_APPLICABLE',
+          quantity: line.invoiceLine.quantity })) });
+        await tx.auditEvent.create({ data: { id: randomUUID(), action: 'POS_SALE_REFUNDED', actorUserId: principal.userId,
+          organizationId, establishmentId: sale.establishmentId, targetType: 'PosSale', targetId: posSaleId,
+          requestId: context.requestId, correlationId: context.correlationId, metadataJson: { refundId,
+            reversalPaymentRecordId: reversal.reversalPaymentRecordId, cashMovementId: cash.id, amount: sale.amountApplied.toFixed(4),
+            currency: sale.currency.trim(), restockedLineCount: restocked.size, reason } } });
+        await this.outbox.enqueue(tx, createDomainEvent({ eventType: 'pos.sale.refunded.v1', eventVersion: 1,
+          occurredAt: refundedAt.toISOString(), actor: { type: 'USER', id: principal.userId }, aggregate: { type: 'PosSale', id: posSaleId },
+          organizationId, establishmentId: sale.establishmentId, correlationId: context.correlationId, requestId: context.requestId,
+          dataClassification: 'CONFIDENTIAL', purpose: 'pos-sale-refund', payload: { refundId, posSaleId, productCode,
+            invoiceId: sale.invoiceId, originalPaymentRecordId: sale.paymentRecordId,
+            reversalPaymentRecordId: reversal.reversalPaymentRecordId, cashMovementId: cash.id, cashSessionId: session.id,
+            amount: sale.amountApplied.toFixed(4), currency: sale.currency.trim(), restockedLineCount: restocked.size } }));
+        return { replayed: false, refund: await this.refundResponse(tx, organizationId, productCode, refundId) };
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 30_000 });
+      return result;
+    } catch (error) {
+      if (this.isUniqueViolation(error) || this.isSerializationConflict(error)) {
+        const replay = await this.resolveRefundReplay(principal, organizationId, productCode, posSaleId, keyToken, inputHash, candidate.establishmentId);
+        if (replay) return { replayed: true, refund: replay };
+        if (await this.prisma.posRefund.findFirst({ where: { organizationId, productCode, posSaleId }, select: { id: true } })) {
+          throw new ConflictException('POS sale has already been refunded');
+        }
+        if (this.isSerializationConflict(error)) throw new ConflictException('POS refund conflicted with a concurrent financial transaction; retry with the same idempotency key');
+      }
+      throw error;
+    }
+  }
+
   private prepareLine(quote: PosConsumablePricingQuote, warehouseId: string | null, currencyDigits: number): PreparedLine {
     const snapshot = this.record(quote.snapshotJson, 'pricing snapshot');
     const normalized = this.record(snapshot.quantityNormalized, 'normalized quantity');
@@ -357,6 +502,35 @@ export class PosSaleService {
       amountTendered: row.amountTendered.toFixed(4), amountApplied: row.amountApplied.toFixed(4),
       changeDue: row.changeDue.toFixed(4), confirmedAt: row.confirmedAt.toISOString(),
     };
+  }
+
+  private async refundResponse(tx: Prisma.TransactionClient, organizationId: string, productCode: string, id: string): Promise<Record<string, unknown>> {
+    const row = await tx.posRefund.findFirst({ where: { id, organizationId, productCode }, select: { id: true, posSaleId: true,
+      invoiceId: true, cashSessionId: true, reversalPaymentRecordId: true, cashMovementId: true, amount: true, currency: true,
+      reason: true, refundedAt: true, lines: { select: { posSaleLineId: true, disposition: true, quantity: true, inventoryMovementId: true }, orderBy: { posSaleLineId: 'asc' } } } });
+    if (!row) throw new NotFoundException('POS refund not found');
+    return { id: row.id, status: 'REFUNDED', posSaleId: row.posSaleId, invoiceId: row.invoiceId,
+      cashSessionId: row.cashSessionId, reversalPaymentRecordId: row.reversalPaymentRecordId, cashMovementId: row.cashMovementId,
+      amount: row.amount.toFixed(4), currency: row.currency.trim(), reason: row.reason, refundedAt: row.refundedAt.toISOString(),
+      lines: row.lines.map((line) => ({ posSaleLineId: line.posSaleLineId, disposition: line.disposition,
+        quantity: line.quantity.toFixed(6), inventoryMovementId: line.inventoryMovementId })) };
+  }
+
+  private async resolveRefundReplay(principal: AuthPrincipal, organizationId: string, productCode: ProductCode, posSaleId: string,
+    keyToken: string, inputHash: string, establishmentId: string): Promise<Record<string, unknown> | null> {
+    return this.prisma.$transaction(async (tx) => {
+      const auth = await this.authorization.requireModuleForProductInTransaction(tx, principal, organizationId, productCode, 'CASH', 'pos:refund:request');
+      await this.authorization.requireModuleForProductInTransaction(tx, principal, organizationId, productCode, 'CASH', 'pos:refund:approve');
+      await this.authorization.assertEstablishmentInTransaction(tx, auth, establishmentId);
+      const row = await tx.posRefund.findFirst({ where: { organizationId, productCode, idempotencyKey: keyToken },
+        select: { id: true, posSaleId: true, createdByUserId: true, inputHash: true, establishmentId: true } });
+      if (!row) return null;
+      if (row.createdByUserId !== principal.userId || row.posSaleId !== posSaleId || row.inputHash !== inputHash) {
+        throw new ConflictException('Concurrent POS refund did not produce an identical authorized result');
+      }
+      await this.authorization.assertEstablishmentInTransaction(tx, auth, row.establishmentId);
+      return this.refundResponse(tx, organizationId, productCode, row.id);
+    });
   }
 
   private async tryResolveConcurrentReplay(principal: AuthPrincipal, organizationId: string, productCode: ProductCode, keyToken: string, inputHash: string): Promise<Record<string, unknown> | null> {

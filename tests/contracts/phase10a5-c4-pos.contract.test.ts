@@ -68,6 +68,22 @@ describe('C4 proposed POS contract', () => {
     }
   });
 
+  it('defines full cash refunds as an idempotent compensating operation with explicit stock disposition', async () => {
+    const contract = await loadContract();
+    const refund = operation(contract, 'post', '/organizations/{organizationId}/pos/sales/{posSaleId}/refund');
+    expect(refund.operationId).toBe('refundPosSale');
+    expect(refund['x-runtime-status']).toBe('implemented');
+    expect(refund['x-required-permissions']).toEqual(['pos:refund:request', 'pos:refund:approve']);
+    expect(refund.parameters?.map((parameter) => parameter.$ref)).toContain('#/components/parameters/IdempotencyKey');
+    for (const status of ['200', '201', '400', '401', '403', '404', '409']) expect(refund.responses?.[status]).toBeDefined();
+    const input = required(contract.components.schemas.RefundPosSale, 'schema RefundPosSale');
+    expect(input.additionalProperties).toBe(false);
+    expect(input.required).toEqual(['cashSessionId', 'reason', 'restockSaleLineIds']);
+    const result = required(contract.components.schemas.PosRefundResult, 'schema PosRefundResult');
+    expect(result.required).toContain('reversalPaymentRecordId');
+    expect(required(contract.components.schemas.PosRefundLineResult, 'schema PosRefundLineResult').properties?.disposition?.type).toBe('string');
+  });
+
   it('does not accept client-authored financial authorities', async () => {
     const contract = await loadContract();
     const schema = required(contract.components.schemas.ConfirmPosSale, 'schema ConfirmPosSale');
@@ -135,6 +151,7 @@ describe('C4 proposed POS contract', () => {
       ['get', '/organizations/{organizationId}/pos/sessions/{cashSessionId}', 'getPosCashSession'],
       ['post', '/organizations/{organizationId}/pos/sessions/{cashSessionId}/close', 'closePosCashSession'],
       ['post', '/organizations/{organizationId}/pos/sales/confirm', 'confirmPosSale'],
+      ['post', '/organizations/{organizationId}/pos/sales/{posSaleId}/refund', 'refundPosSale'],
     ] as const) {
       const operation = runtime.paths[path]?.[method];
       expect(operation?.operationId).toBe(id);

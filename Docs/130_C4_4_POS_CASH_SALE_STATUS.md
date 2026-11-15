@@ -26,3 +26,7 @@ Le run #43715279587 valide ces scénarios sur le SHA `823ed570148e969db5c671780e
 - Aucun PSP ou paiement électronique n'est configuré; C4.6 demeure `EXTERNAL_PENDING` / `NOT_CONFIGURED`.
 - Cette vente produit une facture commerciale interne; elle ne représente pas un document fiscal homologué.
 - L'acceptation dépend des résultats CI de la PR, de la revue du diff et de la CI post-fusion sur `main`.
+
+## Vérification post-fusion — 15/11/2026
+
+C4.4 est fusionnée par la PR #200 au commit `e93e971ba66e0bf601b77c0c9d55f23a20447b17`. La CI PR [run 43715965285](https://github.com/jupi-z/Monarque-Connect/actions/runs/43715965285) et la CI post-fusion [run 43716644341](https://github.com/jupi-z/Monarque-Connect/actions/runs/43716644341) ont réussi sur les références concernées. Les exécutions complètes établissent la validation du workflow configuré; aucun traitement lourd n'a été exécuté sur le poste local.

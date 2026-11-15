@@ -1,5 +1,9 @@
 # Phase 10A.5 — suivi et progression (modèle)
 
+## Addendum de suivi C4 — 15/11/2026
+
+C4.3 et C4.4 sont fusionnés et validés. C4.4 PR #200 est intégrée à `main@e93e971ba66e0bf601b77c0c9d55f23a20447b17`; CI PR [run 43715965285](https://github.com/jupi-z/Monarque-Connect/actions/runs/43715965285) et post-fusion [run 43716644341](https://github.com/jupi-z/Monarque-Connect/actions/runs/43716644341) réussies. C4.5 est `IN_PROGRESS` dans une branche dédiée; les tests ne sont pas encore exécutés. C4.6 PSP reste `EXTERNAL_PENDING` / `NOT_CONFIGURED`; C4.7 n'a pas commencé. Détails C4.5 : [Docs/131](131_C4_5_POS_REFUNDS_STATUS.md). Les statuts plus anciens ci-dessous sont conservés comme historique et ne décrivent pas l'état courant.
+
 ## Addendum d'état — 15/11/2026
 
 La mention initiale ci-dessous de C4.3 « IN_PROGRESS » et de C4.4–C4.7 « PLANNED » est historique et remplacée par cet addendum. C4.3 a été fusionné par la PR #199 sur `main@4c0caad1c1317fdcc71122b691c7eed98627ff8d`; sa CI post-fusion [run 43673480492](https://github.com/jupi-z/Monarque-Connect/actions/runs/43673480492) est réussie sur ce SHA. C4.4 est en développement dans la PR #200. Ses runs [43711207229](https://github.com/jupi-z/Monarque-Connect/actions/runs/43711207229), [43711399339](https://github.com/jupi-z/Monarque-Connect/actions/runs/43711399339) et [43711832821](https://github.com/jupi-z/Monarque-Connect/actions/runs/43711832821) ont échoué au lint, au typecheck puis à l'E2E POS; les causes constatées ont été corrigées et doivent repasser sur le dernier SHA avant acceptation. C4.5 et C4.7 restent `PLANNED`; C4.6 PSP réel reste `EXTERNAL_PENDING` / `NOT_CONFIGURED`. C5–C8 restent `PLANNED`. Les portes FX live, fiscalité, sauvegardes opérationnelles et commercialisation demeurent non satisfaites.
