@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { generateKeyPair } from 'node:crypto';
+import { generateKeyPair, randomUUID } from 'node:crypto';
 import { promisify } from 'node:util';
 import { exportPKCS8, exportSPKI } from 'jose';
 import { Test } from '@nestjs/testing';
@@ -255,7 +255,7 @@ describe('C4.3 POS terminal and cash-session HTTP E2E', () => {
       request(server()).post(route).set('Authorization', `Bearer ${token}`).set('Idempotency-Key', concurrentKey).send(concurrentCommand),
     ]);
     expect(concurrentResponses.map((response) => response.status).sort()).toEqual([200, 201]);
-    expect(bodyOf<{ id: string }>(concurrentResponses[0]!).id).toBe(bodyOf<{ id: string }>(concurrentResponses[1]!).id);
+    expect(bodyOf<{ id: string }>(concurrentResponses[0]).id).toBe(bodyOf<{ id: string }>(concurrentResponses[1]).id);
     await expect(prisma.posSale.count({ where: { organizationId } })).resolves.toBe(countsAfterSale.posSales + 1);
     await expect(prisma.paymentRecord.count({ where: { organizationId } })).resolves.toBe(countsAfterSale.payments + 1);
     await expect(prisma.cashMovement.count({ where: { organizationId, cashSessionId: session.id } })).resolves.toBe(countsAfterSale.cash + 1);
