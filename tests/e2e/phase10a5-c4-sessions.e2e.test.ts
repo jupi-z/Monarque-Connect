@@ -411,6 +411,31 @@ describe('C4.3 POS terminal and cash-session HTTP E2E', () => {
     await request(server()).post(`/api/v1/organizations/${otherOrganizationId}/pos/sales/${sale.id}/receipt`)
       .set('Authorization', `Bearer ${otherToken}`).set('Idempotency-Key', `c5-cross-tenant-receipt-${suffix}`)
       .send({ format: 'A4', locale: 'fr-CD' }).expect(404);
+    const restrictedEstablishmentId = randomUUID();
+    await prisma.establishment.create({ data: {
+      id: restrictedEstablishmentId, organizationId, code: `C5-SCOPE-${suffix.slice(-8)}`, name: 'Restricted branch', type: 'OFFICE',
+    } });
+    const scopedAdminEmail = `c5-scoped-admin-${suffix}@example.com`;
+    const scopedAdminToken = await registerAndLogin(scopedAdminEmail, 'Scoped Admin');
+    const scopedAdmin = await prisma.user.findUniqueOrThrow({ where: { normalizedEmail: scopedAdminEmail }, select: { id: true } });
+    await prisma.membership.create({ data: {
+      id: randomUUID(), organizationId, userId: scopedAdmin.id, role: 'ADMIN', scopeMode: 'SELECTED_ESTABLISHMENTS',
+      scopeLinks: { create: [{ establishmentId: restrictedEstablishmentId }] },
+    } });
+    const scopedAdminKey = `c5-out-of-scope-receipt-${suffix}`;
+    await request(server()).post(saleReceiptRoute).set('Authorization', `Bearer ${scopedAdminToken}`)
+      .set('Idempotency-Key', scopedAdminKey).send({ format: 'A4', locale: 'fr-CD' }).expect(403);
+    expect(await prisma.commercialDocumentRenderJob.count({ where: { organizationId, createdByUserId: scopedAdmin.id } })).toBe(0);
+    const salesEmail = `c5-sales-no-report-${suffix}@example.com`;
+    const salesToken = await registerAndLogin(salesEmail, 'Sales Reviewer');
+    const salesUser = await prisma.user.findUniqueOrThrow({ where: { normalizedEmail: salesEmail }, select: { id: true } });
+    await prisma.membership.create({ data: {
+      id: randomUUID(), organizationId, userId: salesUser.id, role: 'SALES', scopeMode: 'ALL_ESTABLISHMENTS',
+    } });
+    const salesKey = `c5-sales-without-report-permission-${suffix}`;
+    await request(server()).post(saleReceiptRoute).set('Authorization', `Bearer ${salesToken}`)
+      .set('Idempotency-Key', salesKey).send({ format: 'A4', locale: 'fr-CD' }).expect(403);
+    expect(await prisma.commercialDocumentRenderJob.count({ where: { organizationId, createdByUserId: salesUser.id } })).toBe(0);
     expect(await prisma.commercialDocumentRenderJob.count({ where: { organizationId, sourceId: sale.id, status: 'AVAILABLE' } })).toBe(1);
     expect(await prisma.outboxEvent.count({ where: { organizationId, aggregateType: 'CommercialDocumentRenderJob', eventType: 'commercial_document.render_requested.v1' } })).toBe(1);
     expect(await prisma.outboxEvent.count({ where: { organizationId, aggregateType: 'Document', eventType: 'commercial_document.available.v1' } })).toBe(1);
