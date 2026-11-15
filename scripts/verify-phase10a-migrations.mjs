@@ -516,7 +516,7 @@ async function structuralProof(databaseUrl) {
       'metric_snapshots', 'insight_alerts', 'external_identities', 'external_identity_link_challenges',
       'measure_units', 'currency_definitions', 'item_variants', 'commercial_offers', 'catalog_command_receipts',
       'commercial_price_versions', 'pricing_policy_versions', 'tax_policy_versions',
-      'pos_sales', 'pos_sale_lines', 'pos_sale_tenders',
+      'pos_sales', 'pos_sale_lines', 'pos_sale_tenders', 'commercial_document_renders',
     ];
     const projectionTables = ['metric_snapshots', 'insight_alerts'];
     const tables = await pool.query(
@@ -622,6 +622,40 @@ async function structuralProof(databaseUrl) {
       'pos_sale_tenders_one_per_sale_key', 'cash_movements_pos_sale_session_once_key',
       'cash_movements_pos_sale_payment_once_key', 'inventory_movements_pos_sale_line_once_key',
     ]) if (!posIndexNames.has(required)) throw new Error(`Missing C4 POS uniqueness/scope index ${required}`);
+
+    const commercialRenderConstraints = await pool.query(
+      `SELECT conname FROM pg_constraint WHERE conrelid = 'public.commercial_document_renders'::regclass`,
+    );
+    const commercialRenderConstraintNames = new Set(commercialRenderConstraints.rows.map((row) => row.conname));
+    for (const required of [
+      'commercial_document_renders_snapshot_version_check', 'commercial_document_renders_revision_check',
+      'commercial_document_renders_snapshot_hash_check', 'commercial_document_renders_document_scope_fkey',
+      'commercial_document_renders_establishment_scope_fkey', 'commercial_document_renders_product_fkey',
+      'commercial_document_renders_supersedes_fkey',
+    ]) if (!commercialRenderConstraintNames.has(required)) throw new Error(`Missing C5 commercial render constraint ${required}`);
+    const commercialRenderIndexes = await pool.query(
+      `SELECT indexname FROM pg_indexes
+       WHERE schemaname = 'public' AND tablename = ANY($1::text[])`,
+      [['documents', 'commercial_document_renders']],
+    );
+    const commercialRenderIndexNames = new Set(commercialRenderIndexes.rows.map((row) => row.indexname));
+    for (const required of [
+      'documents_id_org_establishment_key', 'commercial_document_renders_document_id_key',
+      'commercial_document_renders_id_org_key', 'commercial_document_render_revision_key',
+      'commercial_document_renders_source_idx',
+    ]) if (!commercialRenderIndexNames.has(required)) throw new Error(`Missing C5 commercial render index ${required}`);
+    const renderImmutability = await pool.query(
+      `SELECT trigger_name FROM information_schema.triggers
+       WHERE trigger_schema = 'public' AND event_object_table = 'commercial_document_renders'
+         AND trigger_name = 'commercial_document_renders_immutable_update' AND event_manipulation = 'UPDATE'`,
+    );
+    if (renderImmutability.rowCount !== 1) throw new Error('C5 commercial render snapshot immutability trigger is missing');
+    const renderLineage = await pool.query(
+      `SELECT trigger_name FROM information_schema.triggers
+       WHERE trigger_schema = 'public' AND event_object_table = 'commercial_document_renders'
+         AND trigger_name = 'commercial_document_renders_revision_lineage' AND event_manipulation = 'INSERT'`,
+    );
+    if (renderLineage.rowCount !== 1) throw new Error('C5 commercial render revision lineage trigger is missing');
 
     const policyStructures = await pool.query(
       `SELECT conname AS name FROM pg_constraint WHERE conrelid = ANY($1::regclass[])

@@ -19,4 +19,14 @@ export interface StorageAdapter {
   revoke(storageKey: string): Promise<void>;
 }
 
+export type DurableStorageAdapterConfig = {
+  bucket: string;
+  region: string;
+  endpoint?: string;
+  forcePathStyle?: boolean;
+  tokenSecret: string;
+  accessKeyId?: string;
+  secretAccessKey?: string;
+};
+
 export const STORAGE_ADAPTER = 'DOCUMENT_STORAGE_ADAPTER';

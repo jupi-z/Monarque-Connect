@@ -68,7 +68,7 @@ describe('Phase 8 Projects & Documents OpenAPI contract', () => {
     expect(requiredSchema(contract, 'ProjectStatus').enum).toEqual(['PLANNED', 'ACTIVE', 'COMPLETED', 'CANCELLED']);
     expect(requiredSchema(contract, 'TaskStatus').enum).toEqual(['TODO', 'IN_PROGRESS', 'DONE', 'CANCELLED']);
     expect(requiredSchema(contract, 'DocumentStatus').enum).toEqual(['PENDING_UPLOAD', 'AVAILABLE', 'QUARANTINED', 'REVOKED']);
-    expect(requiredSchema(contract, 'DocumentLinkTargetType').enum).toEqual(['PROJECT', 'TASK', 'OPPORTUNITY', 'PARTY', 'QUOTE', 'SALES_ORDER', 'INVOICE', 'PAYMENT_RECORD', 'SUPPLIER_RFQ', 'PURCHASE_ORDER', 'GOODS_RECEIPT', 'EXPENSE']);
+    expect(requiredSchema(contract, 'DocumentLinkTargetType').enum).toEqual(['PROJECT', 'TASK', 'OPPORTUNITY', 'PARTY', 'QUOTE', 'SALES_ORDER', 'INVOICE', 'PAYMENT_RECORD', 'SUPPLIER_RFQ', 'PURCHASE_ORDER', 'GOODS_RECEIPT', 'EXPENSE', 'POS_SALE', 'POS_REFUND']);
     expect(requiredSchema(contract, 'Document').required).toEqual(expect.arrayContaining(['organizationId', 'status', 'classification', 'links']));
   });
 });

@@ -18,7 +18,7 @@ function IsPositiveBigInt(validationOptions?: ValidationOptions): PropertyDecora
   return (target, propertyKey) => registerDecorator({ target: target.constructor, propertyName: propertyKey.toString(), validator: PositiveBigIntConstraint, ...(validationOptions ? { options: validationOptions } : {}) });
 }
 
-export const documentTargetTypes = ['PROJECT', 'TASK', 'OPPORTUNITY', 'PARTY', 'QUOTE', 'SALES_ORDER', 'INVOICE', 'PAYMENT_RECORD', 'SUPPLIER_RFQ', 'PURCHASE_ORDER', 'GOODS_RECEIPT', 'EXPENSE'] as const;
+export const documentTargetTypes = ['PROJECT', 'TASK', 'OPPORTUNITY', 'PARTY', 'QUOTE', 'SALES_ORDER', 'INVOICE', 'PAYMENT_RECORD', 'SUPPLIER_RFQ', 'PURCHASE_ORDER', 'GOODS_RECEIPT', 'EXPENSE', 'POS_SALE', 'POS_REFUND'] as const;
 export type DocumentTargetType = (typeof documentTargetTypes)[number];
 
 export class OrganizationDocumentParams {
