@@ -636,6 +636,25 @@ enum DocumentLinkTargetType {
   PURCHASE_ORDER
   GOODS_RECEIPT
   EXPENSE
+  POS_SALE
+  POS_REFUND
+}
+
+enum CommercialDocumentSourceType {
+  POS_SALE
+  POS_REFUND
+}
+
+enum CommercialDocumentType {
+  RECEIPT
+  REFUND_RECEIPT
+  TAX_INVOICE
+}
+
+enum CommercialDocumentFormat {
+  A4
+  THERMAL_58
+  THERMAL_80
 }
 
 enum MessagingConversationStatus {
@@ -911,6 +930,7 @@ model ProductCatalog {
   paymentRecords PaymentRecord[]
   cashMovements CashMovement[]
   inventoryMovements InventoryMovement[]
+  commercialDocumentRenders CommercialDocumentRender[]
 
   @@map("product_catalog")
 }
@@ -1261,6 +1281,7 @@ model Organization {
   projects                          Project[]
   tasks                             Task[]
   documents                         Document[]
+  commercialDocumentRenders         CommercialDocumentRender[]
   documentLinks                     DocumentLink[]
   phase8IdempotencyKeys             Phase8IdempotencyKey[]
   messagingConversationsLow         Conversation[]                        @relation("MessagingConversationLow")
@@ -1772,6 +1793,7 @@ model Establishment {
   posRefunds                        PosRefund[]
   projects                          Project[]
   documents                         Document[]
+  commercialDocumentRenders        CommercialDocumentRender[]
   messagingOrganizationParticipants ConversationOrganizationParticipant[]
   metricSnapshots                   MetricSnapshot[]
   insightAlerts                     InsightAlert[]
@@ -3541,11 +3563,47 @@ model Document {
   organization     Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   establishment    Establishment?         @relation(fields: [establishmentId, organizationId], references: [id, organizationId], onDelete: Restrict)
   links            DocumentLink[]
+  commercialRender CommercialDocumentRender?
 
   @@unique([id, organizationId])
+  @@unique([id, organizationId, establishmentId], map: "documents_id_org_establishment_key")
   @@index([organizationId, establishmentId, status, createdAt, id])
   @@index([organizationId, classification, createdAt, id])
   @@map("documents")
+}
+
+model CommercialDocumentRender {
+  id               String                       @id @db.Uuid
+  organizationId   String                       @map("organization_id") @db.Uuid
+  establishmentId String                       @map("establishment_id") @db.Uuid
+  documentId       String                       @map("document_id") @db.Uuid
+  createdByUserId  String                       @map("created_by_user_id") @db.Uuid
+  sourceType       CommercialDocumentSourceType @map("source_type")
+  sourceId         String                       @map("source_id") @db.Uuid
+  productCode      String                       @map("product_code") @db.VarChar(64)
+  documentType     CommercialDocumentType       @map("document_type")
+  format           CommercialDocumentFormat
+  locale           String                       @db.VarChar(32)
+  templateVersion  String                       @map("template_version") @db.VarChar(64)
+  snapshotVersion  Int                          @map("snapshot_version")
+  snapshotJson     Json                         @map("snapshot_json") @db.JsonB
+  snapshotHash     String                       @map("snapshot_hash") @db.Char(64)
+  revision         Int                          @default(1)
+  renderedAt       DateTime                     @map("rendered_at") @db.Timestamptz(6)
+  supersedesRenderId String?                    @map("supersedes_render_id") @db.Uuid
+  createdAt        DateTime                     @default(now()) @map("created_at") @db.Timestamptz(6)
+  document         Document                     @relation(fields: [documentId, organizationId, establishmentId], references: [id, organizationId, establishmentId], onDelete: Restrict)
+  organization     Organization                 @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  establishment    Establishment                @relation(fields: [establishmentId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  product          ProductCatalog               @relation(fields: [productCode], references: [code], onDelete: Restrict)
+  supersedes       CommercialDocumentRender?    @relation("CommercialDocumentRenderRevision", fields: [supersedesRenderId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  supersededBy     CommercialDocumentRender[]   @relation("CommercialDocumentRenderRevision")
+
+  @@unique([documentId, organizationId, establishmentId], map: "commercial_document_renders_document_scope_key")
+  @@unique([id, organizationId], map: "commercial_document_renders_id_org_key")
+  @@unique([organizationId, sourceType, sourceId, documentType, format, revision], map: "commercial_document_render_revision_key")
+  @@index([organizationId, sourceType, sourceId, documentType, format, createdAt])
+  @@map("commercial_document_renders")
 }
 
 model DocumentLink {

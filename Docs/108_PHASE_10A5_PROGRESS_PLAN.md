@@ -2,7 +2,7 @@
 
 ## Addendum C5 — cadrage ouvert après C4
 
-Baseline vérifiée `main@290a8414ecf09c82a6c95404fc718f79611bd73f`; CI post-fusion [#43726475285](https://github.com/jupi-z/Monarque-Connect/actions/runs/43726475285) réussie. C4 CASH V1 est clos (issue #190). C5 est suivi par l'issue [#204](https://github.com/jupi-z/Monarque-Connect/issues/204). Le contrat [Docs/133](133_C5_COMMERCIAL_DOCUMENTS_CONTRACT.md) et le statut [Docs/134](134_C5_EXECUTION_STATUS.md) sont en préparation contractuelle sur branche dédiée. Pas de migrations/code C5 avant CI verte et gel du contrat. C5 couvre le rendu de reçus commerciaux POS; fiscalité officielle, fournisseur/stockage de production et commercialisation ne sont pas inclus dans ce statut.
+Baseline vérifiée `main@7fda31ce8f0d33d94eb8952bd32ff126cd86b68a`; CI post-fusion #43742193273 réussie. C4 CASH V1 est clos (issue #190). C5 est suivi par l'issue [#204](https://github.com/jupi-z/Monarque-Connect). Le contrat [Docs/133](133_C5_COMMERCIAL_DOCUMENTS_CONTRACT.md) est gelé via PR #205 (CI PR #43741502527, post-fusion #43742193273). C5.2 est en cours sur branche dédiée; aucune implémentation de cette tranche n'est encore fusionnée. C5 couvre le rendu de reçus commerciaux POS; fiscalité officielle, fournisseur/stockage de production et commercialisation ne sont pas inclus dans ce statut.
 
 ## Addendum de suivi C4 — 15/11/2026
 

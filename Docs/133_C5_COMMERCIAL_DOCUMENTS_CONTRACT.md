@@ -1,8 +1,8 @@
 # C5 — Contrat normatif des documents commerciaux et rendus POS
 
-**Statut : CONTRAT PROPOSÉ — aucune implémentation C5 ni migration n'est incluse dans cette étape.**
+**Statut : CONTRAT GELÉ — PR #205 fusionnée; l'implémentation C5 est suivie dans une PR distincte.**
 
-**Baseline vérifiée :** `main@290a8414ecf09c82a6c95404fc718f79611bd73f`; C4 CASH V1 clôturé, issue #190 fermée, CI post-fusion [#43726475285](https://github.com/jupi-z/Monarque-Connect/actions/runs/43726475285) réussie.
+**Baseline de C5.1 :** `main@290a8414ecf09c82a6c95404fc718f79611bd73f`; CI PR #205 [run #43741502527](https://github.com/jupi-z/Monarque-Connect/actions/runs/43741502527) et post-fusion `main@7fda31ce8f0d33d94eb8952bd32ff126cd86b68a` [run #43742193273](https://github.com/jupi-z/Monarque-Connect/actions/runs/43742193273) réussies. C4 CASH V1 clôturé, issue #190 fermée.
 
 **Suivi :** issue [#204](https://github.com/jupi-z/Monarque-Connect/issues/204).
 
@@ -22,7 +22,7 @@ Une facture interne et un reçu POS sont deux représentations commerciales lié
 
 Chaque document généré conserve un snapshot JSON canonique versionné, le type, le format, la langue explicite ou valeur de politique, la version du template, le hash du snapshot, l'identifiant de l'agrégat source, son tenant/établissement/produit, la date de rendu, le média, la taille et le SHA-256 du binaire. Toute régénération après changement de template crée une nouvelle révision liée; les octets déjà générés ne sont jamais écrasés.
 
-La persistance utilise `Document` comme objet binaire privé et une relation C5 dédiée `CommercialDocumentRender` pour les métadonnées/snapshot de rendu. Cette relation porte `organizationId`, `documentId`, le type source (`POS_SALE`/`POS_REFUND`), `sourceId`, `productCode`, `format`, `locale`, `templateVersion`, `snapshotVersion`, `snapshotJson`, `snapshotHash`, `revision`, `renderedAt` et une référence nullable `supersedesRenderId`. Une contrainte unique couvre le document et une autre couvre la révision dans la portée `(organizationId, sourceType, sourceId, type, format, revision)`. Le snapshot et l'identité de source deviennent immuables après insertion; le statut et checksum de l'objet restent dans le `Document` canonique soumis à son cycle de vie existant. Les liens `POS_SALE` et `POS_REFUND` sont ajoutés à `DocumentLinkTargetType`, avec FK tenant-scoped uniquement lorsque la relation Prisma peut garantir les deux côtés; sinon le service valide la cible en transaction et teste l'invariant PostgreSQL correspondant.
+La persistance utilise `Document` comme objet binaire privé et une relation C5 dédiée `CommercialDocumentRender` pour les métadonnées/snapshot de rendu. Cette relation porte `organizationId`, `establishmentId`, `documentId`, le type source (`POS_SALE`/`POS_REFUND`), `sourceId`, `productCode`, `format`, `locale`, `templateVersion`, `snapshotVersion`, `snapshotJson`, `snapshotHash`, `revision`, `renderedAt` et une référence nullable `supersedesRenderId`. Des clés étrangères composites imposent le même tenant et établissement que le document et le même tenant dans la chaîne des révisions. Une contrainte unique couvre le document et une autre couvre la révision dans la portée `(organizationId, sourceType, sourceId, type, format, revision)`; une contrainte de base impose une première révision égale à 1 puis une progression exacte depuis une révision précédente de même source/type/format. Le snapshot et l'identité de source deviennent immuables après insertion; le statut et checksum de l'objet restent dans le `Document` canonique soumis à son cycle de vie existant. Les liens `POS_SALE` et `POS_REFUND` sont ajoutés à `DocumentLinkTargetType`, avec FK tenant-scoped uniquement lorsque la relation Prisma peut garantir les deux côtés; sinon le service valide la cible en transaction et teste l'invariant PostgreSQL correspondant.
 
 ## 3. Formats et génération
 

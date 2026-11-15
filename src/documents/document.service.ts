@@ -27,6 +27,8 @@ const targetReadRequirements: Record<DocumentTargetType, { moduleCode: string; p
   PURCHASE_ORDER: { moduleCode: 'PURCHASES', permission: 'purchases:orders:read' },
   GOODS_RECEIPT: { moduleCode: 'PURCHASES', permission: 'purchases:receipts:read' },
   EXPENSE: { moduleCode: 'EXPENSES', permission: 'expenses:read' },
+  POS_SALE: { moduleCode: 'CASH', permission: 'pos:reports:read' },
+  POS_REFUND: { moduleCode: 'CASH', permission: 'pos:reports:read' },
 };
 const documentSelect = { id: true, organizationId: true, establishmentId: true, originalFilename: true, mediaType: true, byteSize: true, checksumSha256: true, storageKey: true, uploadToken: true, uploadExpiresAt: true, status: true, classification: true, uploadedByUserId: true, createdAt: true, updatedAt: true, revokedAt: true, revocationReason: true, links: { select: { id: true, organizationId: true, documentId: true, establishmentId: true, targetType: true, targetId: true, createdByUserId: true, createdAt: true }, orderBy: { createdAt: 'asc' } } } as const;
 type DocumentRow = Prisma.DocumentGetPayload<{ select: typeof documentSelect }>;
@@ -293,6 +295,8 @@ export class DocumentService {
       case 'PURCHASE_ORDER': return this.findEstablishment(client.purchaseOrder, organizationId, targetId);
       case 'GOODS_RECEIPT': return this.findEstablishment(client.goodsReceipt, organizationId, targetId);
       case 'EXPENSE': return this.findEstablishment(client.expense, organizationId, targetId);
+      case 'POS_SALE': return this.findEstablishment(client.posSale, organizationId, targetId);
+      case 'POS_REFUND': return this.findEstablishment(client.posRefund, organizationId, targetId);
     }
   }
 

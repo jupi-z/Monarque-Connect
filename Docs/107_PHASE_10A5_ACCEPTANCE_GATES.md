@@ -4,7 +4,7 @@
 
 **État C4 vérifié 15/11/2026 :** C4.3 sessions/terminaux, C4.4 vente CASH, C4.5 remboursement CASH et C4.7 hardening sont fusionnés avec CI post-fusion verte; preuves dans [Docs/108](108_PHASE_10A5_PROGRESS_PLAN.md), [Docs/130](130_C4_4_POS_CASH_SALE_STATUS.md), [Docs/131](131_C4_5_POS_REFUNDS_STATUS.md) et [Docs/132](132_C4_7_POS_HARDENING_STATUS.md). Le parcours local CASH V1 couvre vente, rendu, écritures canoniques, reversal, restitution de stock et rollback injecté à chaque frontière majeure. C4.6 PSP reste `EXTERNAL_PENDING` / `NOT_CONFIGURED`; aucun paiement électronique live/sandbox n'est déclaré. Les états plus anciens de cette matrice sont conservés comme historique.
 
-**État C5 :** `CONTRACT_IN_PROGRESS`, issue [#204](https://github.com/jupi-z/Monarque-Connect/issues/204), contrat [Docs/133](133_C5_COMMERCIAL_DOCUMENTS_CONTRACT.md). G-07T (rendus et stockage technique) n'est pas encore prouvé; G-07E (fiscalité/homologation) demeure un gate externe qui bloque tout `COMMERCIAL_GO` applicable.
+**État C5 :** C5.1 contrat `DONE` (PR #205, CI PR #43741502527 et post-fusion #43742193273); C5.2 stockage `IN_PROGRESS`, pas encore prouvé. Suivi [#204](https://github.com/jupi-z/Monarque-Connect), contrat [Docs/133](133_C5_COMMERCIAL_DOCUMENTS_CONTRACT.md). G-07T (rendus et stockage technique) n'est pas encore `PASS`; G-07E (fiscalité/homologation) demeure un gate externe qui bloque tout `COMMERCIAL_GO` applicable.
 
 | Gate | Priorité | Preuve exigée |
 |---|---|---|

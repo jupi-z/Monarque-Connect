@@ -30,10 +30,11 @@ Variables actuellement utilisées :
 - clés de signature/rotation
 
 ### Object storage / documents
-- `S3_ENDPOINT`
-- `S3_REGION`
-- `S3_BUCKET`
-- credentials storage
+- `DOCUMENT_STORAGE_ADAPTER=s3` selects the durable adapter; production fails closed without an explicit adapter.
+- `DOCUMENT_S3_BUCKET`, `DOCUMENT_S3_REGION`, and `DOCUMENT_UPLOAD_TOKEN_SECRET` (at least 32 bytes) are required.
+- `DOCUMENT_S3_ENDPOINT` is optional for S3-compatible services; endpoint use enables path-style addressing.
+- `DOCUMENT_S3_ACCESS_KEY_ID` and `DOCUMENT_S3_SECRET_ACCESS_KEY` are an optional pair; standard cloud workload credentials may be used when both are omitted.
+- The bucket must be private and configured for transport and at-rest encryption by the deployment environment. C5 does not select a production provider or prove backup/restore.
 
 ### Notifications futures
 - configuration fournisseur email/SMS selon la verticale concernée

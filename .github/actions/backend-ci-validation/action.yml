@@ -41,6 +41,33 @@ runs:
         done
         docker logs "$CONTAINER_NAME"
         exit 1
+    - name: Start per-run isolated S3-compatible object storage
+      shell: bash
+      run: |
+        set -euo pipefail
+        CONTAINER_NAME="monarque-ci-s3-${{ inputs.ci-resource-suffix }}"
+        docker run -d --name "$CONTAINER_NAME" \
+          -e AWS_ACCESS_KEY_ID=monarque-ci \
+          -e AWS_SECRET_ACCESS_KEY=monarque-ci-only-secret-32-bytes \
+          -p 127.0.0.1::8333 \
+          ghcr.io/chrislusf/seaweedfs:4.53 server -dir=/data -filer -s3 -ip.bind=0.0.0.0
+        HOST_PORT="$(docker port "$CONTAINER_NAME" 8333/tcp | head -n 1 | sed -E 's/.*:([0-9]+)$/\1/')"
+        if [[ ! "$HOST_PORT" =~ ^[0-9]+$ ]]; then
+          docker logs "$CONTAINER_NAME"
+          echo "Could not determine isolated object-store host port" >&2
+          exit 1
+        fi
+        echo "C5_S3_ENDPOINT=http://127.0.0.1:${HOST_PORT}" >> "$GITHUB_ENV"
+        echo "C5_S3_ACCESS_KEY_ID=monarque-ci" >> "$GITHUB_ENV"
+        echo "C5_S3_SECRET_ACCESS_KEY=monarque-ci-only-secret-32-bytes" >> "$GITHUB_ENV"
+        for i in $(seq 1 30); do
+          if HTTP_CODE="$(curl -sS --connect-timeout 1 --max-time 2 -o /dev/null -w '%{http_code}' "http://127.0.0.1:${HOST_PORT}/")"; then
+            if [[ "$HTTP_CODE" != "000" ]]; then exit 0; fi
+          fi
+          sleep 2
+        done
+        docker logs "$CONTAINER_NAME"
+        exit 1
     - name: Install dependencies
       shell: bash
       run: npm ci
@@ -155,9 +182,18 @@ runs:
       if: always()
       shell: bash
       run: |
+        set -euo pipefail
         CONTAINER_NAME="monarque-ci-postgres-${{ inputs.ci-resource-suffix }}"
         docker rm -f "$CONTAINER_NAME" >/dev/null 2>&1 || true
+        CLEANUP_FAILED=0
         if docker ps -a --filter "name=^/$CONTAINER_NAME$" --format '{{.Names}}' | grep -Fxq "$CONTAINER_NAME"; then
           echo "Isolated PostgreSQL container remains after cleanup: $CONTAINER_NAME" >&2
-          exit 1
+          CLEANUP_FAILED=1
         fi
+        OBJECT_CONTAINER="monarque-ci-s3-${{ inputs.ci-resource-suffix }}"
+        docker rm -f "$OBJECT_CONTAINER" >/dev/null 2>&1 || true
+        if docker ps -a --filter "name=^/$OBJECT_CONTAINER$" --format '{{.Names}}' | grep -Fxq "$OBJECT_CONTAINER"; then
+          echo "Isolated object-store container remains after cleanup: $OBJECT_CONTAINER" >&2
+          CLEANUP_FAILED=1
+        fi
+        exit "$CLEANUP_FAILED"

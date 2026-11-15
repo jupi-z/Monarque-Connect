@@ -2,7 +2,7 @@
 
 ## C5 — état de reprise vérifié après clôture C4
 
-`main@290a8414ecf09c82a6c95404fc718f79611bd73f` est confirmé par la CI post-fusion [#43726475285](https://github.com/jupi-z/Monarque-Connect/actions/runs/43726475285). C4 CASH V1 est clos (issue #190). C5 est ouvert sous l'issue [#204](https://github.com/jupi-z/Monarque-Connect/issues/204); contrat proposé [Docs/133](133_C5_COMMERCIAL_DOCUMENTS_CONTRACT.md), statut [Docs/134](134_C5_EXECUTION_STATUS.md). C5.1 contrat/OpenAPI est en cours; aucune migration ni implémentation C5 n'est encore livrée. Fiscalisation officielle, PSP, stockage cible de production, résidence/restauration et commercialisation restent des gates externes distincts.
+`main@7fda31ce8f0d33d94eb8952bd32ff126cd86b68a` est confirmé par la CI post-fusion #43742193273; la CI de contrat PR #205 #43741502527 est également verte. C4 CASH V1 est clos (issue #190). C5 est ouvert sous l'issue [#204](https://github.com/jupi-z/Monarque-Connect); contrat gelé [Docs/133](133_C5_COMMERCIAL_DOCUMENTS_CONTRACT.md), statut [Docs/134](134_C5_EXECUTION_STATUS.md). C5.1 est terminé; C5.2 stockage durable est en cours sur une branche dédiée et n'est pas encore fusionné. Fiscalisation officielle, PSP, stockage cible de production, résidence/restauration et commercialisation restent des gates externes distincts.
 
 ## État des livraisons C4 — relevé historique du 15/11/2026
 
