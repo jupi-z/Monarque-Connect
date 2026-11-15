@@ -2717,6 +2717,7 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
     post:
       tags: [POS]
       operationId: createPosTerminal
@@ -2760,8 +2761,12 @@ paths:
       x-required-permission: pos:terminal:manage
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/PosTerminalStatusCommand" } } }
       responses:
         "200": { description: Terminal activated, content: { application/json: { schema: { $ref: "#/components/schemas/PosTerminal" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -2777,8 +2782,12 @@ paths:
       x-required-permission: pos:terminal:manage
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/PosTerminalStatusCommand" } } }
       responses:
         "200": { description: Terminal deactivated when no session is open, content: { application/json: { schema: { $ref: "#/components/schemas/PosTerminal" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -2818,6 +2827,7 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /organizations/{organizationId}/pos/sessions/{cashSessionId}/close:
     parameters:
       - $ref: "#/components/parameters/OrganizationId"
@@ -7242,6 +7252,10 @@ components:
         establishmentId: { type: string, format: uuid }
         code: { type: string, pattern: '^[A-Z0-9][A-Z0-9_-]{1,63}$' }
         name: { type: string, minLength: 1, maxLength: 160 }
+    PosTerminalStatusCommand:
+      type: object
+      additionalProperties: false
+      description: Empty JSON command body; lifecycle intent is carried by the route and Idempotency-Key.
     OpenPosCashSession:
       type: object
       additionalProperties: false

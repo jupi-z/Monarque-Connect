@@ -74,6 +74,7 @@ describe('C4.3 POS terminal and cash-session HTTP E2E', () => {
 
   it('registers scoped terminals with idempotency and hides them from other tenants', async () => {
     const path = `/api/v1/organizations/${organizationId}/pos/terminals`;
+    await request(server()).get(path).query({ productCode: 'MONARQUE_CONNECT', establishmentId }).expect(401);
     const input = { productCode: 'MONARQUE_CONNECT', establishmentId, code: 'FRONT-01', name: 'Front counter' };
     const first = await request(server()).post(path).set('Authorization', `Bearer ${token}`).set('Idempotency-Key', 'c4-pos-terminal-create-01').send(input).expect(201);
     terminalId = bodyOf<{ id: string }>(first).id;
@@ -116,7 +117,7 @@ describe('C4.3 POS terminal and cash-session HTTP E2E', () => {
       .send({ establishmentId, cashAccountId, direction: 'IN', amount: '10.0000', occurredAt: new Date().toISOString(), reason: 'Must use POS session' })
       .expect(409);
     await request(server()).post(`/api/v1/organizations/${organizationId}/pos/terminals/${terminalId}/deactivate`)
-      .set('Authorization', `Bearer ${token}`).set('Idempotency-Key', 'c4-pos-deactivate-open-terminal').expect(409);
+      .set('Authorization', `Bearer ${token}`).set('Idempotency-Key', 'c4-pos-deactivate-open-terminal').send({}).expect(409);
 
     const closePath = `${sessionsPath}/${sessionId}/close`;
     const closeInput = { countedAmount: '100.0000', reasonCode: 'BALANCED' };
@@ -146,9 +147,9 @@ describe('C4.3 POS terminal and cash-session HTTP E2E', () => {
     expect(varianceRow).toEqual({ closingReasonCode: 'CASH_VARIANCE', closingNote: 'Drawer count exceeded expected amount' });
 
     await request(server()).post(`/api/v1/organizations/${organizationId}/pos/terminals/${terminalId}/deactivate`)
-      .set('Authorization', `Bearer ${token}`).set('Idempotency-Key', 'c4-pos-deactivate-terminal-closed').expect(200);
+      .set('Authorization', `Bearer ${token}`).set('Idempotency-Key', 'c4-pos-deactivate-terminal-closed').send({}).expect(200);
     await request(server()).post(`/api/v1/organizations/${organizationId}/pos/terminals/${terminalId}/activate`)
-      .set('Authorization', `Bearer ${token}`).set('Idempotency-Key', 'c4-pos-reactivate-terminal').expect(200);
+      .set('Authorization', `Bearer ${token}`).set('Idempotency-Key', 'c4-pos-reactivate-terminal').send({}).expect(200);
   });
 
   async function registerAndLogin(email: string, name: string): Promise<string> {

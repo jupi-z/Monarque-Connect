@@ -62,10 +62,14 @@ paths:
       operationId: deactivatePosTerminal
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/PosTerminalStatusCommand' } } }
       responses:
         '200':
           description: Terminal deactivated if no open session is attached.
           content: { application/json: { schema: { $ref: '#/components/schemas/PosTerminal' } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -96,8 +100,12 @@ paths:
       operationId: activatePosTerminal
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/PosTerminalStatusCommand' } } }
       responses:
         '200': { description: Terminal activated, content: { application/json: { schema: { $ref: '#/components/schemas/PosTerminal' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -302,6 +310,10 @@ components:
         establishmentId: { type: string, format: uuid }
         code: { type: string, minLength: 1, maxLength: 64 }
         name: { type: string, minLength: 1, maxLength: 160 }
+    PosTerminalStatusCommand:
+      type: object
+      additionalProperties: false
+      description: Empty JSON command body; lifecycle intent is carried by the route and Idempotency-Key.
     PosTerminal:
       type: object
       required: [id, productCode, establishmentId, code, name, status]

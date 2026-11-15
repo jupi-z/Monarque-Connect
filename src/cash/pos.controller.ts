@@ -2,7 +2,7 @@ import { Body, Controller, Get, Headers, HttpCode, Param, ParseUUIDPipe, Post, Q
 import { AuthGuard } from '../auth/auth.guard.js';
 import { CurrentPrincipal } from '../auth/auth.decorators.js';
 import type { AuthPrincipal } from '../auth/auth.types.js';
-import { ClosePosCashSessionDto, CreatePosTerminalDto, OpenPosCashSessionDto, PosSessionListQuery, PosTerminalListQuery } from './pos.dto.js';
+import { ClosePosCashSessionDto, CreatePosTerminalDto, OpenPosCashSessionDto, PosSessionListQuery, PosTerminalListQuery, PosTerminalStatusCommandDto } from './pos.dto.js';
 import { PosService } from './pos.service.js';
 
 @Controller('organizations/:organizationId/pos/terminals')
@@ -27,13 +27,13 @@ export class PosTerminalController {
 
   @Post(':terminalId/deactivate')
   @HttpCode(200)
-  deactivate(@CurrentPrincipal() principal: AuthPrincipal, @Param('organizationId') organizationId: string, @Param('terminalId') terminalId: string, @Headers('idempotency-key') key: string | undefined): Promise<unknown> {
+  deactivate(@CurrentPrincipal() principal: AuthPrincipal, @Param('organizationId') organizationId: string, @Param('terminalId') terminalId: string, @Headers('idempotency-key') key: string | undefined, @Body() _input: PosTerminalStatusCommandDto): Promise<unknown> {
     return this.pos.deactivateTerminal(principal, organizationId, terminalId, key);
   }
 
   @Post(':terminalId/activate')
   @HttpCode(200)
-  activate(@CurrentPrincipal() principal: AuthPrincipal, @Param('organizationId') organizationId: string, @Param('terminalId') terminalId: string, @Headers('idempotency-key') key: string | undefined): Promise<unknown> {
+  activate(@CurrentPrincipal() principal: AuthPrincipal, @Param('organizationId') organizationId: string, @Param('terminalId') terminalId: string, @Headers('idempotency-key') key: string | undefined, @Body() _input: PosTerminalStatusCommandDto): Promise<unknown> {
     return this.pos.activateTerminal(principal, organizationId, terminalId, key);
   }
 }

@@ -31,6 +31,9 @@ export class CreatePosTerminalDto {
   name!: string;
 }
 
+/** Explicit empty JSON body for terminal lifecycle commands. */
+export class PosTerminalStatusCommandDto {}
+
 export class PosSessionListQuery extends PosTerminalListQuery {
   @IsOptional()
   @IsEnum(['OPEN', 'CLOSED'])
