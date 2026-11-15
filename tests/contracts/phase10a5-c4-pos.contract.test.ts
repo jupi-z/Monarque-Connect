@@ -13,6 +13,7 @@ type Schema = {
 type Parameter = { $ref?: string; name?: string; in?: string; required?: boolean };
 type Operation = {
   operationId?: string;
+  'x-runtime-status'?: string;
   description?: string;
   parameters?: Parameter[];
   requestBody?: { required?: boolean; content?: Record<string, { schema?: Schema }> };
@@ -96,12 +97,41 @@ describe('C4 proposed POS contract', () => {
     const contract = await loadContract();
     expect(operation(contract, 'get', '/organizations/{organizationId}/pos/terminals').operationId).toBe('listPosTerminals');
     expect(operation(contract, 'post', '/organizations/{organizationId}/pos/terminals').operationId).toBe('createPosTerminal');
+    expect(operation(contract, 'get', '/organizations/{organizationId}/pos/terminals/{terminalId}').operationId).toBe('getPosTerminal');
     expect(operation(contract, 'post', '/organizations/{organizationId}/pos/terminals/{terminalId}/deactivate').operationId).toBe('deactivatePosTerminal');
+    expect(operation(contract, 'post', '/organizations/{organizationId}/pos/terminals/{terminalId}/activate').operationId).toBe('activatePosTerminal');
     expect(operation(contract, 'post', '/organizations/{organizationId}/pos/sessions').operationId).toBe('openPosCashSession');
     expect(operation(contract, 'get', '/organizations/{organizationId}/pos/sessions').operationId).toBe('listPosCashSessions');
+    expect(operation(contract, 'get', '/organizations/{organizationId}/pos/sessions/{cashSessionId}').operationId).toBe('getPosCashSession');
     expect(operation(contract, 'post', '/organizations/{organizationId}/pos/sessions/{cashSessionId}/close').operationId).toBe('closePosCashSession');
     const sessions = required(contract.paths['/organizations/{organizationId}/pos/sessions'], 'path POS sessions');
     const openSession = required(sessions.post, 'operation open POS cash session');
     expect(openSession.description).toContain('does not create a CashMovement');
+    const close = operation(contract, 'post', '/organizations/{organizationId}/pos/sessions/{cashSessionId}/close');
+    expect(close.parameters?.map((parameter) => parameter.$ref)).toContain('#/components/parameters/IdempotencyKey');
+    for (const path of ['/organizations/{organizationId}/pos/terminals', '/organizations/{organizationId}/pos/sessions']) {
+      const list = operation(contract, 'get', path);
+      expect(list.parameters?.find((parameter) => parameter.name === 'productCode')?.required).toBe(true);
+      expect(list.parameters?.find((parameter) => parameter.name === 'establishmentId')?.required).toBe(true);
+    }
+  });
+
+  it('marks the implemented terminal and cash-session HTTP operations in the runtime OpenAPI document', async () => {
+    const runtime = parse(await readFile(new URL('../../openapi/openapi.yaml', import.meta.url), 'utf8')) as Contract;
+    for (const [method, path, id] of [
+      ['get', '/organizations/{organizationId}/pos/terminals', 'listPosTerminals'],
+      ['post', '/organizations/{organizationId}/pos/terminals', 'createPosTerminal'],
+      ['get', '/organizations/{organizationId}/pos/terminals/{terminalId}', 'getPosTerminal'],
+      ['post', '/organizations/{organizationId}/pos/terminals/{terminalId}/activate', 'activatePosTerminal'],
+      ['post', '/organizations/{organizationId}/pos/terminals/{terminalId}/deactivate', 'deactivatePosTerminal'],
+      ['post', '/organizations/{organizationId}/pos/sessions', 'openPosCashSession'],
+      ['get', '/organizations/{organizationId}/pos/sessions', 'listPosCashSessions'],
+      ['get', '/organizations/{organizationId}/pos/sessions/{cashSessionId}', 'getPosCashSession'],
+      ['post', '/organizations/{organizationId}/pos/sessions/{cashSessionId}/close', 'closePosCashSession'],
+    ] as const) {
+      const operation = runtime.paths[path]?.[method];
+      expect(operation?.operationId).toBe(id);
+      expect(operation?.['x-runtime-status']).toBe('implemented');
+    }
   });
 });
