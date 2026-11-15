@@ -246,8 +246,6 @@ async function verifyCashSessionSchema(databaseUrl, ids) {
     price: 'c4000000-0000-4000-8000-000000000042',
     policy: 'c4000000-0000-4000-8000-000000000043',
     quote: 'c4000000-0000-4000-8000-000000000044',
-    orderLine: 'c4000000-0000-4000-8000-000000000045',
-    invoiceLine: 'c4000000-0000-4000-8000-000000000046',
     sale: 'c4000000-0000-4000-8000-000000000047',
     saleLine: 'c4000000-0000-4000-8000-000000000048',
     tender: 'c4000000-0000-4000-8000-000000000049',
@@ -255,6 +253,11 @@ async function verifyCashSessionSchema(databaseUrl, ids) {
     posInventoryMovement: 'c4000000-0000-4000-8000-000000000051',
     otherOrganization: 'c4000000-0000-4000-8000-000000000052',
     otherEstablishment: 'c4000000-0000-4000-8000-000000000053',
+    posSalesOrder: 'c4000000-0000-4000-8000-000000000070',
+    posInvoice: 'c4000000-0000-4000-8000-000000000071',
+    posPayment: 'c4000000-0000-4000-8000-000000000072',
+    posOrderLine: 'c4000000-0000-4000-8000-000000000073',
+    posInvoiceLine: 'c4000000-0000-4000-8000-000000000074',
   };
   const insertSession = async ({ id, terminalId, cashAccountId, operatorUserId, productCode = 'MONARQUE_CONNECT', currency = 'USD', establishmentId = ids.establishment, status = 'OPEN', closingValues = null }) => {
     const values = closingValues ?? [null, null, null, null, null];
@@ -322,24 +325,39 @@ async function verifyCashSessionSchema(databaseUrl, ids) {
       [extra.quote, ids.organization, ids.establishment, extra.offer, ids.item, extra.price, extra.policy, ids.user],
     );
     await client.query(
+      `INSERT INTO sales_orders (id, organization_id, establishment_id, number, currency, total_net, total_tax, total_gross, updated_at)
+       VALUES ($1, $2, $3, 'C4-POS-SCHEMA-SO', 'USD', 1, 0, 1, now())`,
+      [extra.posSalesOrder, ids.organization, ids.establishment],
+    );
+    await client.query(
+      `INSERT INTO invoices (id, organization_id, establishment_id, number, source_order_id, currency, total_net, total_tax, total_gross, updated_at)
+       VALUES ($1, $2, $3, 'C4-POS-SCHEMA-INV', $4, 'USD', 1, 0, 1, now())`,
+      [extra.posInvoice, ids.organization, ids.establishment, extra.posSalesOrder],
+    );
+    await client.query(
       `INSERT INTO sales_order_lines (id, organization_id, sales_order_id, line_index, item_id, item_name_snapshot, unit_snapshot, quantity, unit_price, discount_amount, tax_mode, tax_rate, net_amount, tax_amount, gross_amount)
        VALUES ($1, $2, $3, 1, $4, 'C4 proof item', 'EA', 1, 1, 0, 'NOT_APPLICABLE', 0, 1, 0, 1)`,
-      [extra.orderLine, ids.organization, ids.salesOrder, ids.item],
+      [extra.posOrderLine, ids.organization, extra.posSalesOrder, ids.item],
     );
     await client.query(
       `INSERT INTO invoice_lines (id, organization_id, invoice_id, line_index, item_id, item_name_snapshot, unit_snapshot, quantity, unit_price, discount_amount, tax_mode, tax_rate, net_amount, tax_amount, gross_amount)
        VALUES ($1, $2, $3, 1, $4, 'C4 proof item', 'EA', 1, 1, 0, 'NOT_APPLICABLE', 0, 1, 0, 1)`,
-      [extra.invoiceLine, ids.organization, ids.invoice, ids.item],
+      [extra.posInvoiceLine, ids.organization, extra.posInvoice, ids.item],
+    );
+    await client.query(
+      `INSERT INTO payment_records (id, organization_id, establishment_id, invoice_id, amount, currency, method_code)
+       VALUES ($1, $2, $3, $4, 1, 'USD', 'CASH')`,
+      [extra.posPayment, ids.organization, ids.establishment, extra.posInvoice],
     );
     await client.query(
       `INSERT INTO pos_sales (id, organization_id, establishment_id, product_code, terminal_id, cash_session_id, created_by_user_id, sales_order_id, invoice_id, payment_record_id, currency, amount_tendered, amount_applied, change_due, idempotency_key, input_hash, confirmed_at)
        VALUES ($1, $2, $3, 'MONARQUE_CONNECT', $4, $5, $6, $7, $8, $9, 'USD', 1, 1, 0, 'C4-SCHEMA-PROOF', repeat('d', 64), now())`,
-      [extra.sale, ids.organization, ids.establishment, extra.terminal, extra.session, ids.user, ids.salesOrder, ids.invoice, ids.payment],
+      [extra.sale, ids.organization, ids.establishment, extra.terminal, extra.session, ids.user, extra.posSalesOrder, extra.posInvoice, extra.posPayment],
     );
     await client.query(
       `INSERT INTO pos_sale_lines (id, organization_id, product_code, pos_sale_id, sales_order_id, invoice_id, line_index, pricing_quote_id, sales_order_line_id, invoice_line_id)
        VALUES ($1, $2, 'MONARQUE_CONNECT', $3, $4, $5, 1, $6, $7, $8)`,
-      [extra.saleLine, ids.organization, extra.sale, ids.salesOrder, ids.invoice, extra.quote, extra.orderLine, extra.invoiceLine],
+      [extra.saleLine, ids.organization, extra.sale, extra.posSalesOrder, extra.posInvoice, extra.quote, extra.posOrderLine, extra.posInvoiceLine],
     );
     await client.query(
       `INSERT INTO pos_sale_tenders (id, organization_id, product_code, pos_sale_id, method, currency, amount_tendered, amount_applied, change_due)
@@ -349,7 +367,7 @@ async function verifyCashSessionSchema(databaseUrl, ids) {
     await client.query(
       `INSERT INTO cash_movements (id, organization_id, establishment_id, cash_account_id, product_code, cash_session_id, pos_sale_id, direction, amount, currency, occurred_at, reason, source_type, source_id, created_by_user_id)
        VALUES ($1, $2, $3, $4, 'MONARQUE_CONNECT', $5, $6, 'IN', 1, 'USD', now(), 'C4 POS schema proof', 'PAYMENT_RECORD', $7, $8)`,
-      [extra.posCashMovement, ids.organization, ids.establishment, ids.cashAccount, extra.session, extra.sale, ids.payment, ids.user],
+      [extra.posCashMovement, ids.organization, ids.establishment, ids.cashAccount, extra.session, extra.sale, extra.posPayment, ids.user],
     );
     await client.query(
       `INSERT INTO inventory_movements (id, organization_id, establishment_id, warehouse_id, product_code, pos_sale_line_id, item_id, movement_type, source_type, quantity_delta, occurred_at, created_by_user_id)
