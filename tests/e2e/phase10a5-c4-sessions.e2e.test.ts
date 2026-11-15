@@ -487,7 +487,7 @@ describe('C4.3 POS terminal and cash-session HTTP E2E', () => {
 });
 
 function bodyOf<T>(response: Response): T { return response.body as T; }
-function binaryParser(response: NodeJS.ReadableStream, callback: (error: Error | null, body?: Buffer) => void): void {
+function binaryParser(response: Response, callback: (error: Error | null, body?: Buffer) => void): void {
   const chunks: Buffer[] = [];
   response.on('data', (chunk: Buffer | string) => chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)));
   response.on('end', () => callback(null, Buffer.concat(chunks)));

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { buildSaleReceiptSnapshot } from '../../src/documents/commercial-receipt-snapshot.js';
 
 const organizationId = '20202020-2020-4020-8020-202020202020';
