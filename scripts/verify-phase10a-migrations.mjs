@@ -422,9 +422,10 @@ async function verifyCashSessionSchema(databaseUrl, ids) {
       `UPDATE cash_movements SET source_id = 'c4000000-0000-4000-8000-000000000063' WHERE id = $1`,
       [extra.posCashMovement],
     ));
-    await expectRejected('inventory movement linked to a different product line', '23503', () => client.query(
-      `UPDATE inventory_movements SET product_code = 'ZAMUREK' WHERE id = $1`,
-      [extra.posInventoryMovement],
+    await expectRejected('inventory movement inserted against another product line', '23503', () => client.query(
+      `INSERT INTO inventory_movements (id, organization_id, establishment_id, warehouse_id, product_code, pos_sale_line_id, item_id, movement_type, source_type, quantity_delta, occurred_at, created_by_user_id)
+       VALUES ('c4000000-0000-4000-8000-000000000075', $1, $2, $3, 'ZAMUREK', $4, $5, 'SALE_OUT', 'SALE', -1, now(), $6)`,
+      [ids.organization, ids.establishment, ids.warehouse, extra.saleLine, ids.item, ids.user],
     ));
 
     await expectRejected('second open session for the same physical account', '23505', () => insertSession({
