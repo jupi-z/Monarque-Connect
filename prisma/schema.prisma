@@ -3576,7 +3576,7 @@ model CommercialDocumentRender {
   id               String                       @id @db.Uuid
   organizationId   String                       @map("organization_id") @db.Uuid
   establishmentId String                       @map("establishment_id") @db.Uuid
-  documentId       String                       @unique @map("document_id") @db.Uuid
+  documentId       String                       @map("document_id") @db.Uuid
   createdByUserId  String                       @map("created_by_user_id") @db.Uuid
   sourceType       CommercialDocumentSourceType @map("source_type")
   sourceId         String                       @map("source_id") @db.Uuid
@@ -3599,6 +3599,7 @@ model CommercialDocumentRender {
   supersedes       CommercialDocumentRender?    @relation("CommercialDocumentRenderRevision", fields: [supersedesRenderId, organizationId], references: [id, organizationId], onDelete: Restrict)
   supersededBy     CommercialDocumentRender[]   @relation("CommercialDocumentRenderRevision")
 
+  @@unique([documentId, organizationId, establishmentId], map: "commercial_document_renders_document_scope_key")
   @@unique([id, organizationId], map: "commercial_document_renders_id_org_key")
   @@unique([organizationId, sourceType, sourceId, documentType, format, revision], map: "commercial_document_render_revision_key")
   @@index([organizationId, sourceType, sourceId, documentType, format, createdAt])

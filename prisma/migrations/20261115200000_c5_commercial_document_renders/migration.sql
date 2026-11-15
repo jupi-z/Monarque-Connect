@@ -41,7 +41,7 @@ CREATE TABLE "commercial_document_renders" (
     CONSTRAINT "commercial_document_renders_supersedes_fkey" FOREIGN KEY ("supersedes_render_id", "organization_id") REFERENCES "commercial_document_renders"("id", "organization_id") ON DELETE RESTRICT ON UPDATE CASCADE
 );
 
-CREATE UNIQUE INDEX "commercial_document_renders_document_id_key" ON "commercial_document_renders"("document_id");
+CREATE UNIQUE INDEX "commercial_document_renders_document_scope_key" ON "commercial_document_renders"("document_id", "organization_id", "establishment_id");
 CREATE UNIQUE INDEX "commercial_document_render_revision_key" ON "commercial_document_renders"("organization_id", "source_type", "source_id", "document_type", "format", "revision");
 CREATE INDEX "commercial_document_renders_source_idx" ON "commercial_document_renders"("organization_id", "source_type", "source_id", "document_type", "format", "created_at");
 

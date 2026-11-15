@@ -640,7 +640,7 @@ async function structuralProof(databaseUrl) {
     );
     const commercialRenderIndexNames = new Set(commercialRenderIndexes.rows.map((row) => row.indexname));
     for (const required of [
-      'documents_id_org_establishment_key', 'commercial_document_renders_document_id_key',
+      'documents_id_org_establishment_key', 'commercial_document_renders_document_scope_key',
       'commercial_document_renders_id_org_key', 'commercial_document_render_revision_key',
       'commercial_document_renders_source_idx',
     ]) if (!commercialRenderIndexNames.has(required)) throw new Error(`Missing C5 commercial render index ${required}`);
