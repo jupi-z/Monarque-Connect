@@ -28,12 +28,14 @@ export class PosTerminalController {
   @Post(':terminalId/deactivate')
   @HttpCode(200)
   deactivate(@CurrentPrincipal() principal: AuthPrincipal, @Param('organizationId') organizationId: string, @Param('terminalId') terminalId: string, @Headers('idempotency-key') key: string | undefined, @Body() _input: PosTerminalStatusCommandDto): Promise<unknown> {
+    void _input;
     return this.pos.deactivateTerminal(principal, organizationId, terminalId, key);
   }
 
   @Post(':terminalId/activate')
   @HttpCode(200)
   activate(@CurrentPrincipal() principal: AuthPrincipal, @Param('organizationId') organizationId: string, @Param('terminalId') terminalId: string, @Headers('idempotency-key') key: string | undefined, @Body() _input: PosTerminalStatusCommandDto): Promise<unknown> {
+    void _input;
     return this.pos.activateTerminal(principal, organizationId, terminalId, key);
   }
 }
