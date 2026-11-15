@@ -1,6 +1,6 @@
 # C5 — Statut d'exécution
 
-**État : `C5.2_DONE` — la base de stockage persistant et les métadonnées de rendus commerciaux sont fusionnées et validées par CI PR et post-fusion. C5 reste `IN_PROGRESS` jusqu'aux lots C5.3 et C5.4.**
+**État : `C5.3_DONE` — contrat, stockage persistant et rendu PDF des reçus commerciaux sont livrés avec CI PR et post-fusion verte. C5 reste `IN_PROGRESS` jusqu'au durcissement C5.4; les gates externes de production demeurent distincts.**
 
 Suivi : issue [#204](https://github.com/jupi-z/Monarque-Connect/issues/204).
 
@@ -21,8 +21,8 @@ Contrat : [Docs/133](133_C5_COMMERCIAL_DOCUMENTS_CONTRACT.md).
 |---|---|---|
 | C5.1 Contrat/OpenAPI | `DONE` | PR #205 fusionnée, CI PR #43741502527 et post-fusion #43742193273 réussies |
 | C5.2 Stockage persistant | `DONE` | Adaptateur S3-compatible, checksum, reprise idempotente, métadonnées append-only et tests PostgreSQL/S3 éphémère; PR #206 et CI PR/post-fusion dans Docs/135 |
-| C5.3 Rendus | `IN_PROGRESS` | Renderer PDF, snapshots POS, jobs idempotents, routes et tests; CI PR #208 réussie sur `1656ca5a27295371ad6f587333b2bfa88d311f75` (run #43767808431); fusion et CI post-fusion encore requises |
-| C5.4 Durcissement/clôture | `PLANNED` | PostgreSQL/E2E/concurrence, migrations, CI post-fusion et preuves |
+| C5.3 Rendus | `DONE` | PR #208 fusionnée au merge commit `d0cb1a7703ab4c53cc659fcfda5154081c116f64`; CI PR #43769148634 verte sur le SHA final de PR `2158ab42975d7db7cc09364012cd5d0a01b2a900`; CI post-fusion #43770074907 verte sur le merge commit. Preuves : Docs/137 |
+| C5.4 Durcissement/clôture | `PLANNED` | Lot distinct non commencé dans cette livraison; les tests et contrôles C5.3 sont documentés dans Docs/137 |
 
 ## Limites/gates externes
 

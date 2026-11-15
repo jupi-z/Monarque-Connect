@@ -103,11 +103,11 @@
 - [x] Implement controllers/guards and align the response with the frozen OpenAPI status/body schema.
 - [x] Add and execute OpenAPI and contract assertions; no financial endpoint or `TAX_INVOICE` issuance path was added.
 - [x] Run complete hosted CI and inspect the exact SHA: PR run #43767808431 passed on `1656ca5a27295371ad6f587333b2bfa88d311f75`.
-- [ ] Merge only after final review; then verify CI post-merge on the exact `main` SHA.
-- [ ] Update C5 status to `C5.3_DONE` only after the merge SHA and post-merge CI are proven. Leave C5.4 and external production gates open.
+- [x] Merge after final review and verify post-merge CI on the exact `main` merge SHA: PR #208, merge `d0cb1a7703ab4c53cc659fcfda5154081c116f64`, post-merge CI #43770074907 passed.
+- [x] Update C5.3 status after merge and post-merge CI proof. C5.4 remains planned and external production gates remain open.
 
 ### Task 5: Review and handoff
 
 - [x] Review the diff for tenant/resource authorization, snapshot immutability, decimal handling, template resource bounds, bundled-font license notice, and no external calls inside transactions.
-- [ ] Add exact PR/merge SHA and CI run links to the C5.3 evidence document; state explicitly that print hardware, tax certification, and production storage remain unverified.
+- [x] Add exact PR/merge SHA and CI run links to the C5.3 evidence document; print hardware, tax certification, and production storage remain unverified.
 - [ ] Stop before C5.4 unless separately authorized by the active C5 plan.

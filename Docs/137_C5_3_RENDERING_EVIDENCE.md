@@ -1,6 +1,6 @@
 # C5.3 — Rendu des reçus commerciaux : preuves d'exécution
 
-**État : `IN_PROGRESS` — implémentation et CI de PR validées sur le SHA `1656ca5a27295371ad6f587333b2bfa88d311f75`; fusion et CI post-fusion restent à vérifier. C5.3 n'est pas encore clôturé.**
+**État : `DONE` techniquement — PR #208 fusionnée; CI PR et CI post-fusion réussies sur leurs SHA exacts. C5.4 et les gates externes de production restent ouverts.**
 
 Cette preuve distingue les contrôles effectivement réussis des gates restant ouverts. Une CI de PR ne prouve ni la fusion ni l'état du `main` après fusion.
 
@@ -8,11 +8,12 @@ Cette preuve distingue les contrôles effectivement réussis des gates restant o
 
 - Baseline `main` avant changement : `8fa2665a88605ae2843a398d7e6ba379ea1b390b`.
 - CI de baseline : [Backend CI #43752777625](https://github.com/jupi-z/Monarque-Connect/actions/runs/43752777625), réussite.
-- PR de livraison : [#208 — feat(c5): render immutable commercial receipts](https://github.com/jupi-z/Monarque-Connect/pull/208), ouverte, en brouillon au moment de cette mise à jour.
-- SHA de tête vérifié : `1656ca5a27295371ad6f587333b2bfa88d311f75`.
-- CI PR sur ce SHA : [run #43767808431](https://github.com/jupi-z/Monarque-Connect/actions/runs/43767808431), événement `pull_request`, conclusion `success`; job `validate-pr / validate` réussi en 10m36s. `validate-main` est ignoré comme prévu sur une PR.
-- La validation complète inclut Prisma, migration et preuves d'upgrade exécutées par le workflow, lint, typecheck, audit des dépendances, tests, OpenAPI/contrats, build et smoke HTTP. Les logs confirment notamment l'application réussie des migrations, la validation OpenAPI (231 opérations runtime et 18 opérations proposées) et les tests unitaires (53 fichiers, 232 tests réussis). Les tests E2E s'exécutent également dans le job et ont réussi; aucun test local intensif n'a été lancé.
-- Cette CI ne constitue pas une preuve de CI post-fusion. Le merge SHA, le run post-fusion et le statut de `main` sont `NOT_RUN` tant que la PR reste ouverte.
+- PR de livraison : [#208 — feat(c5): render immutable commercial receipts](https://github.com/jupi-z/Monarque-Connect/pull/208), fusionnée par squash le 15/11/2026.
+- SHA de livraison testé : `1656ca5a27295371ad6f587333b2bfa88d311f75`; SHA final de tête de PR après synchronisation des preuves : `2158ab42975d7db7cc09364012cd5d0a01b2a900`.
+- CI complète de PR sur le SHA final : [run #43769148634](https://github.com/jupi-z/Monarque-Connect/actions/runs/43769148634), conclusion `success`; le job `validate-pr / validate` a réussi. `validate-main` est ignoré comme attendu sur une PR.
+- Merge commit réel de `main` : `d0cb1a7703ab4c53cc659fcfda5154081c116f64`.
+- CI post-fusion : [Backend CI #43770074907](https://github.com/jupi-z/Monarque-Connect/actions/runs/43770074907), événement `push`, job `validate-main / validate` réussi en 9m14s sur le merge commit exact.
+- Les CI complètes couvrent Prisma, migrations et preuves d'upgrade, lint, typecheck, audit des dépendances, tests unitaires/PostgreSQL/E2E, OpenAPI/contrats, build et smoke HTTP. Les logs CI de PR confirment notamment la validation OpenAPI (231 opérations runtime et 18 opérations proposées) et 232 tests unitaires réussis. Aucun test lourd, build ou conteneur n'a été exécuté localement.
 
 ## Implémentation présente
 
@@ -40,11 +41,9 @@ Cette preuve distingue les contrôles effectivement réussis des gates restant o
 - Contrats : OpenAPI et assertions de routes, permissions, en-têtes d'idempotence et réponses.
 - Résultat observé sur le SHA ci-dessus : tous les checks requis du job `validate-pr / validate` sont verts. Les migrations historiques et la base vide couvertes par le workflow ont été validées dans ce run.
 
-## Limites et étapes de clôture
+## Limites et éléments hors clôture technique
 
-- Fusion PR #208 : `NOT_RUN`.
-- CI post-fusion sur le SHA réel de `main` : `NOT_RUN`.
 - Impression sur matériel réel, stockage durable/région/rétention de production, sauvegarde/restauration de production et fiscalisation officielle : `NOT_RUN` ou `EXTERNAL_PENDING`.
 - C5.4 : `PLANNED`; aucun travail C5.4 n'est inclus ni commencé.
 
-C5.3 ne pourra passer à `DONE` qu'après revue finale du diff, fusion contrôlée, confirmation du SHA `main` et réussite de la CI post-fusion. Les gates commerciaux et réglementaires restent distincts de la clôture technique.
+La clôture est technique et limitée au rendu des reçus commerciaux via le `StorageAdapter` configuré dans l'environnement. Elle ne prouve pas l'impression physique, la conformité fiscale, ni la disponibilité opérationnelle d'un stockage de production. Ces gates commerciaux et réglementaires restent distincts.
