@@ -64,7 +64,7 @@ export class PosSaleService {
       : createRequestContext();
 
     try {
-      const sale = await this.prisma.$transaction(async (tx) => {
+      const result = await this.prisma.$transaction(async (tx) => {
         const auth = await this.authorization.requireModuleForProductInTransaction(
           tx, principal, organizationId, input.productCode as ProductCode, 'CASH', 'pos:sale:create',
         );
@@ -83,7 +83,7 @@ export class PosSaleService {
             throw new ConflictException('Idempotency-Key was already used with a different POS sale command');
           }
           await this.authorization.assertEstablishmentInTransaction(tx, auth, prior.establishmentId);
-          return this.saleResponse(tx, organizationId, productCode, prior.id);
+          return { replayed: true, sale: await this.saleResponse(tx, organizationId, productCode, prior.id) };
         }
         await this.authorization.assertEstablishmentInTransaction(tx, auth, input.establishmentId);
 
@@ -107,7 +107,7 @@ export class PosSaleService {
           if (existing.createdByUserId !== principal.userId || existing.inputHash !== inputHash) {
             throw new ConflictException('Idempotency-Key was already used with a different POS sale command');
           }
-          return this.saleResponse(tx, organizationId, input.productCode, existing.id);
+          return { replayed: true, sale: await this.saleResponse(tx, organizationId, input.productCode, existing.id) };
         }
 
         const [terminal, session, cashAccount] = await Promise.all([
@@ -229,9 +229,9 @@ export class PosSaleService {
             paymentRecordId: payment.paymentRecordId, cashMovementId: cashMovement.id, inventoryMovementIds,
             lineCount: prepared.length, currency, amountDue: total.toFixed(4), inputHash },
         }));
-        return this.saleResponse(tx, organizationId, input.productCode, posSaleId);
+        return { replayed: false, sale: await this.saleResponse(tx, organizationId, input.productCode, posSaleId) };
       }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 30_000 });
-      return { replayed: false, sale };
+      return result;
     } catch (error) {
       if (this.isUniqueViolation(error)) {
         const replay = await this.tryResolveConcurrentReplay(principal, organizationId, productCode, keyToken, inputHash);
