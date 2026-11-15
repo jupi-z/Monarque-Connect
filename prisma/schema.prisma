@@ -567,6 +567,10 @@ enum CashSessionStatus {
   CLOSED
 }
 
+enum PosSaleTenderMethod {
+  CASH
+}
+
 enum CashMovementDirection {
   IN
   OUT
@@ -732,6 +736,7 @@ model User {
   createdPosTerminals               PosTerminal[]                         @relation("PosTerminalCreatedBy")
   posSessionsAsOperator             CashSession[]                         @relation("CashSessionOperator")
   posSessionsClosed                 CashSession[]                         @relation("CashSessionClosedBy")
+  createdPosSales                   PosSale[]                             @relation("PosSaleCreatedBy")
   createdMessagingConversations     Conversation[]                        @relation("MessagingConversationCreatedBy")
   messagingOrganizationParticipants ConversationOrganizationParticipant[] @relation("MessagingOrganizationParticipantCreatedBy")
   messagingUserParticipants         ConversationUserParticipant[]         @relation("MessagingUserParticipantUser")
@@ -880,6 +885,9 @@ model ProductCatalog {
   pricingQuotes PricingQuote[]
   posTerminals  PosTerminal[]
   cashSessions  CashSession[]
+  posSales      PosSale[]
+  posSaleLines  PosSaleLine[]
+  posSaleTenders PosSaleTender[]
   salesOrders   SalesOrder[]
   invoices      Invoice[]
   paymentRecords PaymentRecord[]
@@ -1222,6 +1230,9 @@ model Organization {
   cashMovements                     CashMovement[]
   posTerminals                      PosTerminal[]
   cashSessions                      CashSession[]
+  posSales                          PosSale[]
+  posSaleLines                      PosSaleLine[]
+  posSaleTenders                    PosSaleTender[]
   cashAccountIdempotencyKeys        CashAccountIdempotencyKey[]
   cashMovementIdempotencyKeys       CashMovementIdempotencyKey[]
   purchaseIdempotencyKeys           PurchaseIdempotencyKey[]
@@ -1735,6 +1746,7 @@ model Establishment {
   cashMovements                     CashMovement[]
   posTerminals                      PosTerminal[]
   cashSessions                      CashSession[]
+  posSales                          PosSale[]
   projects                          Project[]
   documents                         Document[]
   messagingOrganizationParticipants ConversationOrganizationParticipant[]
@@ -1861,6 +1873,7 @@ model PosTerminal {
   product         ProductCatalog    @relation(fields: [productCode], references: [code], onDelete: Restrict)
   createdByUser   User              @relation("PosTerminalCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
   sessions        CashSession[]
+  posSales        PosSale[]
 
   @@unique([organizationId, productCode, code], map: "pos_terminals_org_product_code_key")
   @@unique([id, organizationId, establishmentId, productCode], map: "pos_terminals_id_org_est_product_key")
@@ -1895,13 +1908,119 @@ model CashSession {
   operatorUser          User              @relation("CashSessionOperator", fields: [operatorUserId], references: [id], onDelete: Restrict)
   closedByUser          User?             @relation("CashSessionClosedBy", fields: [closedByUserId], references: [id], onDelete: Restrict)
   movements             CashMovement[]
+  posSales              PosSale[]
 
   @@unique([id, organizationId, establishmentId, productCode], map: "cash_sessions_id_org_est_product_key")
+  @@unique([id, organizationId, establishmentId, productCode, currency], map: "cash_sessions_id_scope_product_currency_key")
   @@unique([id, organizationId, establishmentId, productCode, cashAccountId], map: "cash_sessions_id_scope_product_account_key")
   @@unique([id, organizationId, establishmentId, productCode, cashAccountId, currency], map: "cash_sessions_id_scope_product_account_currency_key")
   @@index([organizationId, productCode, establishmentId, status, openedAt, id], map: "cash_sessions_org_product_est_status_opened_idx")
   @@index([organizationId, cashAccountId, openedAt, id], map: "cash_sessions_org_account_opened_idx")
   @@map("cash_sessions")
+}
+
+/// Immutable orchestration receipt for one accepted POS sale. Canonical ledgers remain authoritative.
+model PosSale {
+  id              String        @id @db.Uuid
+  organizationId  String        @map("organization_id") @db.Uuid
+  establishmentId String        @map("establishment_id") @db.Uuid
+  productCode     String        @map("product_code") @db.VarChar(64)
+  terminalId      String        @map("terminal_id") @db.Uuid
+  cashSessionId   String        @map("cash_session_id") @db.Uuid
+  createdByUserId String        @map("created_by_user_id") @db.Uuid
+  salesOrderId    String        @map("sales_order_id") @db.Uuid
+  invoiceId       String        @map("invoice_id") @db.Uuid
+  paymentRecordId String        @map("payment_record_id") @db.Uuid
+  currency        String        @db.Char(3)
+  amountTendered  Decimal       @map("amount_tendered") @db.Decimal(19, 4)
+  amountApplied   Decimal       @map("amount_applied") @db.Decimal(19, 4)
+  changeDue       Decimal       @map("change_due") @db.Decimal(19, 4)
+  idempotencyKey  String        @map("idempotency_key") @db.VarChar(200)
+  inputHash       String        @map("input_hash") @db.VarChar(64)
+  confirmedAt     DateTime      @map("confirmed_at") @db.Timestamptz(6)
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  organization    Organization  @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  establishment   Establishment @relation(fields: [establishmentId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  product         ProductCatalog @relation(fields: [productCode], references: [code], onDelete: Restrict)
+  terminal        PosTerminal   @relation(fields: [terminalId, organizationId, establishmentId, productCode], references: [id, organizationId, establishmentId, productCode], onDelete: Restrict, map: "pos_sales_terminal_scope_fkey")
+  cashSession     CashSession   @relation(fields: [cashSessionId, organizationId, establishmentId, productCode, currency], references: [id, organizationId, establishmentId, productCode, currency], onDelete: Restrict, map: "pos_sales_session_scope_fkey")
+  createdByUser   User          @relation("PosSaleCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  salesOrder      SalesOrder    @relation("PosSaleSalesOrder", fields: [salesOrderId, organizationId, productCode], references: [id, organizationId, productCode], onDelete: Restrict, map: "pos_sales_order_scope_fkey")
+  invoice         Invoice       @relation("PosSaleInvoice", fields: [invoiceId, organizationId, productCode], references: [id, organizationId, productCode], onDelete: Restrict, map: "pos_sales_invoice_scope_fkey")
+  paymentRecord   PaymentRecord @relation("PosSalePaymentRecord", fields: [paymentRecordId, organizationId, productCode, invoiceId], references: [id, organizationId, productCode, invoiceId], onDelete: Restrict, map: "pos_sales_payment_invoice_scope_fkey")
+  lines           PosSaleLine[]
+  tender          PosSaleTender?
+  cashMovement    CashMovement? @relation("PosSaleSessionCashMovement")
+  cashPaymentMovement CashMovement? @relation("PosSalePaymentCashMovement")
+
+  @@unique([id, organizationId, productCode], map: "pos_sales_id_org_product_key")
+  @@unique([id, organizationId, productCode, cashSessionId], map: "pos_sales_id_scope_session_key")
+  @@unique([id, organizationId, productCode, currency], map: "pos_sales_id_scope_currency_key")
+  @@unique([id, organizationId, productCode, cashSessionId, currency], map: "pos_sales_id_scope_session_currency_key")
+  @@unique([id, organizationId, productCode, salesOrderId, invoiceId], map: "pos_sales_id_scope_documents_key")
+  @@unique([id, organizationId, productCode, paymentRecordId], map: "pos_sales_id_scope_payment_key")
+  @@unique([salesOrderId, organizationId, productCode], map: "pos_sales_order_relation_key")
+  @@unique([invoiceId, organizationId, productCode], map: "pos_sales_invoice_relation_key")
+  @@unique([paymentRecordId, organizationId, productCode, invoiceId], map: "pos_sales_payment_scope_invoice_key")
+  @@unique([organizationId, productCode, idempotencyKey], map: "pos_sales_org_product_idempotency_key")
+  @@unique([organizationId, productCode, salesOrderId], map: "pos_sales_order_once_key")
+  @@unique([organizationId, productCode, invoiceId], map: "pos_sales_invoice_once_key")
+  @@unique([organizationId, productCode, paymentRecordId], map: "pos_sales_payment_once_key")
+  @@index([organizationId, productCode, establishmentId, confirmedAt, id], map: "pos_sales_org_product_est_confirmed_idx")
+  @@map("pos_sales")
+}
+
+/// One immutable pricing quote and its canonical commercial line references.
+model PosSaleLine {
+  id               String             @id @db.Uuid
+  organizationId   String             @map("organization_id") @db.Uuid
+  productCode      String             @map("product_code") @db.VarChar(64)
+  posSaleId        String             @map("pos_sale_id") @db.Uuid
+  salesOrderId     String             @map("sales_order_id") @db.Uuid
+  invoiceId        String             @map("invoice_id") @db.Uuid
+  lineIndex        Int                @map("line_index")
+  pricingQuoteId   String             @map("pricing_quote_id") @db.Uuid
+  salesOrderLineId String             @map("sales_order_line_id") @db.Uuid
+  invoiceLineId    String             @map("invoice_line_id") @db.Uuid
+  createdAt        DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  organization     Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  product          ProductCatalog     @relation(fields: [productCode], references: [code], onDelete: Restrict)
+  posSale          PosSale            @relation(fields: [posSaleId, organizationId, productCode, salesOrderId, invoiceId], references: [id, organizationId, productCode, salesOrderId, invoiceId], onDelete: Restrict, map: "pos_sale_lines_sale_documents_scope_fkey")
+  pricingQuote     PricingQuote       @relation(fields: [pricingQuoteId, organizationId, productCode], references: [id, organizationId, productCode], onDelete: Restrict, map: "pos_sale_lines_quote_scope_fkey")
+  salesOrderLine   SalesOrderLine     @relation("PosSaleOrderLine", fields: [salesOrderLineId, organizationId, salesOrderId], references: [id, organizationId, salesOrderId], onDelete: Restrict, map: "pos_sale_lines_order_line_scope_fkey")
+  invoiceLine      InvoiceLine        @relation("PosSaleInvoiceLine", fields: [invoiceLineId, organizationId, invoiceId], references: [id, organizationId, invoiceId], onDelete: Restrict, map: "pos_sale_lines_invoice_line_scope_fkey")
+  inventoryMovement InventoryMovement?
+
+  @@unique([id, organizationId, productCode], map: "pos_sale_lines_id_org_product_key")
+  @@unique([posSaleId, lineIndex], map: "pos_sale_lines_sale_line_index_key")
+  @@unique([organizationId, salesOrderLineId], map: "pos_sale_lines_order_line_once_key")
+  @@unique([organizationId, invoiceLineId], map: "pos_sale_lines_invoice_line_once_key")
+  @@unique([salesOrderLineId, organizationId, salesOrderId], map: "pos_sale_lines_order_relation_key")
+  @@unique([invoiceLineId, organizationId, invoiceId], map: "pos_sale_lines_invoice_relation_key")
+  @@index([organizationId, productCode, pricingQuoteId], map: "pos_sale_lines_quote_scope_idx")
+  @@map("pos_sale_lines")
+}
+
+/// V1 records one cash tender; additional instruments require an additive contract change.
+model PosSaleTender {
+  id             String               @id @db.Uuid
+  organizationId String               @map("organization_id") @db.Uuid
+  productCode    String               @map("product_code") @db.VarChar(64)
+  posSaleId      String               @map("pos_sale_id") @db.Uuid
+  method         PosSaleTenderMethod
+  currency       String               @db.Char(3)
+  amountTendered Decimal              @map("amount_tendered") @db.Decimal(19, 4)
+  amountApplied  Decimal              @map("amount_applied") @db.Decimal(19, 4)
+  changeDue      Decimal              @map("change_due") @db.Decimal(19, 4)
+  createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  organization   Organization         @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  product        ProductCatalog       @relation(fields: [productCode], references: [code], onDelete: Restrict)
+  posSale        PosSale              @relation(fields: [posSaleId, organizationId, productCode, currency], references: [id, organizationId, productCode, currency], onDelete: Restrict, map: "pos_sale_tenders_sale_scope_fkey")
+
+  @@unique([posSaleId, organizationId, productCode], map: "pos_sale_tenders_one_per_sale_key")
+  @@unique([posSaleId, organizationId, productCode, currency], map: "pos_sale_tenders_sale_currency_key")
+  @@index([organizationId, productCode, createdAt, id], map: "pos_sale_tenders_scope_created_idx")
+  @@map("pos_sale_tenders")
 }
 
 model CashAccountIdempotencyKey {
@@ -1928,6 +2047,7 @@ model CashMovement {
   establishmentId     String                       @map("establishment_id") @db.Uuid
   cashAccountId       String                       @map("cash_account_id") @db.Uuid
   cashSessionId       String?                      @map("cash_session_id") @db.Uuid
+  posSaleId           String?                      @map("pos_sale_id") @db.Uuid
   productCode         String                       @default("MONARQUE_CONNECT") @map("product_code") @db.VarChar(64)
   direction           CashMovementDirection
   amount              Decimal                      @db.Decimal(19, 4)
@@ -1946,6 +2066,8 @@ model CashMovement {
   establishment       Establishment                @relation(fields: [establishmentId, organizationId], references: [id, organizationId], onDelete: Restrict)
   cashAccount         CashAccount                  @relation(fields: [cashAccountId, organizationId], references: [id, organizationId], onDelete: Restrict)
   cashSession         CashSession?                 @relation(fields: [cashSessionId, organizationId, establishmentId, productCode, cashAccountId, currency], references: [id, organizationId, establishmentId, productCode, cashAccountId, currency], onDelete: Restrict, map: "cash_movements_session_scope_fkey")
+  posSale             PosSale?                     @relation("PosSaleSessionCashMovement", fields: [posSaleId, organizationId, productCode, cashSessionId, currency], references: [id, organizationId, productCode, cashSessionId, currency], onDelete: Restrict, map: "cash_movements_pos_sale_scope_fkey")
+  posSalePayment      PosSale?                     @relation("PosSalePaymentCashMovement", fields: [posSaleId, organizationId, productCode, sourceId], references: [id, organizationId, productCode, paymentRecordId], onDelete: Restrict, map: "cash_movements_pos_sale_payment_fkey")
   createdByUser       User                         @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
   correctedMovement   CashMovement?                @relation("CashMovementCorrection", fields: [correctedMovementId, organizationId], references: [id, organizationId], onDelete: Restrict)
   correction          CashMovement?                @relation("CashMovementCorrection")
@@ -1953,6 +2075,9 @@ model CashMovement {
 
   @@unique([id, organizationId])
   @@unique([id, organizationId, productCode], map: "cash_movements_id_org_product_key")
+  @@unique([posSaleId, organizationId, productCode, cashSessionId], map: "cash_movements_pos_sale_session_once_key")
+  @@unique([posSaleId, organizationId, productCode, cashSessionId, currency], map: "cash_movements_pos_sale_currency_once_key")
+  @@unique([posSaleId, organizationId, productCode, sourceId], map: "cash_movements_pos_sale_payment_once_key")
   @@unique([correctedMovementId, organizationId])
   @@index([organizationId, productCode, establishmentId, occurredAt, id], map: "cash_movements_org_product_est_occurred_idx")
   @@index([organizationId, cashAccountId, occurredAt, id])
@@ -2420,9 +2545,11 @@ model PricingQuote {
   pricingPolicyVersion   PricingPolicyVersion     @relation(fields: [pricingPolicyVersionId, organizationId, productCode], references: [id, organizationId, productCode], onDelete: Restrict)
   actor                  User                     @relation("PricingQuoteCreatedBy", fields: [actorUserId], references: [id], onDelete: Restrict)
   lines                  PricingQuoteLine[]
+  posSaleLines           PosSaleLine[]
   revocation             PricingQuoteRevocation?
 
   @@unique([id, organizationId])
+  @@unique([id, organizationId, productCode], map: "pricing_quotes_id_org_product_key")
   @@unique([organizationId, idempotencyKey], map: "pricing_quotes_org_idempotency_key")
   @@index([organizationId, productCode, establishmentId, createdAt(sort: Desc), id])
   @@index([offerId, valuationAt])
@@ -2490,6 +2617,7 @@ model InventoryMovement {
   establishmentId            String                      @map("establishment_id") @db.Uuid
   warehouseId                String                      @map("warehouse_id") @db.Uuid
   productCode                String                      @default("MONARQUE_CONNECT") @map("product_code") @db.VarChar(64)
+  posSaleLineId               String?                     @map("pos_sale_line_id") @db.Uuid
   itemId                     String                      @map("item_id") @db.Uuid
   movementType               InventoryMovementType       @map("movement_type")
   sourceType                 InventoryMovementSourceType @map("source_type")
@@ -2509,10 +2637,12 @@ model InventoryMovement {
   warehouse                  Warehouse                   @relation(fields: [warehouseId, organizationId], references: [id, organizationId], onDelete: Restrict)
   item                       Item                        @relation(fields: [itemId, organizationId], references: [id, organizationId], onDelete: Restrict)
   goodsReceiptInventoryEntry GoodsReceiptInventoryEntry?
+  posSaleLine                PosSaleLine?                @relation(fields: [posSaleLineId, organizationId, productCode], references: [id, organizationId, productCode], onDelete: Restrict, map: "inventory_movements_pos_sale_line_scope_fkey")
 
   @@unique([organizationId, idempotencyKey])
   @@unique([id, organizationId])
   @@unique([id, organizationId, productCode], map: "inventory_movements_id_org_product_key")
+  @@unique([posSaleLineId, organizationId, productCode], map: "inventory_movements_pos_sale_line_once_key")
   @@index([organizationId, productCode, establishmentId, occurredAt, id], map: "inventory_movements_org_product_est_occurred_idx")
   @@index([organizationId, establishmentId, occurredAt, id])
   @@index([organizationId, warehouseId, itemId, occurredAt, id])
@@ -2740,6 +2870,7 @@ model SalesOrder {
   sourceQuote     Quote?           @relation(fields: [sourceQuoteId, organizationId], references: [id, organizationId], onDelete: Restrict)
   lines           SalesOrderLine[]
   invoices        Invoice[]        @relation("SalesOrderInvoice")
+  posSale         PosSale?          @relation("PosSaleSalesOrder")
 
   @@unique([id, organizationId])
   @@unique([id, organizationId, productCode], map: "sales_orders_id_org_product_key")
@@ -2771,8 +2902,10 @@ model SalesOrderLine {
   grossAmount         Decimal    @map("gross_amount") @db.Decimal(19, 4)
   salesOrder          SalesOrder @relation(fields: [salesOrderId, organizationId], references: [id, organizationId], onDelete: Cascade)
   item                Item?      @relation(fields: [itemId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  posSaleLine         PosSaleLine? @relation("PosSaleOrderLine")
 
   @@unique([salesOrderId, lineIndex])
+  @@unique([id, organizationId, salesOrderId], map: "sales_order_lines_id_scope_order_key")
   @@index([organizationId, itemId])
   @@map("sales_order_lines")
 }
@@ -2803,6 +2936,7 @@ model Invoice {
   sourceOrder     SalesOrder?     @relation("SalesOrderInvoice", fields: [sourceOrderId, organizationId, productCode], references: [id, organizationId, productCode], onDelete: Restrict, map: "invoices_source_order_product_fkey")
   lines           InvoiceLine[]
   payments        PaymentRecord[]
+  posSale         PosSale?         @relation("PosSaleInvoice")
 
   @@unique([id, organizationId])
   @@unique([id, organizationId, productCode], map: "invoices_id_org_product_key")
@@ -2834,8 +2968,10 @@ model InvoiceLine {
   grossAmount         Decimal @map("gross_amount") @db.Decimal(19, 4)
   invoice             Invoice @relation(fields: [invoiceId, organizationId], references: [id, organizationId], onDelete: Cascade)
   item                Item?   @relation(fields: [itemId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  posSaleLine         PosSaleLine? @relation("PosSaleInvoiceLine")
 
   @@unique([invoiceId, lineIndex])
+  @@unique([id, organizationId, invoiceId], map: "invoice_lines_id_scope_invoice_key")
   @@index([organizationId, itemId])
   @@map("invoice_lines")
 }
@@ -2862,9 +2998,11 @@ model PaymentRecord {
   invoice          Invoice             @relation(fields: [invoiceId, organizationId, productCode], references: [id, organizationId, productCode], onDelete: Restrict, map: "payment_records_invoice_product_fkey")
   reversalOf       PaymentRecord?      @relation("PaymentReversal", fields: [reversalOfId, organizationId, productCode], references: [id, organizationId, productCode], onDelete: Restrict, map: "payment_records_reversal_product_fkey")
   reversals        PaymentRecord[]     @relation("PaymentReversal")
+  posSale          PosSale?             @relation("PosSalePaymentRecord")
 
   @@unique([id, organizationId])
   @@unique([id, organizationId, productCode], map: "payment_records_id_org_product_key")
+  @@unique([id, organizationId, productCode, invoiceId], map: "payment_records_id_scope_invoice_key")
   @@unique([organizationId, idempotencyKey])
   @@index([organizationId, productCode, invoiceId, recordedAt, id], map: "payment_records_org_product_invoice_recorded_idx")
   @@index([organizationId, invoiceId, recordedAt, id])

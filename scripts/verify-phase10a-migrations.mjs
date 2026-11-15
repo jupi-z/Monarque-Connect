@@ -168,6 +168,7 @@ async function insertLegacyLedgerFixture(databaseUrl) {
       [ids.inventoryMovement, ids.organization, ids.establishment, ids.warehouse, ids.item, ids.user],
     );
     await client.query('COMMIT');
+
     return ids;
   } catch (error) {
     await client.query('ROLLBACK');
@@ -241,6 +242,26 @@ async function verifyCashSessionSchema(databaseUrl, ids) {
     zamurekTerminal: 'c4000000-0000-4000-8000-000000000026',
     session: 'c4000000-0000-4000-8000-000000000027',
     movement: 'c4000000-0000-4000-8000-000000000028',
+    offer: 'c4000000-0000-4000-8000-000000000041',
+    price: 'c4000000-0000-4000-8000-000000000042',
+    policy: 'c4000000-0000-4000-8000-000000000043',
+    quote: 'c4000000-0000-4000-8000-000000000044',
+    sale: 'c4000000-0000-4000-8000-000000000047',
+    saleLine: 'c4000000-0000-4000-8000-000000000048',
+    tender: 'c4000000-0000-4000-8000-000000000049',
+    posCashMovement: 'c4000000-0000-4000-8000-000000000050',
+    posInventoryMovement: 'c4000000-0000-4000-8000-000000000051',
+    otherOrganization: 'c4000000-0000-4000-8000-000000000052',
+    otherEstablishment: 'c4000000-0000-4000-8000-000000000053',
+    posSalesOrder: 'c4000000-0000-4000-8000-000000000070',
+    posInvoice: 'c4000000-0000-4000-8000-000000000071',
+    posPayment: 'c4000000-0000-4000-8000-000000000072',
+    posOrderLine: 'c4000000-0000-4000-8000-000000000073',
+    posInvoiceLine: 'c4000000-0000-4000-8000-000000000074',
+    posSalesOrder2: 'c4000000-0000-4000-8000-000000000080',
+    posInvoice2: 'c4000000-0000-4000-8000-000000000081',
+    posPayment2: 'c4000000-0000-4000-8000-000000000082',
+    sale2: 'c4000000-0000-4000-8000-000000000083',
   };
   const insertSession = async ({ id, terminalId, cashAccountId, operatorUserId, productCode = 'MONARQUE_CONNECT', currency = 'USD', establishmentId = ids.establishment, status = 'OPEN', closingValues = null }) => {
     const values = closingValues ?? [null, null, null, null, null];
@@ -283,6 +304,158 @@ async function verifyCashSessionSchema(databaseUrl, ids) {
     );
     await insertSession({ id: extra.session, terminalId: extra.terminal, cashAccountId: ids.cashAccount, operatorUserId: ids.user });
     await client.query('COMMIT');
+
+    // A valid POS graph must be insertable before checking that PostgreSQL
+    // rejects cross-product, cross-tenant, duplicate and inconsistent links.
+    await client.query('BEGIN');
+    await client.query(
+      `INSERT INTO commercial_offers (id, organization_id, product_code, item_id, sell_unit_code, display_name, updated_at)
+       VALUES ($1, $2, 'MONARQUE_CONNECT', $3, 'EA', 'C4 schema proof offer', now())`,
+      [extra.offer, ids.organization, ids.item],
+    );
+    await client.query(
+      `INSERT INTO pricing_policy_versions (id, organization_id, product_code, code, version, effective_from, rounding_mode, calculation_scale, max_fx_age_seconds, allowed_currencies, created_by_user_id, command_payload_hash)
+       VALUES ($1, $2, 'MONARQUE_CONNECT', 'C4_SCHEMA_PROOF', 1, now() - interval '1 day', 'HALF_UP', 18, 3600, ARRAY['USD'], $3, repeat('a', 64))`,
+      [extra.policy, ids.organization, ids.user],
+    );
+    await client.query(
+      `INSERT INTO commercial_price_versions (id, organization_id, product_code, offer_id, version, currency_code, amount, price_unit_code, effective_from, published_by_user_id, command_payload_hash)
+       VALUES ($1, $2, 'MONARQUE_CONNECT', $3, 1, 'USD', 1, 'EA', now() - interval '1 day', $4, repeat('b', 64))`,
+      [extra.price, ids.organization, extra.offer, ids.user],
+    );
+    await client.query(
+      `INSERT INTO pricing_quotes (id, organization_id, product_code, establishment_id, offer_id, item_id, price_version_id, pricing_policy_version_id, actor_user_id, idempotency_key, input_hash, valuation_at, expires_at, calculation_version, snapshot_json)
+       VALUES ($1, $2, 'MONARQUE_CONNECT', $3, $4, $5, $6, $7, $8, 'C4-SCHEMA-PROOF', repeat('c', 64), now(), now() + interval '15 minutes', 'c3-v1', '{}'::jsonb)`,
+      [extra.quote, ids.organization, ids.establishment, extra.offer, ids.item, extra.price, extra.policy, ids.user],
+    );
+    await client.query(
+      `INSERT INTO sales_orders (id, organization_id, establishment_id, number, currency, total_net, total_tax, total_gross, updated_at)
+       VALUES ($1, $2, $3, 'C4-POS-SCHEMA-SO', 'USD', 1, 0, 1, now())`,
+      [extra.posSalesOrder, ids.organization, ids.establishment],
+    );
+    await client.query(
+      `INSERT INTO invoices (id, organization_id, establishment_id, number, source_order_id, currency, total_net, total_tax, total_gross, updated_at)
+       VALUES ($1, $2, $3, 'C4-POS-SCHEMA-INV', $4, 'USD', 1, 0, 1, now())`,
+      [extra.posInvoice, ids.organization, ids.establishment, extra.posSalesOrder],
+    );
+    await client.query(
+      `INSERT INTO sales_order_lines (id, organization_id, sales_order_id, line_index, item_id, item_name_snapshot, unit_snapshot, quantity, unit_price, discount_amount, tax_mode, tax_rate, net_amount, tax_amount, gross_amount)
+       VALUES ($1, $2, $3, 1, $4, 'C4 proof item', 'EA', 1, 1, 0, 'NOT_APPLICABLE', 0, 1, 0, 1)`,
+      [extra.posOrderLine, ids.organization, extra.posSalesOrder, ids.item],
+    );
+    await client.query(
+      `INSERT INTO invoice_lines (id, organization_id, invoice_id, line_index, item_id, item_name_snapshot, unit_snapshot, quantity, unit_price, discount_amount, tax_mode, tax_rate, net_amount, tax_amount, gross_amount)
+       VALUES ($1, $2, $3, 1, $4, 'C4 proof item', 'EA', 1, 1, 0, 'NOT_APPLICABLE', 0, 1, 0, 1)`,
+      [extra.posInvoiceLine, ids.organization, extra.posInvoice, ids.item],
+    );
+    await client.query(
+      `INSERT INTO payment_records (id, organization_id, establishment_id, invoice_id, amount, currency, method_code)
+       VALUES ($1, $2, $3, $4, 1, 'USD', 'CASH')`,
+      [extra.posPayment, ids.organization, ids.establishment, extra.posInvoice],
+    );
+    await client.query(
+      `INSERT INTO pos_sales (id, organization_id, establishment_id, product_code, terminal_id, cash_session_id, created_by_user_id, sales_order_id, invoice_id, payment_record_id, currency, amount_tendered, amount_applied, change_due, idempotency_key, input_hash, confirmed_at)
+       VALUES ($1, $2, $3, 'MONARQUE_CONNECT', $4, $5, $6, $7, $8, $9, 'USD', 1, 1, 0, 'C4-SCHEMA-PROOF', repeat('d', 64), now())`,
+      [extra.sale, ids.organization, ids.establishment, extra.terminal, extra.session, ids.user, extra.posSalesOrder, extra.posInvoice, extra.posPayment],
+    );
+    await client.query(
+      `INSERT INTO pos_sale_lines (id, organization_id, product_code, pos_sale_id, sales_order_id, invoice_id, line_index, pricing_quote_id, sales_order_line_id, invoice_line_id)
+       VALUES ($1, $2, 'MONARQUE_CONNECT', $3, $4, $5, 1, $6, $7, $8)`,
+      [extra.saleLine, ids.organization, extra.sale, extra.posSalesOrder, extra.posInvoice, extra.quote, extra.posOrderLine, extra.posInvoiceLine],
+    );
+    await client.query(
+      `INSERT INTO pos_sale_tenders (id, organization_id, product_code, pos_sale_id, method, currency, amount_tendered, amount_applied, change_due)
+       VALUES ($1, $2, 'MONARQUE_CONNECT', $3, 'CASH', 'USD', 1, 1, 0)`,
+      [extra.tender, ids.organization, extra.sale],
+    );
+    await client.query(
+      `INSERT INTO cash_movements (id, organization_id, establishment_id, cash_account_id, product_code, cash_session_id, pos_sale_id, direction, amount, currency, occurred_at, reason, source_type, source_id, created_by_user_id)
+       VALUES ($1, $2, $3, $4, 'MONARQUE_CONNECT', $5, $6, 'IN', 1, 'USD', now(), 'C4 POS schema proof', 'PAYMENT_RECORD', $7, $8)`,
+      [extra.posCashMovement, ids.organization, ids.establishment, ids.cashAccount, extra.session, extra.sale, extra.posPayment, ids.user],
+    );
+    await client.query(
+      `INSERT INTO inventory_movements (id, organization_id, establishment_id, warehouse_id, product_code, pos_sale_line_id, item_id, movement_type, source_type, quantity_delta, occurred_at, created_by_user_id)
+       VALUES ($1, $2, $3, $4, 'MONARQUE_CONNECT', $5, $6, 'SALE_OUT', 'SALE', -1, now(), $7)`,
+      [extra.posInventoryMovement, ids.organization, ids.establishment, ids.warehouse, extra.saleLine, ids.item, ids.user],
+    );
+    await client.query(
+      `INSERT INTO sales_orders (id, organization_id, establishment_id, number, currency, total_net, total_tax, total_gross, updated_at)
+       VALUES ($1, $2, $3, 'C4-POS-SCHEMA-SO-2', 'USD', 1, 0, 1, now())`,
+      [extra.posSalesOrder2, ids.organization, ids.establishment],
+    );
+    await client.query(
+      `INSERT INTO invoices (id, organization_id, establishment_id, number, source_order_id, currency, total_net, total_tax, total_gross, updated_at)
+       VALUES ($1, $2, $3, 'C4-POS-SCHEMA-INV-2', $4, 'USD', 1, 0, 1, now())`,
+      [extra.posInvoice2, ids.organization, ids.establishment, extra.posSalesOrder2],
+    );
+    await client.query(
+      `INSERT INTO payment_records (id, organization_id, establishment_id, invoice_id, amount, currency, method_code)
+       VALUES ($1, $2, $3, $4, 1, 'USD', 'CASH')`,
+      [extra.posPayment2, ids.organization, ids.establishment, extra.posInvoice2],
+    );
+    await client.query(
+      `INSERT INTO pos_sales (id, organization_id, establishment_id, product_code, terminal_id, cash_session_id, created_by_user_id, sales_order_id, invoice_id, payment_record_id, currency, amount_tendered, amount_applied, change_due, idempotency_key, input_hash, confirmed_at)
+       VALUES ($1, $2, $3, 'MONARQUE_CONNECT', $4, $5, $6, $7, $8, $9, 'USD', 1, 1, 0, 'C4-SCHEMA-PROOF-2', repeat('1', 64), now())`,
+      [extra.sale2, ids.organization, ids.establishment, extra.terminal, extra.session, ids.user, extra.posSalesOrder2, extra.posInvoice2, extra.posPayment2],
+    );
+    const businessType = await client.query('SELECT code FROM business_types ORDER BY code LIMIT 1');
+    await client.query(
+      `INSERT INTO organizations (id, business_type_code, name, handle, default_currency, updated_at)
+       VALUES ($1, $2, 'C4 second tenant proof', $3, 'USD', now())`,
+      [extra.otherOrganization, businessType.rows[0].code, `c4-pos-${extra.otherOrganization}`],
+    );
+    await client.query('COMMIT');
+
+    await expectRejected('POS sale with inconsistent tender/change arithmetic', '23514', () => client.query(
+      `INSERT INTO pos_sales (id, organization_id, establishment_id, product_code, terminal_id, cash_session_id, created_by_user_id, sales_order_id, invoice_id, payment_record_id, currency, amount_tendered, amount_applied, change_due, idempotency_key, input_hash, confirmed_at)
+       VALUES ('c4000000-0000-4000-8000-000000000054', $1, $2, 'MONARQUE_CONNECT', $3, $4, $5, $6, $7, $8, 'USD', 1, 1, 1, 'INVALID-AMOUNTS', repeat('e', 64), now())`,
+      [ids.organization, ids.establishment, extra.terminal, extra.session, ids.user, ids.salesOrder, ids.invoice, ids.payment],
+    ));
+    await expectRejected('POS applied amount differs from canonical payment', '23514', () => client.query(
+      `INSERT INTO pos_sales (id, organization_id, establishment_id, product_code, terminal_id, cash_session_id, created_by_user_id, sales_order_id, invoice_id, payment_record_id, currency, amount_tendered, amount_applied, change_due, idempotency_key, input_hash, confirmed_at)
+       VALUES ('c4000000-0000-4000-8000-000000000060', $1, $2, 'MONARQUE_CONNECT', $3, $4, $5, $6, $7, $8, 'USD', 0.5, 0.5, 0, 'PAYMENT-AMOUNT-MISMATCH', repeat('f', 64), now())`,
+      [ids.organization, ids.establishment, extra.terminal, extra.session, ids.user, ids.salesOrder, ids.invoice, ids.payment],
+    ));
+    await expectRejected('POS line inserted for another tenant', '23503', () => client.query(
+      `INSERT INTO pos_sale_lines (id, organization_id, product_code, pos_sale_id, sales_order_id, invoice_id, line_index, pricing_quote_id, sales_order_line_id, invoice_line_id)
+       VALUES ('c4000000-0000-4000-8000-000000000076', $1, 'MONARQUE_CONNECT', $2, $3, $4, 2, $5, $6, $7)`,
+      [extra.otherOrganization, extra.sale, extra.posSalesOrder, extra.posInvoice, extra.quote, extra.posOrderLine, extra.posInvoiceLine],
+    ));
+    await expectRejected('POS line inserted for another product', '23503', () => client.query(
+      `INSERT INTO pos_sale_lines (id, organization_id, product_code, pos_sale_id, sales_order_id, invoice_id, line_index, pricing_quote_id, sales_order_line_id, invoice_line_id)
+       VALUES ('c4000000-0000-4000-8000-000000000077', $1, 'ZAMUREK', $2, $3, $4, 2, $5, $6, $7)`,
+      [ids.organization, extra.sale, extra.posSalesOrder, extra.posInvoice, extra.quote, 'c4000000-0000-4000-8000-000000000078', 'c4000000-0000-4000-8000-000000000079'],
+    ));
+    await expectRejected('duplicate POS tender', '23505', () => client.query(
+      `INSERT INTO pos_sale_tenders (id, organization_id, product_code, pos_sale_id, method, currency, amount_tendered, amount_applied, change_due)
+       VALUES ('c4000000-0000-4000-8000-000000000057', $1, 'MONARQUE_CONNECT', $2, 'CASH', 'USD', 1, 1, 0)`,
+      [ids.organization, extra.sale],
+    ));
+    await expectRejected('POS tender amounts differ from confirmed sale', '23514', () => client.query(
+      `INSERT INTO pos_sale_tenders (id, organization_id, product_code, pos_sale_id, method, currency, amount_tendered, amount_applied, change_due)
+       VALUES ('c4000000-0000-4000-8000-000000000064', $1, 'MONARQUE_CONNECT', $2, 'CASH', 'USD', 2, 1, 1)`,
+      [ids.organization, extra.sale],
+    ));
+    await expectRejected('cash movement inserted with a different session', '23503', () => client.query(
+      `INSERT INTO cash_movements (id, organization_id, establishment_id, cash_account_id, product_code, cash_session_id, pos_sale_id, direction, amount, currency, occurred_at, reason, source_type, source_id, created_by_user_id)
+       VALUES ('c4000000-0000-4000-8000-000000000084', $1, $2, $3, 'MONARQUE_CONNECT', 'c4000000-0000-4000-8000-000000000065', $4, 'IN', 1, 'USD', now(), 'invalid C4 session proof', 'PAYMENT_RECORD', $5, $6)`,
+      [ids.organization, ids.establishment, ids.cashAccount, extra.sale2, extra.posPayment2, ids.user],
+    ));
+    await expectRejected('POS cash movement amount differs from net applied amount', '23514', () => client.query(
+      `INSERT INTO cash_movements (id, organization_id, establishment_id, cash_account_id, product_code, cash_session_id, pos_sale_id, direction, amount, currency, occurred_at, reason, source_type, source_id, created_by_user_id)
+       VALUES ('c4000000-0000-4000-8000-000000000085', $1, $2, $3, 'MONARQUE_CONNECT', $4, $5, 'IN', 2, 'USD', now(), 'invalid C4 net amount proof', 'PAYMENT_RECORD', $6, $7)`,
+      [ids.organization, ids.establishment, ids.cashAccount, extra.session, extra.sale2, extra.posPayment2, ids.user],
+    ));
+    await expectRejected('POS cash movement source differs from canonical payment', '23503', () => client.query(
+      `INSERT INTO cash_movements (id, organization_id, establishment_id, cash_account_id, product_code, cash_session_id, pos_sale_id, direction, amount, currency, occurred_at, reason, source_type, source_id, created_by_user_id)
+       VALUES ('c4000000-0000-4000-8000-000000000086', $1, $2, $3, 'MONARQUE_CONNECT', $4, $5, 'IN', 1, 'USD', now(), 'invalid C4 source proof', 'PAYMENT_RECORD', 'c4000000-0000-4000-8000-000000000063', $6)`,
+      [ids.organization, ids.establishment, ids.cashAccount, extra.session, extra.sale2, ids.user],
+    ));
+    await expectRejected('inventory movement inserted against another product line', '23503', () => client.query(
+      `INSERT INTO inventory_movements (id, organization_id, establishment_id, warehouse_id, product_code, pos_sale_line_id, item_id, movement_type, source_type, quantity_delta, occurred_at, created_by_user_id)
+       VALUES ('c4000000-0000-4000-8000-000000000075', $1, $2, $3, 'ZAMUREK', $4, $5, 'SALE_OUT', 'SALE', -1, now(), $6)`,
+      [ids.organization, ids.establishment, ids.warehouse, extra.saleLine, ids.item, ids.user],
+    ));
 
     await expectRejected('second open session for the same physical account', '23505', () => insertSession({
       id: 'c4000000-0000-4000-8000-000000000031', terminalId: extra.terminal2, cashAccountId: ids.cashAccount, operatorUserId: extra.user,
@@ -343,6 +516,7 @@ async function structuralProof(databaseUrl) {
       'metric_snapshots', 'insight_alerts', 'external_identities', 'external_identity_link_challenges',
       'measure_units', 'currency_definitions', 'item_variants', 'commercial_offers', 'catalog_command_receipts',
       'commercial_price_versions', 'pricing_policy_versions', 'tax_policy_versions',
+      'pos_sales', 'pos_sale_lines', 'pos_sale_tenders',
     ];
     const projectionTables = ['metric_snapshots', 'insight_alerts'];
     const tables = await pool.query(
@@ -398,6 +572,56 @@ async function structuralProof(databaseUrl) {
       'cash_movements_product_code_fkey', 'inventory_movements_product_code_fkey',
       'invoices_source_order_product_fkey', 'payment_records_invoice_product_fkey', 'payment_records_reversal_product_fkey',
     ]) if (!validatedProductConstraintNames.has(required)) throw new Error(`Missing validated C4 product provenance constraint ${required}`);
+
+    const posConstraints = await pool.query(
+      `SELECT conname, contype, convalidated FROM pg_constraint
+       WHERE conname = ANY($1::text[])`,
+      [[
+        'pos_sales_terminal_scope_fkey', 'pos_sales_session_scope_fkey', 'pos_sales_order_scope_fkey',
+        'pos_sales_invoice_scope_fkey', 'pos_sales_payment_invoice_scope_fkey',
+        'pos_sale_lines_sale_documents_scope_fkey', 'pos_sale_lines_quote_scope_fkey',
+        'pos_sale_lines_order_line_scope_fkey', 'pos_sale_lines_invoice_line_scope_fkey',
+        'pos_sale_tenders_sale_scope_fkey', 'cash_movements_pos_sale_scope_fkey', 'cash_movements_pos_sale_payment_fkey',
+        'inventory_movements_pos_sale_line_scope_fkey', 'pos_sales_amounts_check',
+        'pos_sale_tenders_amounts_check', 'inventory_movements_pos_sale_line_semantics_check',
+      ]],
+    );
+    const posConstraintNames = new Set(posConstraints.rows
+      .filter((row) => row.contype !== 'f' || row.convalidated)
+      .map((row) => row.conname));
+    for (const required of [
+      'pos_sales_terminal_scope_fkey', 'pos_sales_session_scope_fkey', 'pos_sales_order_scope_fkey',
+      'pos_sales_invoice_scope_fkey', 'pos_sales_payment_invoice_scope_fkey',
+      'pos_sale_lines_sale_documents_scope_fkey', 'pos_sale_lines_quote_scope_fkey',
+      'pos_sale_lines_order_line_scope_fkey', 'pos_sale_lines_invoice_line_scope_fkey',
+      'pos_sale_tenders_sale_scope_fkey', 'cash_movements_pos_sale_scope_fkey', 'cash_movements_pos_sale_payment_fkey',
+      'inventory_movements_pos_sale_line_scope_fkey', 'pos_sales_amounts_check',
+      'pos_sale_tenders_amounts_check', 'inventory_movements_pos_sale_line_semantics_check',
+    ]) if (!posConstraintNames.has(required)) throw new Error(`Missing validated C4 POS constraint ${required}`);
+    const posTriggers = await pool.query(
+      `SELECT c.relname AS table_name, t.tgname, pg_get_functiondef(t.tgfoid) AS function_definition
+       FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
+       WHERE c.relname = ANY($1::text[]) AND NOT t.tgisinternal`,
+      [['pos_sales', 'pos_sale_tenders', 'cash_movements']],
+    );
+    if (!posTriggers.rows.some((row) => row.table_name === 'pos_sales' && row.tgname === 'pos_sales_payment_amount_guard' && row.function_definition.includes('must match its canonical cash payment amount and currency')) ||
+        !posTriggers.rows.some((row) => row.table_name === 'pos_sale_tenders' && row.tgname === 'pos_sale_tenders_amount_guard' && row.function_definition.includes('must match the confirmed sale amounts and currency')) ||
+        !posTriggers.rows.some((row) => row.table_name === 'cash_movements' && row.tgname === 'cash_movements_pos_sale_net_amount_guard' && row.function_definition.includes('must equal the net applied sale amount'))) {
+      throw new Error('C4 POS sale/tender/payment/net cash amount guards are missing');
+    }
+    const posIndexes = await pool.query(
+      `SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND tablename = ANY($1::text[])`,
+      [['pos_sales', 'pos_sale_lines', 'pos_sale_tenders', 'cash_movements', 'inventory_movements']],
+    );
+    const posIndexNames = new Set(posIndexes.rows.map((row) => row.indexname));
+    for (const required of [
+      'pos_sales_org_product_idempotency_key', 'pos_sales_order_once_key', 'pos_sales_invoice_once_key',
+      'pos_sales_order_relation_key', 'pos_sales_invoice_relation_key',
+      'pos_sales_payment_once_key', 'pos_sales_payment_scope_invoice_key', 'pos_sale_lines_sale_line_index_key', 'pos_sale_lines_order_line_once_key',
+      'pos_sale_lines_invoice_line_once_key', 'pos_sale_lines_order_relation_key', 'pos_sale_lines_invoice_relation_key',
+      'pos_sale_tenders_one_per_sale_key', 'cash_movements_pos_sale_session_once_key',
+      'cash_movements_pos_sale_payment_once_key', 'inventory_movements_pos_sale_line_once_key',
+    ]) if (!posIndexNames.has(required)) throw new Error(`Missing C4 POS uniqueness/scope index ${required}`);
 
     const policyStructures = await pool.query(
       `SELECT conname AS name FROM pg_constraint WHERE conrelid = ANY($1::regclass[])
@@ -755,7 +979,7 @@ try {
   await verifyLegacyLedgerProductProvenance(databaseUrls.c4Upgrade, legacyLedgerIds);
   await verifyCashSessionSchema(databaseUrls.c4Upgrade, legacyLedgerIds);
 
-  console.log(`Phase 10A.5 migration proof passed: empty database (${migrationDirectories.length} migrations), Phase 9.6 upgrade, C1 main upgrade, and pre-C4 main upgrade containing synthetic historical sales/invoice/payment/cash/inventory rows; C4 product provenance/defaults and same-product PostgreSQL constraints; C4.2b POS terminal/session scopes, currency binding, closure checks, open-session concurrency constraints and CashMovement session linkage; product catalog/backfill, scoped entitlements, identity registry/challenges and immutability, exact C3 measure/currency registries, tenant-scoped catalog and pricing policy constraints/idempotency/immutability, audit enum values, projection constraints, idempotent seed, and historical source-row preservation verified.`);
+  console.log(`Phase 10A.5 migration proof passed: empty database (${migrationDirectories.length} migrations), Phase 9.6 upgrade, C1 main upgrade, and pre-C4 main upgrade containing synthetic historical sales/invoice/payment/cash/inventory rows; C4 product provenance/defaults and same-product PostgreSQL constraints; C4.2b POS terminal/session scopes, currency binding, closure checks, open-session concurrency constraints, CashMovement session linkage, and C4.2b.2 POS sale/line/tender constraints with valid and rejected cross-scope ledger links; product catalog/backfill, scoped entitlements, identity registry/challenges and immutability, exact C3 measure/currency registries, tenant-scoped catalog and pricing policy constraints/idempotency/immutability, audit enum values, projection constraints, idempotent seed, and historical source-row preservation verified.`);
 } finally {
   await dropDatabase(adminPool, databaseNames.empty);
   await dropDatabase(adminPool, databaseNames.upgrade);

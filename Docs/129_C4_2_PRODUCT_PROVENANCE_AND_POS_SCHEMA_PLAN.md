@@ -1,6 +1,6 @@
 # C4.2 — Provenance produit et schéma POS : plan et preuves de tranche
 
-**Statut au 15/11/2026 : C4.2a — provenance des ledgers livrée par PR #193; C4.2b.1 — modèles de terminaux/sessions et lien CashMovement en cours dans la PR #195; C4.2b.2 — reçus POS/lignes/tenders et lien Inventory planifiés.** La CI complète de la PR [run 43650452436](https://github.com/jupi-z/Monarque-Connect/actions/runs/43650452436) a réussi sur le head `bc773121087a205a0644e3c40bd39f0e91a76493`. La CI post-fusion [run 43651147283](https://github.com/jupi-z/Monarque-Connect/actions/runs/43651147283) a réussi sur `main@e6aa2a253cd3fbeebbb4e3e6ca3d21d43f0fe12a`.
+**Statut au 15/11/2026 : C4.2a — provenance des ledgers livrée par PR #193; C4.2b.1 — terminaux, sessions et lien CashMovement livrés par PR #195; C4.2b.2 — schéma POS proposé par PR #196, fusion en attente.** PR #193 : CI [run 43650452436](https://github.com/jupi-z/Monarque-Connect/actions/runs/43650452436) réussie sur `bc773121087a205a0644e3c40bd39f0e91a76493`; CI post-fusion [run 43651147283](https://github.com/jupi-z/Monarque-Connect/actions/runs/43651147283) réussie sur `main@e6aa2a253cd3fbeebbb4e3e6ca3d21d43f0fe12a`. PR #195 : CI finale [run 43654864054](https://github.com/jupi-z/Monarque-Connect/actions/runs/43654864054) réussie sur `3b45a0b001c9b0c6855426edeb83b526d2db157e`; CI post-fusion [run 43655664637](https://github.com/jupi-z/Monarque-Connect/actions/runs/43655664637) réussie sur `main@e1eb152fed9dec28add0a6aa0e511e46c1f7c4e2`. PR #196 : migration proof et CI complète réussies sur le code SHA `79fc8f4cf81963424578fc97feb3f5d315cf4552` (run [43661999712](https://github.com/jupi-z/Monarque-Connect/actions/runs/43661999712)); vérification post-fusion encore en attente. Les échecs antérieurs sur #196 ont révélé des fixtures qui réutilisaient des écritures de ledgers ou les modifiaient; elles ont été isolées ou remplacées par des insertions invalides, sans changer les gardes métier.
 **Contrat parent :** C4.1 fusionné par PR #191 au `main@dc41dd3eaa8e11ead45502ac9752b5e78c948c43`; CI post-fusion [run 43643293201](https://github.com/jupi-z/Monarque-Connect/actions/runs/43643293201) réussie.  
 **Suivi :** [issue #190](https://github.com/jupi-z/Monarque-Connect/issues/190).  
 **Normes :** [Docs/128](128_C4_POS_TRANSACTION_CONTRACT.md), [Docs/114](114_PHASE_10A5_BOUNDARY_INVARIANTS.md), D-02 et D-04.
@@ -65,7 +65,7 @@ La base impose au plus une session ouverte à la fois par compte physique, par t
 - `PosSaleLine` relie une `PricingQuote` non expirée/non révoquée et son offre/article, la ligne `SalesOrderLine`, la ligne `InvoiceLine` et, si l'article est suivi, le mouvement de stock correspondant. Les références sont contraintes à partager tenant et produit. Les valeurs financières acceptées sont déjà snapshottées dans Sales/Invoice et restent expliquées par la quote C3 immuable.
 - `PosSaleTender` conserve le moyen et les montants du tender. La première tranche n'accepte que `CASH`, un tender par vente et une seule devise; le modèle reste extensible sans autoriser des paiements mixtes dans le runtime V1.
 
-**C4.2b.2** ajoutera `CashMovement.posSaleId` unique lorsqu'il est non nul, lié à une `PosSale` du même tenant/produit, ainsi que `InventoryMovement.posSaleLineId` lié à la ligne POS du même tenant/produit. Ces références additionnelles ne remplaceront pas les sources de mouvement existantes.
+**C4.2b.2** ajoute les tables de reçu POS, lignes et tender, puis `CashMovement.posSaleId` lié au même tenant/produit/session/devise et au `PaymentRecord` source exact. Des gardes PostgreSQL imposent l'égalité entre le montant appliqué et le paiement canonique, entre le tender et le reçu, puis entre le mouvement net de caisse et le montant appliqué. `InventoryMovement.posSaleLineId` est lié à une ligne du même tenant/produit, avec une écriture `SALE_OUT` négative. Ces références ne remplacent pas les sources canoniques existantes.
 
 Les tables POS sont append-only après la confirmation transactionnelle. Les corrections et remboursements ultérieurs sont des écritures compensatoires des domaines Payment/Cash/Inventory, sans modification ou suppression du reçu POS confirmé. Les triggers d'immuabilité éventuels seront ajoutés avec la commande métier qui définit précisément quelles colonnes peuvent évoluer pendant les transitions de session; aucune transition métier ne sera cachée dans cette migration.
 
@@ -100,7 +100,8 @@ Les tables d'orchestration vides peuvent être créées dans une migration disti
 - **C4.2a, PR #193 :** `prisma validate` et génération ; migration depuis une base vide ; upgrade de la baseline historique supportée ;
 - test PostgreSQL prouvant le backfill `MONARQUE_CONNECT` sur des ordres, factures, paiements, cash et mouvements de stock existants ;
 - insertion de produit inconnu rejetée par FK ; divergence produit facture/commande et paiement/facture rejetée ; IDs, montants, devise et réponses legacy inchangés ;
-- **C4.2b, avant fusion :** refus PostgreSQL des liens POS inter-tenant/inter-produit et des sessions ouvertes en doublon par compte/terminal/opérateur ;
+- **C4.2b.1, PR #195 :** refus PostgreSQL des sessions ouvertes en doublon par compte/terminal/opérateur, des liens session/terminal/produit/devise incompatibles et du rattachement CashMovement invalide; CI PR et post-fusion réussies (runs #43654864054 et #43655664637) ;
+- **C4.2b.2, PR #196 :** insertion PostgreSQL d'un graphe POS valide, puis refus des liens inter-tenant/inter-produit, des montants tender/paiement/caisse divergents, des doublons de tender, des liens CashMovement session/devise/source hors scope et des liens InventoryMovement vers une autre ligne/produit ; migrations depuis base vide et upgrades historiques vérifiés par CI #43661999712 sur le SHA `79fc8f4cf81963424578fc97feb3f5d315cf4552` ;
 - tests de reprise des backfills, index et contraintes, plus intégrité Outbox/audit historiques ;
 - contrats OpenAPI historiques, tests Sales/Cash/Inventory/Billing et tests de scope C1/C2 ;
 - CI GitHub-hosted complète sur chaque PR puis sur le commit fusionné. Pour C4.2a, la CI PR et la CI post-fusion sont vertes (runs #43650452436 et #43651147283).
@@ -114,8 +115,8 @@ Les migrations C4.2 ne prouvent ni une transaction POS de bout en bout ni la cl�
 | C4.1 contrat et OpenAPI proposée | FROZEN; PR #191 et CI post-fusion vérifiées |
 | C4.2a — provenance produit des cinq ledgers | LIVRÉ par PR #193, merge `e6aa2a253cd3fbeebbb4e3e6ca3d21d43f0fe12a`; CI PR et post-merge réussies |
 | Plan des modèles/contraintes POS C4.2b | DÉFINI dans ce document |
-| C4.2b.1 — Terminaux, sessions et scope CashMovement | PR #195; CI NOT RUN; aucune commande runtime |
-| C4.2b.2 — Reçu POS, lignes, tenders et scope Inventory | NOT STARTED |
+| C4.2b.1 — Terminaux, sessions et scope CashMovement | LIVRÉ par PR #195; head `3b45a0b001c9b0c6855426edeb83b526d2db157e`; merge `e1eb152fed9dec28add0a6aa0e511e46c1f7c4e2`; CI PR #43654864054 et post-fusion #43655664637 réussies |
+| C4.2b.2 — Reçu POS, lignes, tenders et scope Inventory | PR #196 ouverte; CI complète et preuves PostgreSQL réussies sur le code SHA `79fc8f4cf81963424578fc97feb3f5d315cf4552` (run #43661999712); fusion et CI post-fusion en attente |
 | Services runtime POS | NOT STARTED |
-| Tests PostgreSQL POS C4.2b | NOT RUN |
+| Tests PostgreSQL POS C4.2b | Réussis via la CI GitHub-hosted #43661999712 sur le code SHA `79fc8f4cf81963424578fc97feb3f5d315cf4552`; répétition CI post-fusion requise |
 | Paiement PSP réel, fiscalité officielle, production | NON CONFIGURÉS / GATES EXTERNES |
