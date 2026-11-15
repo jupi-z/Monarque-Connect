@@ -1,4 +1,4 @@
-import { Body, Controller, Headers, HttpCode, Param, Post, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Headers, Param, Post, Res, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
 import { AuthGuard } from '../auth/auth.guard.js';
 import { CurrentPrincipal } from '../auth/auth.decorators.js';
@@ -18,10 +18,9 @@ export class PosSaleController {
     @Param('organizationId') organizationId: string,
     @Headers('idempotency-key') key: string | undefined,
     @Body() input: ConfirmPosSaleDto,
-    @Res({ passthrough: true }) response: Response,
-  ): Promise<Record<string, unknown>> {
+    @Res() response: Response,
+  ): Promise<void> {
     const result = await this.sales.confirm(principal, organizationId, input, key);
-    response.status(result.replayed ? 200 : 201);
-    return result.sale;
+    response.status(result.replayed ? 200 : 201).json(result.sale);
   }
 }
