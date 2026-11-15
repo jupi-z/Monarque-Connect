@@ -2205,7 +2205,7 @@ model CashMovement {
   cashSession         CashSession?                 @relation(fields: [cashSessionId, organizationId, establishmentId, productCode, cashAccountId, currency], references: [id, organizationId, establishmentId, productCode, cashAccountId, currency], onDelete: Restrict, map: "cash_movements_session_scope_fkey")
   posSale             PosSale?                     @relation("PosSaleSessionCashMovement", fields: [posSaleId, organizationId, productCode, cashSessionId, currency], references: [id, organizationId, productCode, cashSessionId, currency], onDelete: Restrict, map: "cash_movements_pos_sale_scope_fkey")
   posSalePayment      PosSale?                     @relation("PosSalePaymentCashMovement", fields: [posSaleId, organizationId, productCode, sourceId], references: [id, organizationId, productCode, paymentRecordId], onDelete: Restrict, map: "cash_movements_pos_sale_payment_fkey")
-  posRefund            PosRefund?                   @relation("PosRefundCashMovement")
+  posRefund            PosRefund[]                  @relation("PosRefundCashMovement")
   createdByUser       User                         @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
   correctedMovement   CashMovement?                @relation("CashMovementCorrection", fields: [correctedMovementId, organizationId], references: [id, organizationId], onDelete: Restrict)
   correction          CashMovement?                @relation("CashMovementCorrection")
@@ -3140,7 +3140,7 @@ model PaymentRecord {
   reversals        PaymentRecord[]     @relation("PaymentReversal")
   posSale          PosSale?             @relation("PosSalePaymentRecord")
   posRefundOriginal PosRefund[]          @relation("PosRefundOriginalPayment")
-  posRefundReversal PosRefund?           @relation("PosRefundReversalPayment")
+  posRefundReversal PosRefund[]          @relation("PosRefundReversalPayment")
 
   @@unique([id, organizationId])
   @@unique([id, organizationId, productCode], map: "payment_records_id_org_product_key")

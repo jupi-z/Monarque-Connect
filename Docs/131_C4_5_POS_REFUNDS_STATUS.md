@@ -24,7 +24,7 @@
 
 ## Gates de preuve
 
-À ce stade, aucune validation locale lourde n'a été exécutée en raison de la contrainte thermique du poste. Le statut des tests décrits ci-dessus est `NOT_RUN` tant qu'un run GitHub-hosted complet ne les a pas effectivement exécutés. C4.5 ne sera marqué `TESTED` qu'après CI verte sur le SHA final de PR, puis validation post-fusion sur `main`.
+À ce stade, aucune validation locale lourde n'a été exécutée en raison de la contrainte thermique du poste. La première CI GitHub-hosted [run 43719346730](https://github.com/jupi-z/Monarque-Connect/actions/runs/43719346730) a échoué à `Prisma validate`: deux relations inverses étaient mal déclarées en 1–1. Le défaut est corrigé en 1–N côté Prisma; les contraintes uniques métier en base restent inchangées. Le run échoué reste dans l'historique et ne compte pas comme validation. C4.5 ne sera marqué `TESTED` qu'après CI verte sur le SHA final de PR, puis validation post-fusion sur `main`.
 
 À vérifier avant fusion : génération/validation Prisma, lint, typecheck, preuves de migration depuis zéro et historiques, OpenAPI/contrats, tests PostgreSQL/E2E, build, smoke HTTP et cleanup des ressources. Réparer tout échec à sa cause, sans affaiblir les assertions.
 
