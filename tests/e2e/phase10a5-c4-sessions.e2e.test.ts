@@ -262,6 +262,10 @@ describe('C4.3 POS terminal and cash-session HTTP E2E', () => {
     await expect(prisma.posSale.count({ where: { organizationId } })).resolves.toBe(countsAfterSale.posSales + 1);
     await expect(prisma.paymentRecord.count({ where: { organizationId } })).resolves.toBe(countsAfterSale.payments + 1);
     await expect(prisma.cashMovement.count({ where: { organizationId, cashSessionId: session.id } })).resolves.toBe(countsAfterSale.cash + 1);
+    const stockAfterConcurrentSale = await prisma.inventoryBalance.findUniqueOrThrow({ where: {
+      organizationId_warehouseId_itemId: { organizationId, warehouseId: warehouse.id, itemId: item.id },
+    } });
+    expect(stockAfterConcurrentSale.quantity.toFixed(6)).toBe('0.750000');
 
     const oversizedQuote = bodyOf<{ id: string }>(await request(server()).post(`/api/v1/organizations/${organizationId}/pricing/quotes`)
       .set('Authorization', `Bearer ${token}`).set('Idempotency-Key', `c4-pos-stock-shortage-quote-${suffix}`)
@@ -318,7 +322,8 @@ describe('C4.3 POS terminal and cash-session HTTP E2E', () => {
     const refundCash = await prisma.cashMovement.findUniqueOrThrow({ where: { id: refund.cashMovementId } });
     expect(refundCash).toMatchObject({ direction: 'OUT', cashSessionId: refundSession.id, sourceType: 'PAYMENT_RECORD', sourceId: refund.reversalPaymentRecordId });
     expect(refundCash.amount.toFixed(4)).toBe('5900.0000');
-    expect((await prisma.inventoryBalance.findUniqueOrThrow({ where: { organizationId_warehouseId_itemId: { organizationId, warehouseId: warehouse.id, itemId: item.id } } })).quantity.toFixed(6)).toBe('1.000000');
+    // Only the original sale is refunded; the concurrent sale still consumes 0.125 kg.
+    expect((await prisma.inventoryBalance.findUniqueOrThrow({ where: { organizationId_warehouseId_itemId: { organizationId, warehouseId: warehouse.id, itemId: item.id } } })).quantity.toFixed(6)).toBe('0.875000');
     expect(await prisma.posRefund.count({ where: { organizationId, posSaleId: sale.id } })).toBe(1);
     expect(await prisma.posRefundLine.count({ where: { organizationId, posRefundId: refund.id } })).toBe(1);
     expect(await prisma.auditEvent.count({ where: { organizationId, targetType: 'PosSale', targetId: sale.id, action: 'POS_SALE_REFUNDED' } })).toBe(1);
