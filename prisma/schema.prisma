@@ -3655,6 +3655,7 @@ model CommercialDocumentRenderJob {
   @@unique([id, organizationId])
   @@unique([organizationId, createdByUserId, idempotencyKeyHash], map: "commercial_document_render_jobs_actor_idempotency_key")
   @@unique([organizationId, sourceType, sourceId, documentType, format, templateVersion, snapshotHash], map: "commercial_document_render_jobs_source_snapshot_key")
+  @@unique([documentId, organizationId, establishmentId], map: "commercial_document_render_jobs_document_scope_key")
   @@index([organizationId, status, createdAt, id], map: "commercial_document_render_jobs_status_idx")
   @@map("commercial_document_render_jobs")
 }

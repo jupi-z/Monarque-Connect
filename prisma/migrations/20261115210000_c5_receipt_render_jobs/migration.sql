@@ -73,6 +73,8 @@ CREATE UNIQUE INDEX "commercial_document_render_jobs_source_snapshot_key"
   ON "commercial_document_render_jobs"("organization_id", "source_type", "source_id", "document_type", "format", "template_version", "snapshot_hash");
 CREATE UNIQUE INDEX "commercial_document_render_jobs_document_id_key"
   ON "commercial_document_render_jobs"("document_id");
+CREATE UNIQUE INDEX "commercial_document_render_jobs_document_scope_key"
+  ON "commercial_document_render_jobs"("document_id", "organization_id", "establishment_id");
 CREATE INDEX "commercial_document_render_jobs_status_idx"
   ON "commercial_document_render_jobs"("organization_id", "status", "created_at", "id");
 
