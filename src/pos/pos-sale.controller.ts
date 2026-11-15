@@ -12,7 +12,6 @@ export class PosSaleController {
   constructor(private readonly sales: PosSaleService) {}
 
   @Post('confirm')
-  @HttpCode(201)
   async confirm(
     @CurrentPrincipal() principal: AuthPrincipal,
     @Param('organizationId') organizationId: string,
