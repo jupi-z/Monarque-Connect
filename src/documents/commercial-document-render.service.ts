@@ -79,7 +79,7 @@ export class CommercialDocumentRenderService {
         id, organizationId, establishmentId: snapshot.establishmentId, createdByUserId: principal.userId,
         sourceType, sourceId, productCode: PRODUCT, documentType: 'RECEIPT', format: normalized.format,
         locale: normalized.locale, templateVersion: TEMPLATE, snapshotVersion: snapshot.version,
-        snapshotJson: snapshot as unknown as Prisma.InputJsonValue, snapshotHash, idempotencyKeyHash: keyHash,
+        snapshotJson: snapshot, snapshotHash, idempotencyKeyHash: keyHash,
         inputHash, status: 'REQUESTED',
       } });
       await tx.auditEvent.create({ data: {

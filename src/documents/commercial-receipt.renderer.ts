@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import fontkit from '@pdf-lib/fontkit';
-import { PDFDocument, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
+import { PDFDocument, rgb, type PDFFont } from 'pdf-lib';
 
 export type CommercialReceiptFormat = 'A4' | 'THERMAL_58' | 'THERMAL_80';
 export type CommercialReceiptLineV1 = {
@@ -52,7 +52,11 @@ const labels = {
 } as const;
 
 function assertText(value: unknown, field: string, maximum = MAX_LABEL_LENGTH): asserts value is string {
-  if (typeof value !== 'string' || value.trim().length === 0 || value.length > maximum || /[\u0000-\u0008\u000B\u000C\u000E-\u001F]/u.test(value)) {
+  const containsControl = typeof value === 'string' && [...value].some((character) => {
+    const code = character.charCodeAt(0);
+    return code <= 8 || (code >= 11 && code <= 12) || (code >= 14 && code <= 31);
+  });
+  if (typeof value !== 'string' || value.trim().length === 0 || value.length > maximum || containsControl) {
     throw new Error(`Invalid commercial receipt snapshot: ${field}`);
   }
 }
