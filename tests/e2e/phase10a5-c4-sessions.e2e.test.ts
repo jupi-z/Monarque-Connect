@@ -422,7 +422,7 @@ describe('C4.3 POS terminal and cash-session HTTP E2E', () => {
     vi.spyOn(storage, 'writeUpload').mockRejectedValueOnce(new Error('synthetic storage interruption'));
     await request(server()).post(saleReceiptRoute).set('Authorization', `Bearer ${token}`).set('Idempotency-Key', failedReceiptKey)
       .send({ format: 'THERMAL_58', locale: 'fr-CD' }).expect(503);
-    const retryableJob = await prisma.commercialDocumentRenderJob.findFirstOrThrow({ where: { organizationId, sourceId: sale.id, idempotencyKeyHash: createHash('sha256').update(failedReceiptKey).digest('hex') } });
+    const retryableJob = await prisma.commercialDocumentRenderJob.findFirstOrThrow({ where: { organizationId, sourceId: sale.id, idempotencyKeyHash: createHash('sha256').update(JSON.stringify(failedReceiptKey)).digest('hex') } });
     expect(retryableJob).toMatchObject({ status: 'RETRYABLE', attemptCount: 1 });
     expect(retryableJob.documentId).toBeTruthy();
     await expect(prisma.document.findFirstOrThrow({ where: { id: retryableJob.documentId!, organizationId }, select: { status: true } }))
