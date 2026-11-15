@@ -234,13 +234,13 @@ export class PosSaleService {
       return { replayed: false, sale };
     } catch (error) {
       if (this.isUniqueViolation(error)) {
-        const replay = await this.tryResolveConcurrentReplay(principal, organizationId, input.productCode as ProductCode, keyToken, inputHash);
+        const replay = await this.tryResolveConcurrentReplay(principal, organizationId, productCode, keyToken, inputHash);
         if (replay) return { replayed: true, sale: replay };
         throw error;
       }
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034') {
         const replay = await this.tryResolveConcurrentReplay(
-          principal, organizationId, input.productCode as ProductCode, keyToken, inputHash,
+          principal, organizationId, productCode, keyToken, inputHash,
         );
         if (replay) return { replayed: true, sale: replay };
         throw new ConflictException('POS sale conflicted with a concurrent transaction; retry with the same idempotency key');
