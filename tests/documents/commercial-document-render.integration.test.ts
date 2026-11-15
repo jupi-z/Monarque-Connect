@@ -29,6 +29,7 @@ describe('C5 commercial render persistence', () => {
 
   afterAll(async () => {
     if (organizationId) {
+      await prisma.commercialDocumentRenderJob.deleteMany({ where: { organizationId } });
       await prisma.commercialDocumentRender.deleteMany({ where: { organizationId, revision: 2 } });
       await prisma.commercialDocumentRender.deleteMany({ where: { organizationId } });
       await prisma.document.deleteMany({ where: { organizationId } });
