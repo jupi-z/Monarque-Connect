@@ -21,7 +21,7 @@ Contrat : [Docs/133](133_C5_COMMERCIAL_DOCUMENTS_CONTRACT.md).
 |---|---|---|
 | C5.1 Contrat/OpenAPI | `DONE` | PR #205 fusionnée, CI PR #43741502527 et post-fusion #43742193273 réussies |
 | C5.2 Stockage persistant | `DONE` | Adaptateur S3-compatible, checksum, reprise idempotente, métadonnées append-only et tests PostgreSQL/S3 éphémère; PR #206 et CI PR/post-fusion dans Docs/135 |
-| C5.3 Rendus | `PLANNED` | Reçus commerciaux PDF A4/58/80 mm depuis snapshots C4 immuables |
+| C5.3 Rendus | `IN_PROGRESS` | Renderer PDF, snapshots POS, jobs idempotents, routes et tests; CI PR #208 réussie sur `1656ca5a27295371ad6f587333b2bfa88d311f75` (run #43767808431); fusion et CI post-fusion encore requises |
 | C5.4 Durcissement/clôture | `PLANNED` | PostgreSQL/E2E/concurrence, migrations, CI post-fusion et preuves |
 
 ## Limites/gates externes

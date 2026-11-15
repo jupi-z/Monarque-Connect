@@ -1,5 +1,5 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { generateKeyPair, randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { createHash, generateKeyPair, randomUUID } from 'node:crypto';
 import { promisify } from 'node:util';
 import { exportPKCS8, exportSPKI } from 'jose';
 import { Test } from '@nestjs/testing';
@@ -11,6 +11,7 @@ import { AppModule } from '../../src/app.module.js';
 import { PrismaService } from '../../src/database/prisma.service.js';
 import { ProblemDetailsFilter } from '../../src/http/problem-details.filter.js';
 import { seedReferenceData } from '../../prisma/seed.js';
+import { STORAGE_ADAPTER, type StorageAdapter } from '../../src/documents/storage-adapter.js';
 
 const password = 'correct horse battery staple';
 const generateKeyPairAsync = promisify(generateKeyPair);
@@ -378,6 +379,116 @@ describe('C4.3 POS terminal and cash-session HTTP E2E', () => {
       .send(successfulRefundCommand).expect(409);
     expect(await prisma.posRefund.count({ where: { organizationId, posSaleId: sale.id } })).toBe(1);
     expect(await prisma.paymentRecord.count({ where: { organizationId, invoiceId: sale.invoiceId } })).toBe(2);
+
+    // Later catalogue/organization edits must not rewrite the presentation
+    // already captured by the confirmed sale and its invoice lines.
+    const salePresentation = await prisma.posSale.findUniqueOrThrow({ where: { id: sale.id }, select: { sellerNameSnapshot: true } });
+    await prisma.organization.update({ where: { id: organizationId }, data: { name: 'Renamed after sale' } });
+    await prisma.establishment.update({ where: { id: establishmentId }, data: { name: 'Renamed site after sale' } });
+    await prisma.item.update({ where: { id: item.id }, data: { name: 'Renamed item after sale' } });
+
+    const saleReceiptRoute = `/api/v1/organizations/${organizationId}/pos/sales/${sale.id}/receipt`;
+    const saleReceiptKey = `c5-sale-receipt-${suffix}`;
+    await request(server()).post(saleReceiptRoute).set('Idempotency-Key', saleReceiptKey)
+      .send({ format: 'A4', locale: 'fr-CD' }).expect(401);
+    const saleReceiptResponse = await request(server()).post(saleReceiptRoute).set('Authorization', `Bearer ${token}`)
+      .set('Idempotency-Key', saleReceiptKey).send({ format: 'A4', locale: 'fr-CD' }).expect(201);
+    const saleReceipt = bodyOf<{ document: { id: string; status: string; checksumSha256: string; byteSize: string; mediaType: string }; replayed: boolean }>(saleReceiptResponse);
+    expect(saleReceipt).toMatchObject({ replayed: false, document: { status: 'AVAILABLE', mediaType: 'application/pdf' } });
+    expect(BigInt(saleReceipt.document.byteSize)).toBeGreaterThan(0n);
+    const saleRender = await prisma.commercialDocumentRender.findFirstOrThrow({ where: { documentId: saleReceipt.document.id, organizationId } });
+    expect(saleRender.snapshotJson).toMatchObject({ sellerName: salePresentation.sellerNameSnapshot, establishmentName: 'Main site', lines: [{ description: 'C4 POS kilogram item' }] });
+    const saleReceiptContent = await request(server()).get(`/api/v1/organizations/${organizationId}/documents/${saleReceipt.document.id}/content`)
+      .set('Authorization', `Bearer ${token}`).buffer(true).parse(binaryParser).expect(200);
+    const saleReceiptBytes = saleReceiptContent.body as Buffer;
+    expect(saleReceiptBytes.subarray(0, 5).toString()).toBe('%PDF-');
+    expect(createHash('sha256').update(saleReceiptBytes).digest('hex')).toBe(saleReceipt.document.checksumSha256);
+    const saleReceiptReplay = await request(server()).post(saleReceiptRoute).set('Authorization', `Bearer ${token}`)
+      .set('Idempotency-Key', saleReceiptKey).send({ format: 'A4', locale: 'fr-CD' }).expect(200);
+    expect(bodyOf<{ document: { id: string }; replayed: boolean }>(saleReceiptReplay)).toMatchObject({ document: { id: saleReceipt.document.id }, replayed: true });
+    await request(server()).post(saleReceiptRoute).set('Authorization', `Bearer ${token}`).set('Idempotency-Key', saleReceiptKey)
+      .send({ format: 'THERMAL_80', locale: 'fr-CD' }).expect(409);
+    await request(server()).post(`/api/v1/organizations/${otherOrganizationId}/pos/sales/${sale.id}/receipt`)
+      .set('Authorization', `Bearer ${otherToken}`).set('Idempotency-Key', `c5-cross-tenant-receipt-${suffix}`)
+      .send({ format: 'A4', locale: 'fr-CD' }).expect(404);
+    const restrictedEstablishmentId = randomUUID();
+    await prisma.establishment.create({ data: {
+      id: restrictedEstablishmentId, organizationId, code: `C5-SCOPE-${suffix.slice(-8)}`, name: 'Restricted branch', type: 'OFFICE',
+    } });
+    const scopedAdminEmail = `c5-scoped-admin-${suffix}@example.com`;
+    const scopedAdminToken = await registerAndLogin(scopedAdminEmail, 'Scoped Admin');
+    const scopedAdmin = await prisma.user.findUniqueOrThrow({ where: { normalizedEmail: scopedAdminEmail }, select: { id: true } });
+    await prisma.membership.create({ data: {
+      id: randomUUID(), organizationId, userId: scopedAdmin.id, role: 'ADMIN', scopeMode: 'SELECTED_ESTABLISHMENTS',
+      scopeLinks: { create: [{ establishmentId: restrictedEstablishmentId }] },
+    } });
+    const scopedAdminKey = `c5-out-of-scope-receipt-${suffix}`;
+    await request(server()).post(saleReceiptRoute).set('Authorization', `Bearer ${scopedAdminToken}`)
+      .set('Idempotency-Key', scopedAdminKey).send({ format: 'A4', locale: 'fr-CD' }).expect(403);
+    expect(await prisma.commercialDocumentRenderJob.count({ where: { organizationId, createdByUserId: scopedAdmin.id } })).toBe(0);
+    const salesEmail = `c5-sales-no-report-${suffix}@example.com`;
+    const salesToken = await registerAndLogin(salesEmail, 'Sales Reviewer');
+    const salesUser = await prisma.user.findUniqueOrThrow({ where: { normalizedEmail: salesEmail }, select: { id: true } });
+    await prisma.membership.create({ data: {
+      id: randomUUID(), organizationId, userId: salesUser.id, role: 'SALES', scopeMode: 'ALL_ESTABLISHMENTS',
+    } });
+    const salesKey = `c5-sales-without-report-permission-${suffix}`;
+    await request(server()).post(saleReceiptRoute).set('Authorization', `Bearer ${salesToken}`)
+      .set('Idempotency-Key', salesKey).send({ format: 'A4', locale: 'fr-CD' }).expect(403);
+    expect(await prisma.commercialDocumentRenderJob.count({ where: { organizationId, createdByUserId: salesUser.id } })).toBe(0);
+    expect(await prisma.commercialDocumentRenderJob.count({ where: { organizationId, sourceId: sale.id, status: 'AVAILABLE' } })).toBe(1);
+    expect(await prisma.outboxEvent.count({ where: { organizationId, aggregateType: 'CommercialDocumentRenderJob', eventType: 'commercial_document.render_requested.v1' } })).toBe(1);
+    expect(await prisma.outboxEvent.count({ where: { organizationId, aggregateType: 'Document', eventType: 'commercial_document.available.v1' } })).toBe(1);
+
+    // A storage failure must leave the durable request retryable and must never
+    // expose a document as available before the bytes have been verified.
+    const storage = app.get<StorageAdapter>(STORAGE_ADAPTER, { strict: false });
+    const failedReceiptKey = `c5-sale-receipt-retry-${suffix}`;
+    vi.spyOn(storage, 'writeUpload').mockRejectedValueOnce(new Error('synthetic storage interruption'));
+    await request(server()).post(saleReceiptRoute).set('Authorization', `Bearer ${token}`).set('Idempotency-Key', failedReceiptKey)
+      .send({ format: 'THERMAL_58', locale: 'fr-CD' }).expect(503);
+    const retryableJob = await prisma.commercialDocumentRenderJob.findFirstOrThrow({ where: { organizationId, sourceId: sale.id, idempotencyKeyHash: createHash('sha256').update(JSON.stringify(failedReceiptKey)).digest('hex') } });
+    expect(retryableJob).toMatchObject({ status: 'RETRYABLE', attemptCount: 1 });
+    expect(retryableJob.documentId).toBeTruthy();
+    await expect(prisma.document.findFirstOrThrow({ where: { id: retryableJob.documentId!, organizationId }, select: { status: true } }))
+      .resolves.toMatchObject({ status: 'PENDING_UPLOAD' });
+    const recoveredReceipt = await request(server()).post(saleReceiptRoute).set('Authorization', `Bearer ${token}`).set('Idempotency-Key', failedReceiptKey)
+      .send({ format: 'THERMAL_58', locale: 'fr-CD' }).expect(201);
+    const recoveredDocumentId = bodyOf<{ document: { id: string; checksumSha256: string; status: string } }>(recoveredReceipt).document.id;
+    expect(bodyOf<{ document: { status: string } }>(recoveredReceipt).document.status).toBe('AVAILABLE');
+    expect(await prisma.commercialDocumentRenderJob.findUniqueOrThrow({ where: { id: retryableJob.id } })).toMatchObject({ status: 'AVAILABLE', attemptCount: 2 });
+    const recoveredContent = await request(server()).get(`/api/v1/organizations/${organizationId}/documents/${recoveredDocumentId}/content`)
+      .set('Authorization', `Bearer ${token}`).buffer(true).parse(binaryParser).expect(200);
+    expect(createHash('sha256').update(recoveredContent.body as Buffer).digest('hex')).toBe(bodyOf<{ document: { checksumSha256: string } }>(recoveredReceipt).document.checksumSha256);
+
+    const concurrentReceiptKey = `c5-sale-receipt-race-${suffix}`;
+    const concurrentReceipts = await Promise.all([
+      request(server()).post(saleReceiptRoute).set('Authorization', `Bearer ${token}`).set('Idempotency-Key', concurrentReceiptKey).send({ format: 'THERMAL_80', locale: 'fr-CD' }),
+      request(server()).post(saleReceiptRoute).set('Authorization', `Bearer ${token}`).set('Idempotency-Key', concurrentReceiptKey).send({ format: 'THERMAL_80', locale: 'fr-CD' }),
+    ]);
+    expect(concurrentReceipts.filter((response) => response.status === 201)).toHaveLength(1);
+    expect(concurrentReceipts.every((response) => [200, 201, 409].includes(response.status))).toBe(true);
+    const concurrentResults = concurrentReceipts.filter((response) => response.status === 200 || response.status === 201)
+      .map((response) => bodyOf<{ document: { id: string } }>(response).document.id);
+    if (concurrentResults.length === 1) {
+      const replay = await request(server()).post(saleReceiptRoute).set('Authorization', `Bearer ${token}`).set('Idempotency-Key', concurrentReceiptKey)
+        .send({ format: 'THERMAL_80', locale: 'fr-CD' }).expect(200);
+      concurrentResults.push(bodyOf<{ document: { id: string } }>(replay).document.id);
+    }
+    expect(concurrentResults).toHaveLength(2);
+    expect(new Set(concurrentResults).size).toBe(1);
+    expect(await prisma.commercialDocumentRenderJob.count({ where: { organizationId, sourceId: sale.id, format: 'THERMAL_80', status: 'AVAILABLE' } })).toBe(1);
+
+    const refundReceiptRoute = `/api/v1/organizations/${organizationId}/pos/refunds/${refund.id}/receipt`;
+    const refundReceipt = bodyOf<{ document: { id: string; status: string; checksumSha256: string }; replayed: boolean }>(
+      await request(server()).post(refundReceiptRoute).set('Authorization', `Bearer ${token}`).set('Idempotency-Key', `c5-refund-receipt-${suffix}`)
+        .send({ format: 'THERMAL_58', locale: 'fr-CD' }).expect(201));
+    expect(refundReceipt).toMatchObject({ replayed: false, document: { status: 'AVAILABLE' } });
+    const refundReceiptContent = await request(server()).get(`/api/v1/organizations/${organizationId}/documents/${refundReceipt.document.id}/content`)
+      .set('Authorization', `Bearer ${token}`).buffer(true).parse(binaryParser).expect(200);
+    const refundReceiptBytes = refundReceiptContent.body as Buffer;
+    expect(refundReceiptBytes.subarray(0, 5).toString()).toBe('%PDF-');
+    expect(createHash('sha256').update(refundReceiptBytes).digest('hex')).toBe(refundReceipt.document.checksumSha256);
   });
 
   async function registerAndLogin(email: string, name: string): Promise<string> {
@@ -401,5 +512,11 @@ describe('C4.3 POS terminal and cash-session HTTP E2E', () => {
 });
 
 function bodyOf<T>(response: Response): T { return response.body as T; }
+function binaryParser(response: Response, callback: (error: Error | null, body?: Buffer) => void): void {
+  const chunks: Buffer[] = [];
+  response.on('data', (chunk: Buffer | string) => chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)));
+  response.on('end', () => callback(null, Buffer.concat(chunks)));
+  response.on('error', (error: Error) => callback(error));
+}
 let appRef!: INestApplication;
 function server(): Parameters<typeof request>[0] { return appRef.getHttpServer() as Parameters<typeof request>[0]; }
