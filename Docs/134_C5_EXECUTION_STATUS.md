@@ -1,7 +1,9 @@
 # C5 — Statut d'exécution
 
-**État : `CONTRACT_IN_PROGRESS` — aucun modèle, migration, route ou renderer C5 n'est encore livré.**  
-Suivi : issue [#204](https://github.com/jupi-z/Monarque-Connect/issues/204).  
+**État : `CONTRACT_IN_PROGRESS` — aucun modèle, migration, route ou renderer C5 n'est encore livré.**
+
+Suivi : issue [#204](https://github.com/jupi-z/Monarque-Connect/issues/204).
+
 Contrat : [Docs/133](133_C5_COMMERCIAL_DOCUMENTS_CONTRACT.md).
 
 ## Baseline
