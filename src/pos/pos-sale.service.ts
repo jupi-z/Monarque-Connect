@@ -126,6 +126,15 @@ export class PosSaleService {
         if (terminal.status !== 'ACTIVE' || cashAccount.status !== 'ACTIVE') throw new ConflictException('POS terminal or cash account is inactive');
         if (session.status !== 'OPEN') throw new ConflictException('POS cash session is closed');
 
+        const [seller, establishmentSnapshot] = await Promise.all([
+          tx.organization.findUnique({ where: { id: organizationId }, select: { name: true, legalName: true } }),
+          tx.establishment.findFirst({ where: { id: input.establishmentId, organizationId }, select: { name: true } }),
+        ]);
+        if (!seller || !establishmentSnapshot) throw new NotFoundException('POS sale organization or establishment not found');
+        const sellerNameSnapshot = (seller.legalName?.trim() || seller.name.trim()).slice(0, 200);
+        const establishmentNameSnapshot = establishmentSnapshot.name.trim().slice(0, 160);
+        if (!sellerNameSnapshot || !establishmentNameSnapshot) throw new ConflictException('POS sale presentation snapshot is unavailable');
+
         const confirmedAt = new Date();
         const currency = session.currency.trim().toUpperCase();
         if (cashAccount.currency.trim().toUpperCase() !== currency) throw new ConflictException('Cash account currency differs from the session');
@@ -178,7 +187,7 @@ export class PosSaleService {
           terminalId: terminal.id, cashSessionId: session.id, createdByUserId: principal.userId,
           salesOrderId: documents.salesOrderId, invoiceId: documents.invoiceId, paymentRecordId: payment.paymentRecordId,
           currency, amountTendered: tendered, amountApplied: total, changeDue, idempotencyKey: keyToken,
-          inputHash, confirmedAt,
+          inputHash, confirmedAt, sellerNameSnapshot, establishmentNameSnapshot,
         } });
         const posLineIds = prepared.map(() => randomUUID());
         await tx.posSaleLine.createMany({ data: prepared.map((line, index) => ({

@@ -6,6 +6,7 @@ type OpenApiSchema = {
   $ref?: string;
   type?: string | string[];
   enum?: string[];
+  const?: string;
   pattern?: string;
   properties?: Record<string, OpenApiSchema>;
   required?: string[];
@@ -15,6 +16,8 @@ type OpenApiResponse = { $ref?: string; content?: Record<string, { schema?: Open
 type OpenApiOperation = {
   operationId?: string;
   deprecated?: boolean;
+  'x-required-permissions'?: string[];
+  'x-required-modules'?: string[];
   parameters?: OpenApiParameter[];
   requestBody?: { content?: Record<string, { schema?: OpenApiSchema }> };
   responses?: Record<string, OpenApiResponse>;
@@ -65,6 +68,8 @@ const expectedOperations: Record<string, string> = {
   'GET /organizations/{organizationId}/pos/sessions': 'listPosCashSessions',
   'GET /organizations/{organizationId}/pos/sessions/{cashSessionId}': 'getPosCashSession',
   'POST /organizations/{organizationId}/pos/sessions/{cashSessionId}/close': 'closePosCashSession',
+  'POST /organizations/{organizationId}/pos/sales/{posSaleId}/receipt': 'renderPosSaleReceipt',
+  'POST /organizations/{organizationId}/pos/refunds/{posRefundId}/receipt': 'renderPosRefundReceipt',
   'POST /platform/pricing/fx-rates': 'ingestFxRate',
 };
 
@@ -176,5 +181,27 @@ describe('Phase 7 Operations OpenAPI contract', () => {
     const path = spec.paths['/organizations/{organizationId}/stock-movements'];
     expect(path?.post?.deprecated).toBe(true);
     expect(path?.post?.requestBody?.content?.['application/json']?.schema?.$ref).toBe('#/components/schemas/CreateInventoryMovementRequest');
+  });
+
+  it('freezes protected commercial receipt commands and verified-only response state', async () => {
+    const spec = await loadSpec();
+    const sale = spec.paths['/organizations/{organizationId}/pos/sales/{posSaleId}/receipt']?.post;
+    const refund = spec.paths['/organizations/{organizationId}/pos/refunds/{posRefundId}/receipt']?.post;
+    for (const operation of [sale, refund]) {
+      expect(operation?.['x-required-permissions']).toEqual(['documents:write', 'documents:read', 'pos:reports:read']);
+      expect(operation?.['x-required-modules']).toEqual(['DOCUMENTS', 'CASH']);
+      expect(operation?.parameters?.some((parameter) => parameter.$ref === '#/components/parameters/IdempotencyKey')).toBe(true);
+      expect(operation?.requestBody?.content?.['application/json']?.schema?.$ref).toBe('#/components/schemas/CommercialDocumentRenderRequest');
+      expect(operation?.responses?.['201']?.content?.['application/json']?.schema?.$ref).toBe('#/components/schemas/CommercialDocumentRenderResult');
+      expect(operation?.responses?.['503']?.$ref).toBe('#/components/responses/ServiceUnavailable');
+    }
+    expect(requiredSchema(spec.components.schemas, 'CommercialDocumentRenderRequest').properties?.format?.enum)
+      .toEqual(['A4', 'THERMAL_58', 'THERMAL_80']);
+    expect(requiredSchema(spec.components.schemas, 'CommercialDocumentRenderResult').properties?.document?.properties?.status?.type)
+      .toBe('string');
+    expect(requiredSchema(spec.components.schemas, 'CommercialDocumentRenderResult').properties?.document?.properties?.status?.const)
+      .toBe('AVAILABLE');
+    expect(requiredSchema(spec.components.schemas, 'CommercialDocumentRenderResult').properties?.document?.properties?.byteSize)
+      .toMatchObject({ type: 'string', pattern: '^[1-9][0-9]*$' });
   });
 });

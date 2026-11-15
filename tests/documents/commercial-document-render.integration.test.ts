@@ -94,4 +94,37 @@ describe('C5 commercial render persistence', () => {
       await prisma.organization.deleteMany({ where: { id: otherId } });
     }
   });
+
+  it('persists an immutable render request and enforces actor/source idempotency and bounded leases', async () => {
+    const id = randomUUID();
+    const sourceId = randomUUID();
+    const keyHash = 'e'.repeat(64);
+    const snapshotHash = 'f'.repeat(64);
+    const snapshot = { version: 1, sourceType: 'POS_SALE', sourceId, organizationId, establishmentId, productCode: 'MONARQUE_CONNECT' };
+    await prisma.commercialDocumentRenderJob.create({ data: {
+      id, organizationId, establishmentId, createdByUserId: actorId, sourceType: 'POS_SALE', sourceId,
+      productCode: 'MONARQUE_CONNECT', documentType: 'RECEIPT', format: 'A4', locale: 'fr-CD',
+      templateVersion: 'commercial-receipt-v1', snapshotVersion: 1, snapshotJson: snapshot,
+      snapshotHash, idempotencyKeyHash: keyHash, inputHash: 'a'.repeat(64), status: 'REQUESTED',
+    } });
+    await expect(prisma.$executeRaw`UPDATE "commercial_document_render_jobs" SET "snapshot_json" = '{"version":2}'::jsonb WHERE "id" = ${id}::uuid`)
+      .rejects.toThrow(/immutable/i);
+    await expect(prisma.commercialDocumentRenderJob.create({ data: {
+      id: randomUUID(), organizationId, establishmentId, createdByUserId: actorId, sourceType: 'POS_SALE', sourceId: randomUUID(),
+      productCode: 'MONARQUE_CONNECT', documentType: 'RECEIPT', format: 'A4', locale: 'fr-CD',
+      templateVersion: 'commercial-receipt-v1', snapshotVersion: 1, snapshotJson: snapshot,
+      snapshotHash: 'b'.repeat(64), idempotencyKeyHash: keyHash, inputHash: 'c'.repeat(64), status: 'REQUESTED',
+    } })).rejects.toThrow();
+    await expect(prisma.commercialDocumentRenderJob.create({ data: {
+      id: randomUUID(), organizationId, establishmentId, createdByUserId: randomUUID(), sourceType: 'POS_SALE', sourceId,
+      productCode: 'MONARQUE_CONNECT', documentType: 'RECEIPT', format: 'A4', locale: 'fr-CD',
+      templateVersion: 'commercial-receipt-v1', snapshotVersion: 1, snapshotJson: snapshot,
+      snapshotHash, idempotencyKeyHash: 'd'.repeat(64), inputHash: 'c'.repeat(64), status: 'REQUESTED',
+    } })).rejects.toThrow();
+    await expect(prisma.$executeRaw`UPDATE "commercial_document_render_jobs" SET "attempt_count" = 9 WHERE "id" = ${id}::uuid`)
+      .rejects.toThrow(/check/i);
+    await expect(prisma.$executeRaw`UPDATE "commercial_document_render_jobs" SET "lease_token" = ${randomUUID()}::uuid WHERE "id" = ${id}::uuid`)
+      .rejects.toThrow(/check/i);
+    await expect(prisma.commercialDocumentRenderJob.findUniqueOrThrow({ where: { id } })).resolves.toMatchObject({ status: 'REQUESTED', attemptCount: 0, leaseToken: null });
+  });
 });

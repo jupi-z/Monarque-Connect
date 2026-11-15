@@ -2874,6 +2874,54 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+  /organizations/{organizationId}/pos/sales/{posSaleId}/receipt:
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - { name: posSaleId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Documents, POS]
+      operationId: renderPosSaleReceipt
+      x-runtime-status: implemented
+      x-required-permissions: [documents:write, documents:read, pos:reports:read]
+      x-required-modules: [DOCUMENTS, CASH]
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CommercialDocumentRenderRequest" } } }
+      responses:
+        "201": { description: Receipt rendered and verified, content: { application/json: { schema: { $ref: "#/components/schemas/CommercialDocumentRenderResult" } } } }
+        "200": { description: Authorized idempotent replay, content: { application/json: { schema: { $ref: "#/components/schemas/CommercialDocumentRenderResult" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+  /organizations/{organizationId}/pos/refunds/{posRefundId}/receipt:
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - { name: posRefundId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Documents, POS]
+      operationId: renderPosRefundReceipt
+      x-runtime-status: implemented
+      x-required-permissions: [documents:write, documents:read, pos:reports:read]
+      x-required-modules: [DOCUMENTS, CASH]
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CommercialDocumentRenderRequest" } } }
+      responses:
+        "201": { description: Refund receipt rendered and verified, content: { application/json: { schema: { $ref: "#/components/schemas/CommercialDocumentRenderResult" } } } }
+        "200": { description: Authorized idempotent replay, content: { application/json: { schema: { $ref: "#/components/schemas/CommercialDocumentRenderResult" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
   /organizations/{organizationId}/pos/sessions/{cashSessionId}/close:
     parameters:
       - $ref: "#/components/parameters/OrganizationId"
@@ -4486,6 +4534,11 @@ components:
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
+    ServiceUnavailable:
+      description: A required internal dependency is temporarily unavailable
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
     TooManyRequests:
       description: Persistent anti-abuse or rate limit policy refused the command
       headers:
@@ -5970,6 +6023,34 @@ components:
         revocationReason: { type: [string, 'null'], maxLength: 2000 }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+    CommercialDocumentRenderRequest:
+      type: object
+      additionalProperties: false
+      required: [format]
+      properties:
+        format: { type: string, enum: [A4, THERMAL_58, THERMAL_80] }
+        locale: { type: string, enum: [fr-CD, fr-FR, en-US], default: fr-CD }
+    CommercialDocumentRenderResult:
+      type: object
+      additionalProperties: false
+      required: [document, replayed]
+      properties:
+        replayed: { type: boolean }
+        document:
+          type: object
+          additionalProperties: false
+          required: [id, organizationId, establishmentId, originalFilename, mediaType, byteSize, checksumSha256, status, classification, createdAt]
+          properties:
+            id: { type: string, format: uuid }
+            organizationId: { type: string, format: uuid }
+            establishmentId: { type: string, format: uuid }
+            originalFilename: { type: string, minLength: 1, maxLength: 255 }
+            mediaType: { type: string, const: application/pdf }
+            byteSize: { type: string, pattern: '^[1-9][0-9]*$' }
+            checksumSha256: { type: string, pattern: "^[a-f0-9]{64}$" }
+            status: { type: string, const: AVAILABLE }
+            classification: { type: string, const: CONFIDENTIAL }
+            createdAt: { type: string, format: date-time }
     DocumentPage:
       type: object
       additionalProperties: false

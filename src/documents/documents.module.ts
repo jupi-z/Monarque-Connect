@@ -4,6 +4,8 @@ import { EventModule } from '../events/event.module.js';
 import { TenancyModule } from '../tenancy/tenancy.module.js';
 import { DocumentService } from './document.service.js';
 import { DocumentsController } from './documents.controller.js';
+import { CommercialDocumentRenderController } from './commercial-document-render.controller.js';
+import { CommercialDocumentRenderService } from './commercial-document-render.service.js';
 import { MemoryStorageAdapter } from './memory-storage.adapter.js';
 import { STORAGE_ADAPTER } from './storage-adapter.js';
 import { S3StorageAdapter } from './s3-storage.adapter.js';
@@ -37,13 +39,14 @@ export function createDocumentStorageAdapter(): MemoryStorageAdapter | S3Storage
 
 @Module({
   imports: [AuthModule, EventModule, TenancyModule],
-  controllers: [DocumentsController],
+  controllers: [DocumentsController, CommercialDocumentRenderController],
   providers: [
     {
       provide: STORAGE_ADAPTER,
       useFactory: createDocumentStorageAdapter,
     },
     DocumentService,
+    CommercialDocumentRenderService,
   ],
   exports: [DocumentService],
 })

@@ -31,6 +31,20 @@ export class DocumentParams extends OrganizationDocumentParams {
   documentId!: string;
 }
 
+export class CommercialDocumentRenderParams extends OrganizationDocumentParams {
+  @IsUUID()
+  sourceId!: string;
+}
+
+export class CommercialDocumentRenderRequestDto {
+  @IsIn(['A4', 'THERMAL_58', 'THERMAL_80'])
+  format!: 'A4' | 'THERMAL_58' | 'THERMAL_80';
+
+  @IsOptional()
+  @IsIn(['fr-CD', 'fr-FR', 'en-US'])
+  locale?: 'fr-CD' | 'fr-FR' | 'en-US';
+}
+
 export class DocumentLinkParams extends DocumentParams {
   @IsUUID()
   linkId!: string;

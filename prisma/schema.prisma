@@ -367,6 +367,8 @@ enum AuditAction {
   POS_SESSION_CLOSED
   POS_SALE_CONFIRMED
   POS_SALE_REFUNDED
+  DOCUMENT_RENDER_REQUESTED
+  DOCUMENT_RENDER_AVAILABLE
   PROJECT_CREATED
   PROJECT_UPDATED
   PROJECT_STATUS_CHANGED
@@ -657,6 +659,12 @@ enum CommercialDocumentFormat {
   THERMAL_80
 }
 
+enum CommercialDocumentRenderJobStatus {
+  REQUESTED
+  RETRYABLE
+  AVAILABLE
+}
+
 enum MessagingConversationStatus {
   OPEN
   SUSPENDED
@@ -931,6 +939,7 @@ model ProductCatalog {
   cashMovements CashMovement[]
   inventoryMovements InventoryMovement[]
   commercialDocumentRenders CommercialDocumentRender[]
+  commercialDocumentRenderJobs CommercialDocumentRenderJob[]
 
   @@map("product_catalog")
 }
@@ -1282,6 +1291,7 @@ model Organization {
   tasks                             Task[]
   documents                         Document[]
   commercialDocumentRenders         CommercialDocumentRender[]
+  commercialDocumentRenderJobs      CommercialDocumentRenderJob[]
   documentLinks                     DocumentLink[]
   phase8IdempotencyKeys             Phase8IdempotencyKey[]
   messagingConversationsLow         Conversation[]                        @relation("MessagingConversationLow")
@@ -1794,6 +1804,7 @@ model Establishment {
   projects                          Project[]
   documents                         Document[]
   commercialDocumentRenders        CommercialDocumentRender[]
+  commercialDocumentRenderJobs     CommercialDocumentRenderJob[]
   messagingOrganizationParticipants ConversationOrganizationParticipant[]
   metricSnapshots                   MetricSnapshot[]
   insightAlerts                     InsightAlert[]
@@ -2028,6 +2039,8 @@ model PosSale {
   idempotencyKey  String        @map("idempotency_key") @db.VarChar(200)
   inputHash       String        @map("input_hash") @db.VarChar(64)
   confirmedAt     DateTime      @map("confirmed_at") @db.Timestamptz(6)
+  sellerNameSnapshot String?    @map("seller_name_snapshot") @db.VarChar(200)
+  establishmentNameSnapshot String? @map("establishment_name_snapshot") @db.VarChar(160)
   createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   organization    Organization  @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   establishment   Establishment @relation(fields: [establishmentId, organizationId], references: [id, organizationId], onDelete: Restrict)
@@ -3564,6 +3577,7 @@ model Document {
   establishment    Establishment?         @relation(fields: [establishmentId, organizationId], references: [id, organizationId], onDelete: Restrict)
   links            DocumentLink[]
   commercialRender CommercialDocumentRender?
+  commercialRenderJob CommercialDocumentRenderJob?
 
   @@unique([id, organizationId])
   @@unique([id, organizationId, establishmentId], map: "documents_id_org_establishment_key")
@@ -3604,6 +3618,45 @@ model CommercialDocumentRender {
   @@unique([organizationId, sourceType, sourceId, documentType, format, revision], map: "commercial_document_render_revision_key")
   @@index([organizationId, sourceType, sourceId, documentType, format, createdAt])
   @@map("commercial_document_renders")
+}
+
+/// Durable idempotent rendering request. A Document is attached only after real PDF bytes and byte size exist.
+model CommercialDocumentRenderJob {
+  id                 String                            @id @db.Uuid
+  organizationId     String                            @map("organization_id") @db.Uuid
+  establishmentId    String                            @map("establishment_id") @db.Uuid
+  createdByUserId    String                            @map("created_by_user_id") @db.Uuid
+  sourceType         CommercialDocumentSourceType      @map("source_type")
+  sourceId           String                            @map("source_id") @db.Uuid
+  productCode        String                            @map("product_code") @db.VarChar(64)
+  documentType       CommercialDocumentType            @map("document_type")
+  format             CommercialDocumentFormat
+  locale             String                            @db.VarChar(32)
+  templateVersion    String                            @map("template_version") @db.VarChar(64)
+  snapshotVersion    Int                               @map("snapshot_version")
+  snapshotJson       Json                              @map("snapshot_json") @db.JsonB
+  snapshotHash       String                            @map("snapshot_hash") @db.Char(64)
+  idempotencyKeyHash String                            @map("idempotency_key_hash") @db.Char(64)
+  inputHash          String                            @map("input_hash") @db.Char(64)
+  status             CommercialDocumentRenderJobStatus @default(REQUESTED)
+  attemptCount       Int                               @default(0) @map("attempt_count")
+  lastErrorCode      String?                           @map("last_error_code") @db.VarChar(64)
+  leaseToken         String?                           @map("lease_token") @db.Uuid
+  leaseExpiresAt     DateTime?                         @map("lease_expires_at") @db.Timestamptz(6)
+  documentId         String?                           @unique @map("document_id") @db.Uuid
+  createdAt          DateTime                          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime                          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  availableAt        DateTime?                         @map("available_at") @db.Timestamptz(6)
+  organization       Organization                      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  establishment      Establishment                     @relation(fields: [establishmentId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  product            ProductCatalog                    @relation(fields: [productCode], references: [code], onDelete: Restrict)
+  document           Document?                         @relation(fields: [documentId, organizationId, establishmentId], references: [id, organizationId, establishmentId], onDelete: Restrict)
+
+  @@unique([id, organizationId])
+  @@unique([organizationId, createdByUserId, idempotencyKeyHash], map: "commercial_document_render_jobs_actor_idempotency_key")
+  @@unique([organizationId, sourceType, sourceId, documentType, format, templateVersion, snapshotHash], map: "commercial_document_render_jobs_source_snapshot_key")
+  @@index([organizationId, status, createdAt, id], map: "commercial_document_render_jobs_status_idx")
+  @@map("commercial_document_render_jobs")
 }
 
 model DocumentLink {
