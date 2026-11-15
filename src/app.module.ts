@@ -22,6 +22,7 @@ import { DocumentsModule } from './documents/documents.module.js';
 import { MessagingModule } from './messaging/messaging.module.js';
 import { BillingModule } from './billing/billing.module.js';
 import { IntelligenceModule } from './intelligence/intelligence.module.js';
+import { PosSalesModule } from './pos/pos-sales.module.js';
 
 @Module({
   imports: [
@@ -38,6 +39,7 @@ import { IntelligenceModule } from './intelligence/intelligence.module.js';
     InventoryModule,
     ExpensesModule,
     CashModule,
+    PosSalesModule,
     ProjectsModule,
     DocumentsModule,
     MessagingModule,

@@ -17,6 +17,6 @@ import { PricingTaxContextService } from './pricing-tax-context.service.js';
   imports: [AuthModule, EntitlementsModule, EventModule, TenancyModule],
   controllers: [FxRateController, PricingPolicyController, PricingQuoteController, PricingTaxContextController, CommercialOfferTaxClassificationController],
   providers: [CommercialPriceService, FxRateService, PricingPolicyService, PricingQuoteService, PricingTaxContextService],
-  exports: [CommercialPriceService],
+  exports: [CommercialPriceService, PricingQuoteService],
 })
 export class PricingModule {}

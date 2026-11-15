@@ -16,6 +16,15 @@ const QUOTE_TTL_MS = 15 * 60 * 1000;
 const CALCULATION_VERSION = 'C3_PRICING_V3';
 const QUOTE_REVOKE = 'PRICING_QUOTE_REVOKE';
 const Decimal = Prisma.Decimal.clone({ precision: 80, rounding: Prisma.Decimal.ROUND_HALF_UP });
+const posQuoteInclude = {
+  revocation: { select: { revokedAt: true } },
+  lines: { orderBy: { lineIndex: 'asc' as const } },
+  item: { select: { id: true, name: true, sku: true, description: true, unit: true, active: true, trackInventory: true } },
+  offer: { select: { id: true, status: true } },
+  variant: { select: { id: true, active: true } },
+} as const;
+
+export type PosConsumablePricingQuote = Prisma.PricingQuoteGetPayload<{ include: typeof posQuoteInclude }>;
 
 type FxSnapshot = {
   rateId: string;
@@ -61,6 +70,26 @@ export class PricingQuoteService {
     private readonly authorization: AuthorizationService,
     private readonly outbox: PrismaOutboxWriter,
   ) {}
+
+  /** Internal read port for ConfirmPosSale; the caller revalidates product and POS permissions. */
+  async resolveForPosSale(
+    tx: Prisma.TransactionClient,
+    input: { organizationId: string; productCode: ProductCode; establishmentId: string; quoteId: string; at: Date },
+  ): Promise<PosConsumablePricingQuote> {
+    await tx.$queryRaw(Prisma.sql`SELECT id FROM "pricing_quotes" WHERE id = ${input.quoteId}::uuid AND organization_id = ${input.organizationId}::uuid AND product_code = ${input.productCode} FOR SHARE`);
+    const quote = await tx.pricingQuote.findFirst({
+      where: { id: input.quoteId, organizationId: input.organizationId, productCode: input.productCode },
+      include: posQuoteInclude,
+    });
+    if (!quote) throw new NotFoundException('Pricing quote not found');
+    if (quote.establishmentId !== input.establishmentId) throw new NotFoundException('Pricing quote not found');
+    if (quote.expiresAt <= input.at || quote.revocation) throw new ConflictException('Pricing quote is expired or revoked');
+    if (quote.offer.status !== 'ACTIVE' || !quote.item.active || (quote.variantId && !quote.variant?.active)) {
+      throw new ConflictException('Pricing quote offer, item, or variant is no longer active');
+    }
+    if (quote.lines.length !== 1) throw new UnprocessableEntityException('This POS contract requires one immutable C3 line per pricing quote');
+    return quote;
+  }
 
   async create(principal: AuthPrincipal, organizationId: string, input: CreatePricingQuoteDto, rawKey?: string): Promise<Record<string, unknown>> {
     const key = this.requireKey(rawKey);

@@ -18,6 +18,50 @@ type Movement = Prisma.CashMovementGetPayload<{ select: typeof select }>;
 export class CashMovementService {
   constructor(private readonly prisma: PrismaService, private readonly authorization: AuthorizationService, private readonly outbox: PrismaOutboxWriter) {}
 
+  /** Internal POS receipt port. A sale records the amount applied, never the tendered cash. */
+  async recordPosSaleReceipt(
+    tx: Prisma.TransactionClient,
+    principal: AuthPrincipal,
+    input: { organizationId: string; establishmentId: string; productCode: string; cashAccountId: string; cashSessionId: string; posSaleId: string; paymentRecordId: string; currency: string; amountApplied: Prisma.Decimal },
+    context: Context,
+  ): Promise<{ id: string }> {
+    await tx.$queryRaw(Prisma.sql`SELECT id FROM "cash_accounts" WHERE id = ${input.cashAccountId}::uuid AND organization_id = ${input.organizationId}::uuid FOR UPDATE`);
+    const account = await tx.cashAccount.findFirst({
+      where: { id: input.cashAccountId, organizationId: input.organizationId },
+      select: { id: true, establishmentId: true, currency: true, status: true },
+    });
+    if (!account) throw new NotFoundException('Cash account not found');
+    if (account.establishmentId !== input.establishmentId || account.currency.trim() !== input.currency || account.status !== 'ACTIVE') {
+      throw new ConflictException('POS cash account scope, currency, or status changed');
+    }
+    await tx.$queryRaw(Prisma.sql`SELECT id FROM "cash_sessions" WHERE id = ${input.cashSessionId}::uuid AND organization_id = ${input.organizationId}::uuid FOR UPDATE`);
+    const session = await tx.cashSession.findFirst({
+      where: { id: input.cashSessionId, organizationId: input.organizationId },
+      select: { id: true, establishmentId: true, productCode: true, cashAccountId: true, currency: true, status: true },
+    });
+    if (!session || session.establishmentId !== input.establishmentId || session.productCode !== input.productCode
+      || session.cashAccountId !== input.cashAccountId || session.currency.trim() !== input.currency || session.status !== 'OPEN') {
+      throw new ConflictException('POS cash session is closed or its scope changed');
+    }
+    if (!input.amountApplied.isFinite() || input.amountApplied.lte(0) || input.amountApplied.decimalPlaces() > 4) {
+      throw new BadRequestException('POS cash receipt amount is invalid');
+    }
+    const id = randomUUID();
+    await tx.cashMovement.create({ data: {
+      id, organizationId: input.organizationId, establishmentId: input.establishmentId, cashAccountId: input.cashAccountId,
+      cashSessionId: input.cashSessionId, posSaleId: input.posSaleId, productCode: input.productCode,
+      direction: 'IN', amount: input.amountApplied, currency: input.currency, occurredAt: new Date(),
+      reason: 'POS sale payment', sourceType: 'PAYMENT_RECORD', sourceId: input.paymentRecordId,
+      createdByUserId: principal.userId,
+    } });
+    await this.mutate(tx, 'CASH_MOVEMENT_CREATED', 'cash.movement.created.v1', principal, input.organizationId,
+      input.establishmentId, id, context, {
+        posSaleId: input.posSaleId, paymentRecordId: input.paymentRecordId, cashSessionId: input.cashSessionId,
+        cashAccountId: input.cashAccountId, direction: 'IN', amount: input.amountApplied.toFixed(4), currency: input.currency,
+      });
+    return { id };
+  }
+
   async list(principal: AuthPrincipal, organizationId: string, query: CashMovementListQuery): Promise<unknown> {
     const context = await this.authorization.requireModule(principal, organizationId, 'CASH', 'cash:read');
     if (query.establishmentId) await this.authorization.assertEstablishment(context, query.establishmentId);

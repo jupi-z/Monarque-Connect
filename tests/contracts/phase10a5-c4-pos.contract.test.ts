@@ -14,6 +14,8 @@ type Parameter = { $ref?: string; name?: string; in?: string; required?: boolean
 type Operation = {
   operationId?: string;
   'x-runtime-status'?: string;
+  'x-required-permissions'?: string[];
+  'x-required-module'?: string;
   description?: string;
   parameters?: Parameter[];
   requestBody?: { required?: boolean; content?: Record<string, { schema?: Schema }> };
@@ -45,10 +47,14 @@ function operation(contract: Contract, method: 'get' | 'post', path: string): Op
 }
 
 describe('C4 proposed POS contract', () => {
-  it('is explicitly proposed and uses the canonical API prefix', async () => {
+  it('distinguishes implemented routes from the remaining proposed contract', async () => {
     const contract = await loadContract();
-    expect(contract.info['x-contract-status']).toBe('proposed');
+    expect(contract.info['x-contract-status']).toBe('partially-implemented');
     expect(contract.servers).toEqual([{ url: '/api/v1' }]);
+    const sale = operation(contract, 'post', '/organizations/{organizationId}/pos/sales/confirm');
+    expect(sale['x-runtime-status']).toBe('implemented');
+    expect(sale['x-required-module']).toBe('CASH');
+    expect(sale['x-required-permissions']).toEqual(['pos:sale:create', 'pos:tender:cash']);
   });
 
   it('requires an idempotency key and documents complete HTTP outcomes for sale confirmation', async () => {
@@ -116,7 +122,7 @@ describe('C4 proposed POS contract', () => {
     }
   });
 
-  it('marks the implemented terminal and cash-session HTTP operations in the runtime OpenAPI document', async () => {
+  it('marks the implemented terminal, cash-session and POS sale routes in runtime OpenAPI', async () => {
     const runtime = parse(await readFile(new URL('../../openapi/openapi.yaml', import.meta.url), 'utf8')) as Contract;
     for (const [method, path, id] of [
       ['get', '/organizations/{organizationId}/pos/terminals', 'listPosTerminals'],
@@ -128,6 +134,7 @@ describe('C4 proposed POS contract', () => {
       ['get', '/organizations/{organizationId}/pos/sessions', 'listPosCashSessions'],
       ['get', '/organizations/{organizationId}/pos/sessions/{cashSessionId}', 'getPosCashSession'],
       ['post', '/organizations/{organizationId}/pos/sessions/{cashSessionId}/close', 'closePosCashSession'],
+      ['post', '/organizations/{organizationId}/pos/sales/confirm', 'confirmPosSale'],
     ] as const) {
       const operation = runtime.paths[path]?.[method];
       expect(operation?.operationId).toBe(id);

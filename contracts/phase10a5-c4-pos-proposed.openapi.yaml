@@ -2,8 +2,8 @@ openapi: 3.1.0
 info:
   title: Monarque Connect C4 POS Contract
   version: 0.1.0-proposed
-  description: Proposed local POS session and atomic cash sale contract; not a runtime API.
-  x-contract-status: proposed
+  description: C4 contract; terminal and cash-session operations plus cash-sale confirmation are implemented, while refunds and external PSP remain planned or externally pending.
+  x-contract-status: partially-implemented
 servers:
   - url: /api/v1
 security:
@@ -115,6 +115,9 @@ paths:
       - $ref: '#/components/parameters/OrganizationId'
     post:
       operationId: confirmPosSale
+      x-runtime-status: implemented
+      x-required-permissions: [pos:sale:create, pos:tender:cash]
+      x-required-module: CASH
       summary: Confirm and settle one local cash POS sale atomically.
       description: >-
         STAFF-only. Prices and taxes come from valid C3 pricing quote snapshots.
