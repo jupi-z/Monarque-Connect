@@ -218,6 +218,8 @@ describe('C4.3 POS terminal and cash-session HTTP E2E', () => {
       await request(server()).post(route).set('Authorization', `Bearer ${token}`).set('Idempotency-Key', key).send(command).expect(201));
     expect(sale).toMatchObject({ amountDue: '5900.0000', amountTendered: '10000.0000', amountApplied: '5900.0000', changeDue: '4100.0000' });
     expect(sale.posSaleLineIds).toHaveLength(1);
+    const posSaleLineId = sale.posSaleLineIds[0];
+    if (!posSaleLineId) throw new Error('Confirmed POS sale must contain its persisted line identifier');
     const cashMovement = await prisma.cashMovement.findUniqueOrThrow({ where: { id: sale.cashMovementId } });
     expect(cashMovement).toMatchObject({ direction: 'IN', cashAccountId, cashSessionId: session.id, posSaleId: sale.id, sourceType: 'PAYMENT_RECORD' });
     expect(cashMovement.amount.toFixed(4)).toBe('5900.0000');
@@ -226,7 +228,7 @@ describe('C4.3 POS terminal and cash-session HTTP E2E', () => {
     expect(payment.amount.toFixed(4)).toBe('5900.0000');
     const stock = await prisma.inventoryBalance.findUniqueOrThrow({ where: { organizationId_warehouseId_itemId: { organizationId, warehouseId: warehouse.id, itemId: item.id } } });
     expect(stock.quantity.toFixed(6)).toBe('0.875000');
-    expect(await prisma.inventoryMovement.count({ where: { organizationId, posSaleLineId: sale.posSaleLineIds[0] } })).toBe(1);
+    expect(await prisma.inventoryMovement.count({ where: { organizationId, posSaleLineId } })).toBe(1);
 
     const countsAfterSale = {
       salesOrders: await prisma.salesOrder.count({ where: { organizationId } }), invoices: await prisma.invoice.count({ where: { organizationId } }),
