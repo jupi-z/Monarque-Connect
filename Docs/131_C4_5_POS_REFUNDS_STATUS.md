@@ -1,6 +1,6 @@
 # C4.5 — Retours et remboursements POS
 
-**État de la tranche : `IN_PROGRESS` — code, migration et contrats préparés sur une branche dédiée; validation GitHub CI et fusion non encore prouvées.**
+**État de la tranche : `TESTED` — PR #201 fusionnée; CI complète PR et CI post-fusion `main` réussies.**
 
 ## Décisions V1
 
@@ -24,9 +24,11 @@
 
 ## Gates de preuve
 
-À ce stade, aucune validation locale lourde n'a été exécutée en raison de la contrainte thermique du poste. La CI GitHub-hosted [run 43719346730](https://github.com/jupi-z/Monarque-Connect/actions/runs/43719346730) a détecté deux cardinalités Prisma invalides; [run 43719527638](https://github.com/jupi-z/Monarque-Connect/actions/runs/43719527638) a ensuite révélé deux erreurs lint, puis a exécuté l'E2E et détecté dans le trigger SQL une référence erronée à `pos_sales.pos_sale_id` au lieu de sa clé `id`. Ces problèmes ont été corrigés sans modifier les contraintes uniques métier. La run GitHub-hosted [43720512733](https://github.com/jupi-z/Monarque-Connect/actions/runs/43720512733) a ensuite terminé Prisma, lint, typecheck, migrations, intégrations et 52 tests E2E sur 53; l'unique échec était une assertion de stock incohérente dans le test : il attendait le retour à 1 kg après remboursement d'une vente alors qu'une seconde vente concurrente de 0,125 kg avait également réussi. Le scénario vérifie maintenant explicitement 0,750 kg après les deux ventes et 0,875 kg après le remboursement de la première seule. Ce changement reste à valider par une nouvelle CI; aucun de ces runs échoués ne compte comme validation. C4.5 ne sera marqué `TESTED` qu'après CI verte sur le SHA final de PR, puis validation post-fusion sur `main`.
+Les runs GitHub-hosted échoués sont conservés comme historique : [43719346730](https://github.com/jupi-z/Monarque-Connect/actions/runs/43719346730) a détecté des cardinalités Prisma invalides; [43719527638](https://github.com/jupi-z/Monarque-Connect/actions/runs/43719527638) a révélé les erreurs lint puis une référence SQL erronée à `pos_sales.pos_sale_id`; [43720512733](https://github.com/jupi-z/Monarque-Connect/actions/runs/43720512733) a révélé une assertion E2E incohérente avec une seconde vente concurrente réussie. Les corrections n'ont pas réduit les contraintes métier; le test distingue désormais 0,750 kg après deux ventes de 0,125 kg, puis 0,875 kg après le remboursement d'une seule de ces ventes.
 
-À vérifier avant fusion : génération/validation Prisma, lint, typecheck, preuves de migration depuis zéro et historiques, OpenAPI/contrats, tests PostgreSQL/E2E, build, smoke HTTP et cleanup des ressources. Réparer tout échec à sa cause, sans affaiblir les assertions.
+La PR [#201](https://github.com/jupi-z/Monarque-Connect/pull/201) a été fusionnée au commit `85576e1d2bcfe52e0148dbcfde02f31f3361b6f2`. La CI complète de PR [run 43721535528](https://github.com/jupi-z/Monarque-Connect/actions/runs/43721535528) a réussi sur le head `70bc45f4c34867b5450e49fe033ccfed597e3dc9`; la CI post-fusion [run 43722489486](https://github.com/jupi-z/Monarque-Connect/actions/runs/43722489486) a réussi sur le merge SHA. L'E2E PostgreSQL confirme le rollback si la nouvelle session manque de liquidités, le reversal, le mouvement net cash OUT, le restock exact, les dispositions ligne par ligne, l'idempotence, le conflit divergent, le refus inter-tenant et le refus du second remboursement. Aucun test lourd local n'a été lancé.
+
+La CI PR et post-fusion établissent les contrôles configurés sur leurs commits respectifs. Le gate C4.7 reste séparé et doit encore prouver la matrice élargie de pannes/compatibilité avant clôture globale C4.
 
 ## Hors périmètre et dépendances
 
