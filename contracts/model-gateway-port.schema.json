@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://monarque-connect.local/contracts/model-gateway-port.schema.json",
+  "title": "Provider-neutral Model Gateway request envelope",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contractVersion", "requestId", "organizationId", "productCode", "purpose", "dataClassification", "inputDigest", "createdAt", "deadlineAt"],
+  "properties": {
+    "contractVersion": { "const": 1 },
+    "requestId": { "type": "string", "format": "uuid" },
+    "organizationId": { "type": "string", "format": "uuid" },
+    "productCode": { "type": "string", "enum": ["MONARQUE_CONNECT", "ZAMUREK"] },
+    "purpose": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "dataClassification": { "type": "string", "enum": ["PUBLIC", "INTERNAL", "CONFIDENTIAL", "RESTRICTED"] },
+    "inputDigest": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "createdAt": { "type": "string", "format": "date-time" },
+    "deadlineAt": { "type": "string", "format": "date-time" }
+  }
+}

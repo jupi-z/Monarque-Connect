@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://monarque-connect.local/contracts/agent-action-proposal.v2.schema.json",
+  "title": "Agent Action Proposal v2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contractVersion", "proposalId", "organizationId", "productCode", "initiatingUserId", "agentDefinitionId", "agentVersion", "delegationId", "actionClass", "toolId", "toolVersion", "arguments", "impactSummary", "confirmationRequired", "createdAt", "expiresAt", "correlationId"],
+  "properties": {
+    "contractVersion": { "const": 2 },
+    "proposalId": { "type": "string", "format": "uuid" },
+    "organizationId": { "type": "string", "format": "uuid" },
+    "productCode": { "type": "string", "enum": ["MONARQUE_CONNECT", "ZAMUREK"] },
+    "establishmentId": { "type": ["string", "null"], "format": "uuid" },
+    "initiatingUserId": { "type": "string", "format": "uuid" },
+    "agentDefinitionId": { "type": "string", "format": "uuid" },
+    "agentVersion": { "type": "integer", "minimum": 1 },
+    "delegationId": { "type": "string", "format": "uuid" },
+    "actionClass": { "type": "string", "enum": ["A0", "A1", "A2", "A3", "A4"] },
+    "toolId": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "toolVersion": { "type": "integer", "minimum": 1 },
+    "arguments": { "type": "object" },
+    "impactSummary": { "type": "string", "minLength": 1, "maxLength": 2000 },
+    "sources": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["sourceType", "sourceId"], "properties": { "sourceType": { "type": "string", "minLength": 1, "maxLength": 80 }, "sourceId": { "type": "string", "minLength": 1, "maxLength": 200 } } } },
+    "confirmationRequired": { "type": "boolean" },
+    "createdAt": { "type": "string", "format": "date-time" },
+    "expiresAt": { "type": "string", "format": "date-time" },
+    "correlationId": { "type": "string", "format": "uuid" }
+  },
+  "allOf": [
+    { "if": { "properties": { "actionClass": { "const": "A3" } } }, "then": { "properties": { "confirmationRequired": { "const": true } } } },
+    { "if": { "properties": { "actionClass": { "const": "A4" } } }, "then": { "properties": { "confirmationRequired": { "const": true } } } }
+  ]
+}

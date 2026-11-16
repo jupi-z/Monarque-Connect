@@ -2,7 +2,11 @@
 
 ## Addendum C5 — état vérifié le 16/11/2026
 
-C4 CASH V1 est clos (issue #190). C5.1–C5.4 sont `DONE` techniquement sur `main@478120546efb31a0f1051f9472b40ce3dbebce9b`; PR #210 et la CI post-fusion #43843194439 sont réussies sur leurs SHA respectifs. Les preuves sont dans [Docs/138](138_C5_4_HARDENING_CLOSURE_EVIDENCE.md), le statut détaillé dans [Docs/134](134_C5_EXECUTION_STATUS.md) et le contrat dans [Docs/133](133_C5_COMMERCIAL_DOCUMENTS_CONTRACT.md). L'issue #204 est à fermer après la clôture documentaire. Fiscalisation officielle, PSP, stockage de production, résidence/rétention, sauvegarde/restauration réelle, impression physique et commercialisation demeurent des gates externes non validés.
+C4 CASH V1 est clos (issue #190). C5.1–C5.4 sont `DONE` techniquement : code PR #210 au commit `478120546efb31a0f1051f9472b40ce3dbebce9b`, CI post-fusion [#43843194439](https://github.com/jupi-z/Monarque-Connect/actions/runs/43843194439); clôture documentaire PR #211 au `main@f351ef396069eb0be2f11a33b521332e09642d2c`, CI post-fusion [#43846312062](https://github.com/jupi-z/Monarque-Connect/actions/runs/43846312062). Issue #204 fermée. Les preuves sont dans [Docs/138](138_C5_4_HARDENING_CLOSURE_EVIDENCE.md), le statut dans [Docs/134](134_C5_EXECUTION_STATUS.md) et le contrat dans [Docs/133](133_C5_COMMERCIAL_DOCUMENTS_CONTRACT.md). Fiscalisation officielle, PSP, stockage de production, résidence/rétention, sauvegarde/restauration réelle, impression physique et commercialisation demeurent des gates externes non validés.
+
+## Addendum C6 — démarrage contractuel au 16/11/2026
+
+C6 est ouvert sous l’issue [#212](https://github.com/jupi-z/Monarque-Connect/issues/212), à partir du `main` ci-dessus dont la CI post-fusion #43846312062 est verte. Le périmètre de référence est [Docs/139](139_C6_SHARED_AI_EVENTS_CONTRACT.md). C6 fournit d’abord des contrats d’outils, de propositions, de décisions, d’approbations, de gateway et de provenance Event Fabric. Le runtime d’inférence, les fournisseurs IA et l’exécution d’agents restent `NOT_CONFIGURED` et hors C6.
 
 ## Addendum de suivi C4 — 15/11/2026
 
@@ -25,8 +29,8 @@ Mise à jour après cette clôture historique : la synchronisation documentaire 
 | C2 identity/tenancy/clients | 12 | C0; DONE, preuves Docs/120–121 |
 | C3 prix, catalogue, FX/unités | 12 | C1/C2; C3.1–C3.4 techniquement DONE, preuves Docs/122–127 et CI PR/main; aucun C4/POS inclus |
 | C4 Sales/POS/Cash transactionnel | 20 | C2/C3; C4.1 gelé; C4.2a et C4.2b modèles livrés; runtime C4.3 en PR, non encore validé |
-| C5 documents/impression/fiscalité | 10 | C4 |
-| C6 AI/events contrats partagés | 8 | C0/C2 |
+| C5 documents/impression/fiscalité | 10 | C4; DONE techniquement, gates externes ouverts |
+| C6 AI/events contrats partagés | 8 | C0/C2; IN_PROGRESS, issue #212 |
 | C7 façade publique/merchant | 8 | C1–C6 selon endpoint |
 | C8 intégration/CI/compatibilité | 8 | toutes |
 | **Total** | **100** | |

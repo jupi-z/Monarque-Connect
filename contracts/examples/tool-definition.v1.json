@@ -1,0 +1,10 @@
+{
+  "contractVersion": 1,
+  "toolId": "invoice.issue",
+  "version": 1,
+  "actionClass": "A3",
+  "productCodes": ["MONARQUE_CONNECT"],
+  "requiredPermission": "INVOICE_ISSUE",
+  "approvalRequired": true,
+  "inputSchema": { "type": "object" }
+}

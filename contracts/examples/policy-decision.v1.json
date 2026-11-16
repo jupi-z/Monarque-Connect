@@ -1,0 +1,12 @@
+{
+  "contractVersion": 1,
+  "decisionId": "99999999-9999-4999-8999-999999999999",
+  "allowed": false,
+  "reasonCode": "APPROVAL_REQUIRED",
+  "policyVersion": "core-agent-policy-v1",
+  "evaluatedAt": "2026-11-16T12:00:00.000Z",
+  "organizationId": "22222222-2222-4222-8222-222222222222",
+  "productCode": "MONARQUE_CONNECT",
+  "toolId": "invoice.issue",
+  "establishmentId": "33333333-3333-4333-8333-333333333333"
+}
