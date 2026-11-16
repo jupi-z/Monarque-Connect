@@ -1,8 +1,8 @@
 # Phase 10A.5 — suivi et progression (modèle)
 
-## Addendum C5 — état vérifié le 15/11/2026
+## Addendum C5 — état vérifié le 16/11/2026
 
-C4 CASH V1 est clos (issue #190). C5 est suivi par l'issue [#204](https://github.com/jupi-z/Monarque-Connect). Le contrat [Docs/133](133_C5_COMMERCIAL_DOCUMENTS_CONTRACT.md) est gelé via PR #205 (CI PR #43741502527 et post-fusion #43742193273 réussies). C5.2 stockage persistant est `DONE`: PR #206 fusionnée dans `main@41707a811a732e4832b3834111c41f459822ff76`; CI PR [#43749450098](https://github.com/jupi-z/Monarque-Connect/actions/runs/43749450098) verte sur le SHA PR `5295374c2285a8184cb7d86925b48057d89210c9`, puis CI post-fusion [#43750624198](https://github.com/jupi-z/Monarque-Connect/actions/runs/43750624198) verte sur le commit de fusion. Les preuves et limites figurent dans [Docs/135](135_C5_2_STORAGE_CLOSURE_EVIDENCE.md). C5.3 rendus commerciaux et C5.4 durcissement/clôture restent `PLANNED`. Fiscalité officielle, fournisseur/stockage de production, résidence et rétention applicables, sauvegarde/restauration et commercialisation demeurent des gates externes distincts.
+C4 CASH V1 est clos (issue #190). C5.1–C5.4 sont `DONE` techniquement sur `main@478120546efb31a0f1051f9472b40ce3dbebce9b`; PR #210 et la CI post-fusion #43843194439 sont réussies sur leurs SHA respectifs. Les preuves sont dans [Docs/138](138_C5_4_HARDENING_CLOSURE_EVIDENCE.md), le statut détaillé dans [Docs/134](134_C5_EXECUTION_STATUS.md) et le contrat dans [Docs/133](133_C5_COMMERCIAL_DOCUMENTS_CONTRACT.md). L'issue #204 est à fermer après la clôture documentaire. Fiscalisation officielle, PSP, stockage de production, résidence/rétention, sauvegarde/restauration réelle, impression physique et commercialisation demeurent des gates externes non validés.
 
 ## Addendum de suivi C4 — 15/11/2026
 
