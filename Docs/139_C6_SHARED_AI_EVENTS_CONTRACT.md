@@ -1,6 +1,6 @@
 # C6 — Contrats partagés AI / Event Fabric
 
-**État vérifié le 16/11/2026 : C6.1–C6.3 sont fusionnés sur `main@92604e5055ca5f4be353883d57df1cec2e92aa95`; la clôture documentaire et son garde-fou CI sont en revue dans la PR #216.** Les livraisons et leurs CI sont détaillées dans [Docs/140](140_C6_CLOSURE_EVIDENCE.md). C6 fournit une frontière contractuelle et la provenance Event Fabric; il ne livre ni inférence, ni fournisseur IA, ni runtime d’agents.
+**État vérifié le 16/11/2026 : C6 est techniquement complet sur `main@422a301d4cbe51890334680dd8e679680cad7dfb`; la CI post-fusion #43867084095 est verte.** Les livraisons et leurs CI sont détaillées dans [Docs/140](140_C6_CLOSURE_EVIDENCE.md). C6 fournit une frontière contractuelle et la provenance Event Fabric; il ne livre ni inférence, ni fournisseur IA, ni runtime d’agents.
 
 ## 1. Source de vérité et compatibilité
 

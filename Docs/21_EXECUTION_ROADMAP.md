@@ -1,6 +1,6 @@
 # 21 — Roadmap d'exécution v1.2
 
-**Mise à jour de clôture C6 — 16/11/2026 :** C6.1–C6.3 sont intégrés sur `main@92604e5055ca5f4be353883d57df1cec2e92aa95`; leurs PR et CI figurent dans [Docs/140](140_C6_CLOSURE_EVIDENCE.md). La CI post-fusion #43863104881 est verte. Une PR documentaire et de garde-fou CI finalise la clôture de l’issue #212; le runtime IA reste `NOT_CONFIGURED`. C7/C8 et 10B restent en attente d’autorisation distincte.
+**Mise à jour de clôture C6 — 16/11/2026 :** C6 est techniquement terminé sur `main@422a301d4cbe51890334680dd8e679680cad7dfb`; CI post-fusion #43867084095 verte. Les PR et preuves figurent dans [Docs/140](140_C6_CLOSURE_EVIDENCE.md). L’issue #212 sera close après validation de la présente synchronisation documentaire. Le runtime IA reste `NOT_CONFIGURED`; C7/C8 et 10B attendent une autorisation distincte.
 
 ## C5 — état de reprise vérifié après clôture C4
 
