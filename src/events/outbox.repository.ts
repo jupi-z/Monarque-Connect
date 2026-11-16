@@ -189,7 +189,7 @@ export class OutboxRepository {
       eventVersion: Number(data.event_version),
       organizationId: (data.organization_id as string | null) ?? null,
       establishmentId: (data.establishment_id as string | null) ?? null,
-      productCode: (productCode as ProductCode | null | undefined) ?? null,
+      productCode: productCode ?? null,
       actorType: String(data.actor_type),
       actorId: (data.actor_id as string | null) ?? null,
       aggregateType: String(data.aggregate_type),
