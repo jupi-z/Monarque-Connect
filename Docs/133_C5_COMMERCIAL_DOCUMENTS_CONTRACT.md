@@ -1,6 +1,6 @@
 # C5 — Contrat normatif des documents commerciaux et rendus POS
 
-**Statut : CONTRAT GELÉ — PR #205 fusionnée; l'implémentation C5 est suivie dans une PR distincte.**
+**Statut : CONTRAT GELÉ — C5.1–C5.4 techniquement livrés sur `main@478120546efb31a0f1051f9472b40ce3dbebce9b`; voir les preuves de clôture dans [Docs/138](138_C5_4_HARDENING_CLOSURE_EVIDENCE.md). Les prérequis de production restent externes et non validés.**
 
 **Baseline de C5.1 :** `main@290a8414ecf09c82a6c95404fc718f79611bd73f`; CI PR #205 [run #43741502527](https://github.com/jupi-z/Monarque-Connect/actions/runs/43741502527) et post-fusion `main@7fda31ce8f0d33d94eb8952bd32ff126cd86b68a` [run #43742193273](https://github.com/jupi-z/Monarque-Connect/actions/runs/43742193273) réussies. C4 CASH V1 clôturé, issue #190 fermée.
 

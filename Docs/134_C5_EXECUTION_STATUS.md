@@ -1,6 +1,6 @@
 # C5 — Statut d'exécution
 
-**État : `C5.3_DONE` — contrat, stockage persistant et rendu PDF des reçus commerciaux sont livrés avec CI PR et post-fusion verte. C5 reste `IN_PROGRESS` jusqu'au durcissement C5.4; les gates externes de production demeurent distincts.**
+**État : `C5_TECHNICAL_CLOSED` sur `main@478120546efb31a0f1051f9472b40ce3dbebce9b`; C5.1–C5.4 sont livrés, testés sur CI PR et post-fusion. Les gates externes de production restent non validés.**
 
 Suivi : issue [#204](https://github.com/jupi-z/Monarque-Connect/issues/204).
 
@@ -22,7 +22,9 @@ Contrat : [Docs/133](133_C5_COMMERCIAL_DOCUMENTS_CONTRACT.md).
 | C5.1 Contrat/OpenAPI | `DONE` | PR #205 fusionnée, CI PR #43741502527 et post-fusion #43742193273 réussies |
 | C5.2 Stockage persistant | `DONE` | Adaptateur S3-compatible, checksum, reprise idempotente, métadonnées append-only et tests PostgreSQL/S3 éphémère; PR #206 et CI PR/post-fusion dans Docs/135 |
 | C5.3 Rendus | `DONE` | PR #208 fusionnée au merge commit `d0cb1a7703ab4c53cc659fcfda5154081c116f64`; CI PR #43769148634 verte sur le SHA final de PR `2158ab42975d7db7cc09364012cd5d0a01b2a900`; CI post-fusion #43770074907 verte sur le merge commit. Preuves : Docs/137 |
-| C5.4 Durcissement/clôture | `PLANNED` | Lot distinct non commencé dans cette livraison; les tests et contrôles C5.3 sont documentés dans Docs/137 |
+| C5.4 Durcissement/clôture | `DONE` | PR [#210](https://github.com/jupi-z/Monarque-Connect/pull/210), merge `478120546efb31a0f1051f9472b40ce3dbebce9b`; CI PR [#43841719745](https://github.com/jupi-z/Monarque-Connect/actions/runs/43841719745) verte sur `3a76868c604827c040f02b4656ddce6afbf2843e`; CI post-fusion [#43843194439](https://github.com/jupi-z/Monarque-Connect/actions/runs/43843194439) verte sur le merge SHA. Preuves : [Docs/138](138_C5_4_HARDENING_CLOSURE_EVIDENCE.md) |
+
+Le téléchargement vérifie maintenant la taille et le SHA-256 persistés, puis contrôle le flux lu. Le rapprochement S3 est paginé, en dry-run par défaut, exige un âge minimal de 24 heures, conserve tout objet référencé ou de date inconnue et revérifie la référence en base avant suppression. Les échecs de suppression sont comptabilisés et réessayables. Aucune migration C5.4 ni réécriture historique n'a été nécessaire.
 
 ## Limites/gates externes
 
