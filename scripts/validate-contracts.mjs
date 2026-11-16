@@ -91,7 +91,8 @@ const c6Examples = [
 for (const [schemaPath, examplePath] of c6Examples) {
   const schema = JSON.parse(await fs.readFile(new URL(schemaPath, import.meta.url), 'utf8'));
   const example = JSON.parse(await fs.readFile(new URL(examplePath, import.meta.url), 'utf8'));
-  const validate = ajv.compile(schema);
+  const validate = ajv.getSchema(schema.$id);
+  if (!validate) throw new Error(`${schemaPath}: compiled schema is unavailable`);
   if (!validate(example)) {
     throw new Error(`${examplePath}: ${ajv.errorsText(validate.errors)}`);
   }
