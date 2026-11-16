@@ -2,7 +2,7 @@
 
 ## Mise à jour de clôture C6 — 16/11/2026
 
-C6.1–C6.3 sont intégrés sur `main@92604e5055ca5f4be353883d57df1cec2e92aa95`; détails et CI sont dans [Docs/140](140_C6_CLOSURE_EVIDENCE.md). La CI post-fusion #43863104881 est verte. La PR de clôture ajoute le garde-fou d’indépendance des domaines transactionnels et synchronise les statuts. C6 reste en `CLOSURE IN REVIEW` jusqu’à la CI PR et la CI post-fusion documentaire. C7–C8 restent planifiés et non autorisés dans cette mission.
+C6.1–C6.3 et la clôture documentaire sont intégrés sur `main@422a301d4cbe51890334680dd8e679680cad7dfb`; CI post-fusion #43867084095 verte. Les preuves sont dans [Docs/140](140_C6_CLOSURE_EVIDENCE.md). C6 est techniquement `DONE`; le runtime IA n’est pas configuré. C7–C8 restent planifiés et hors de l’autorisation de cette mission.
 
 ## Addendum C5 — état vérifié le 16/11/2026
 
@@ -38,7 +38,7 @@ Mise à jour après cette clôture historique : la synchronisation documentaire 
 | C3 prix, catalogue, FX/unités | 12 | C1/C2; C3.1–C3.4 techniquement DONE, preuves Docs/122–127 et CI PR/main; aucun C4/POS inclus |
 | C4 Sales/POS/Cash transactionnel | 20 | C2/C3; C4.1 gelé; C4.2a et C4.2b modèles livrés; runtime C4.3 en PR, non encore validé |
 | C5 documents/impression/fiscalité | 10 | C4; DONE techniquement, gates externes ouverts |
-| C6 AI/events contrats partagés | 8 | C0/C2; CLOSURE IN REVIEW, issue #212 |
+| C6 AI/events contrats partagés | 8 | C0/C2; DONE techniquement, preuves Docs/140; issue #212 à clore après cette synchronisation |
 | C7 façade publique/merchant | 8 | C1–C6 selon endpoint |
 | C8 intégration/CI/compatibilité | 8 | toutes |
 | **Total** | **100** | |

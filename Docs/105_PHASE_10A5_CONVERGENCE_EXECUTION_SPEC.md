@@ -1,6 +1,6 @@
 # Phase 10A.5 — Convergence Monarque Connect × ZAMUREK
 
-**Mise à jour de clôture C6 — 16/11/2026 :** l’addendum de progression ci-dessous est remplacé pour C6 par les preuves consolidées dans [Docs/140](140_C6_CLOSURE_EVIDENCE.md). C6.1–C6.3 sont intégrés sur `main@92604e5055ca5f4be353883d57df1cec2e92aa95`; la CI post-fusion #43863104881 est verte. La présente PR ajoute le test automatisé d’indépendance des domaines transactionnels et synchronise les statuts. C6 n’inclut pas de runtime IA.
+**Clôture C6 vérifiée le 16/11/2026 :** C6.1–C6.3 et le test d’indépendance Core/IA sont intégrés sur `main@422a301d4cbe51890334680dd8e679680cad7dfb`; la CI post-fusion #43867084095 est verte. Les preuves consolidées sont dans [Docs/140](140_C6_CLOSURE_EVIDENCE.md). C6 n’inclut pas de runtime IA.
 
 ## Addendum C6 — état intermédiaire vérifié le 16/11/2026 (remplacé par l’addendum de clôture ci-dessus)
 

@@ -1,6 +1,6 @@
 # Matrice de recette 10A.5 — critères de fermeture
 
-**Mise à jour de clôture C6 — 16/11/2026 :** les livraisons C6.1–C6.3 et leurs preuves sont dans [Docs/140](140_C6_CLOSURE_EVIDENCE.md). Le merge C6.3 `92604e5055ca5f4be353883d57df1cec2e92aa95` a passé la CI post-fusion #43863104881. La PR de clôture porte aussi un test CI de frontière Core/IA. Le gate contractuel C6 est proposé `DONE` sous réserve de la CI de cette PR et de sa CI post-fusion; les gates runtime et opérationnels G-09/G-12 demeurent `PARTIAL / NOT_ACCEPTED` selon leurs critères plus larges.
+**Clôture C6 vérifiée le 16/11/2026 :** contrats, provenance Event Fabric et indépendance Core/IA sont livrés et vérifiés. Voir [Docs/140](140_C6_CLOSURE_EVIDENCE.md) et CI post-fusion #43867084095 sur `main@422a301d4cbe51890334680dd8e679680cad7dfb`. Le gate contractuel C6 est `DONE`; les gates runtime et opérationnels G-09/G-12 demeurent `PARTIAL / NOT_ACCEPTED` selon leurs critères plus larges.
 
 **Addendum C6 intermédiaire du 16/11/2026 (remplacé par l’addendum de clôture ci-dessus) :** C6.1 et C6.2 étaient fusionnés; C6.3 était alors en cours. Son état final et les preuves se trouvent dans [Docs/140](140_C6_CLOSURE_EVIDENCE.md).
 
