@@ -1,7 +1,7 @@
 import { describe, expect, it, beforeAll, beforeEach, afterAll, vi } from 'vitest';
 import type { Pool } from 'pg';
 import { createDomainEvent } from '../../src/events/domain-event.factory.js';
-import { OutboxRepository, type EventDbClient } from '../../src/events/outbox.repository.js';
+import { OutboxRepository } from '../../src/events/outbox.repository.js';
 import { createTestPool, resetEventTables } from './test-database.js';
 
 describe('OutboxRepository', () => {
@@ -160,7 +160,7 @@ describe('OutboxRepository', () => {
     const query = vi.fn()
       .mockResolvedValueOnce({ rows: [], rowCount: 0 })
       .mockResolvedValueOnce({ rows: [{ product_code: 'UNKNOWN_PRODUCT' }], rowCount: 1 });
-    await expect(repository.claimBatch({ query } as unknown as EventDbClient, {
+    await expect(repository.claimBatch({ query }, {
       workerId: 'worker-invalid', batchSize: 1, leaseSeconds: 60,
     })).rejects.toThrow(/product_code is unsupported/i);
   });
