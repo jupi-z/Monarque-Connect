@@ -63,22 +63,24 @@ describe('C5 object-storage reconciliation', () => {
     ];
     const deleted = new Set<string>();
     let failOrphanOnce = true;
+    const revokeMock = vi.fn((key: string): Promise<void> => {
+      if (key === orphanKey && failOrphanOnce) { failOrphanOnce = false; return Promise.reject(new Error('synthetic transient storage failure')); }
+      deleted.add(key);
+      return Promise.resolve();
+    });
     const storage = {
-      listObjectsPage: vi.fn(async (token?: string) => ({
+      listObjectsPage: vi.fn((token?: string) => Promise.resolve({
         objects: objects.filter((object) => !deleted.has(object.storageKey) && (!token || object.storageKey > token)).sort((a, b) => a.storageKey < b.storageKey ? -1 : a.storageKey > b.storageKey ? 1 : 0),
         continuationToken: null,
       })),
-      revoke: vi.fn(async (key: string) => {
-        if (key === orphanKey && failOrphanOnce) { failOrphanOnce = false; throw new Error('synthetic transient storage failure'); }
-        deleted.add(key);
-      }),
+      revoke: revokeMock,
     } as unknown as StorageAdapter;
     const service = new DocumentStorageReconciliationService(prisma as unknown as PrismaService, storage);
 
     await expect(service.reconcile({ olderThanHours: 1 })).rejects.toThrow(/minimum|between/i);
     const dryRun = await service.reconcile();
     expect(dryRun).toMatchObject({ mode: 'DRY_RUN', scanned: 5, candidates: 2, deleted: 0, retainedReferenced: 1, retainedRecent: 1, retainedUnknownDate: 1, failures: 0, complete: true });
-    expect(storage.revoke).not.toHaveBeenCalled();
+    expect(revokeMock.mock.calls).toHaveLength(0);
 
     const firstApply = await service.reconcile({ apply: true });
     expect(firstApply).toMatchObject({ mode: 'APPLY', candidates: 2, deleted: 1, retainedReferenced: 1, failures: 1, complete: true });
