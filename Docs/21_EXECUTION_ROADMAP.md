@@ -6,7 +6,7 @@ C5.1–C5.4 sont techniquement livrés et vérifiés : PR #210 au commit `478120
 
 ## C6 — état vérifié le 16/11/2026
 
-C6.1 est fusionné par PR #213, head `5f150ae7fd1e4d59cfa91ff155ab551351715ba7`, merge commit `d5f311f7b7ae1b3f269dc2f852599005aca29e42`; CI PR #43851038257 et CI post-fusion #43852735002 sont vertes. C6.2 (provenance produit facultative dans l’Outbox) est en cours sur branche dédiée; migration nullable, sans rétro-attribution des événements historiques. L’inférence, les fournisseurs IA et le runtime d’agents restent non configurés. Suivi : issue #212 et [Docs/139](139_C6_SHARED_AI_EVENTS_CONTRACT.md).
+C6.1 est fusionné par PR #213, head `5f150ae7fd1e4d59cfa91ff155ab551351715ba7`, merge commit `d5f311f7b7ae1b3f269dc2f852599005aca29e42`; CI PR #43851038257 et post-fusion #43852735002 vertes. C6.2 provenance produit facultative dans l’Outbox est fusionnée par PR #214, head `ba7a57135f71ee9f77fe5c40e7487ec4f11b1e8a`, merge commit `d08a0c35285db8d9e834993303d91fb831e023a0`; CI PR #43856265649 et post-fusion #43857634858 vertes. C6.3 ajoute une FK vers le catalogue produit pour interdire les codes inconnus; travail en cours. L’inférence, les fournisseurs IA et le runtime d’agents restent non configurés. Suivi : issue #212 et [Docs/139](139_C6_SHARED_AI_EVENTS_CONTRACT.md).
 
 ## État des livraisons C4 — relevé historique du 15/11/2026
 

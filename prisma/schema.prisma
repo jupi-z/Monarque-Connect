@@ -696,6 +696,7 @@ model OutboxEvent {
   organizationId     String?                 @map("organization_id") @db.Uuid
   establishmentId    String?                 @map("establishment_id") @db.Uuid
   productCode        String?                 @map("product_code") @db.VarChar(64)
+  product             ProductCatalog?         @relation(fields: [productCode], references: [code], onDelete: Restrict, onUpdate: Cascade)
   actorType          EventActorType          @map("actor_type")
   actorId            String?                 @map("actor_id") @db.Uuid
   aggregateType      String                  @map("aggregate_type") @db.VarChar(120)
@@ -942,6 +943,7 @@ model ProductCatalog {
   inventoryMovements InventoryMovement[]
   commercialDocumentRenders CommercialDocumentRender[]
   commercialDocumentRenderJobs CommercialDocumentRenderJob[]
+  outboxEvents OutboxEvent[]
 
   @@map("product_catalog")
 }

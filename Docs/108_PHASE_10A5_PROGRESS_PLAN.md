@@ -10,7 +10,7 @@ C6 est ouvert sous l’issue [#212](https://github.com/jupi-z/Monarque-Connect/i
 
 ### Mise à jour après livraison C6.1 — 16/11/2026
 
-C6.1 contrats AI/Event Fabric est `DONE` : PR #213, head `5f150ae7fd1e4d59cfa91ff155ab551351715ba7`, fusionnée dans `main@d5f311f7b7ae1b3f269dc2f852599005aca29e42`; CI PR #43851038257 et CI post-fusion #43852735002 réussies. C6.2, provenance produit nullable des événements Outbox, est `IN_PROGRESS`; son SHA/PR et ses validations restent `NOT_RUN` jusqu’à publication du changement. La progression ne crédite pas C6.2 avant CI.
+C6.1 contrats AI/Event Fabric est `DONE` : PR #213, head `5f150ae7fd1e4d59cfa91ff155ab551351715ba7`, fusionnée dans `main@d5f311f7b7ae1b3f269dc2f852599005aca29e42`; CI PR #43851038257 et CI post-fusion #43852735002 réussies. C6.2, provenance produit nullable des événements Outbox, est `DONE` : PR #214, head `ba7a57135f71ee9f77fe5c40e7487ec4f11b1e8a`, merge `d08a0c35285db8d9e834993303d91fb831e023a0`, CI PR #43856265649 et post-fusion #43857634858 réussies. C6.3, intégrité de référence produit au niveau PostgreSQL, est `IN_PROGRESS`; ses preuves restent `NOT_RUN` jusqu’à CI.
 
 ## Addendum de suivi C4 — 15/11/2026
 
