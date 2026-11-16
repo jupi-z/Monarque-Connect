@@ -1,6 +1,6 @@
 # C6 — Contrats partagés AI / Event Fabric
 
-**Statut vérifié le 16/11/2026 : C6.1 livré et fusionné; C6.2 en préparation sur une branche dédiée.** C6 prépare une frontière commune pour les produits Core; il ne livre ni inférence, ni fournisseur IA, ni runtime d’agents. C6.1 a été fusionné par la PR [#213](https://github.com/jupi-z/Monarque-Connect/pull/213), head `5f150ae7fd1e4d59cfa91ff155ab551351715ba7`, merge commit `d5f311f7b7ae1b3f269dc2f852599005aca29e42`; CI PR [#43851038257](https://github.com/jupi-z/Monarque-Connect/actions/runs/43851038257) et CI post-fusion [#43852735002](https://github.com/jupi-z/Monarque-Connect/actions/runs/43852735002) réussies. La baseline actuelle de C6.2 est `main@d5f311f7b7ae1b3f269dc2f852599005aca29e42`.
+**État vérifié le 16/11/2026 : C6.1–C6.3 sont fusionnés sur `main@92604e5055ca5f4be353883d57df1cec2e92aa95`; la clôture documentaire et son garde-fou CI sont en revue dans la PR #216.** Les livraisons et leurs CI sont détaillées dans [Docs/140](140_C6_CLOSURE_EVIDENCE.md). C6 fournit une frontière contractuelle et la provenance Event Fabric; il ne livre ni inférence, ni fournisseur IA, ni runtime d’agents.
 
 ## 1. Source de vérité et compatibilité
 
@@ -43,7 +43,7 @@ Tout gateway futur doit pouvoir être désactivé. Une erreur, un délai dépass
 
 La provenance produit est facultative pour les événements historiques et obligatoire pour les nouveaux événements dont le contrat ou l’opération est explicitement product-scoped. Un `productCode` reçu d’un client n’est pas une preuve d’accès : le producteur doit le résoudre et le valider côté serveur. Les projections IA ne peuvent pas agréger des organisations sans permission plateforme explicite.
 
-La PR C6.2 ajoute `outbox_events.product_code` comme colonne nullable avec index additif. Aucun backfill n’infère le produit des événements historiques; leur valeur reste `NULL`. Les nouveaux producteurs product-scoped reçoivent le code résolu côté serveur. C6.3 ajoute une clé étrangère vers `product_catalog(code)` pour empêcher la persistance d’un produit non enregistré tout en conservant les valeurs `NULL`. Les payloads métiers, types d’événements historiques, tables de domaine et clés d’idempotence restent inchangés. Les migrations et tests doivent vérifier base vide, upgrade historique, nullabilité, conservation d’une ligne historique, validité référentielle et round-trip writer/worker.
+La PR C6.2 ajoute `outbox_events.product_code` comme colonne nullable avec index additif. Aucun backfill n’infère le produit des événements historiques; leur valeur reste `NULL`. Les nouveaux producteurs product-scoped reçoivent le code résolu côté serveur. C6.3, PR #215, ajoute une clé étrangère vers `product_catalog(code)` pour empêcher la persistance d’un produit non enregistré tout en conservant les valeurs `NULL`. Les payloads métiers, types d’événements historiques, tables de domaine et clés d’idempotence restent inchangés. La preuve post-fusion #43863104881 valide base vide, upgrade historique, nullabilité, conservation d’une ligne historique et validité référentielle; les tests couvrent aussi le round-trip writer/worker.
 
 ## 6. Tests C6
 

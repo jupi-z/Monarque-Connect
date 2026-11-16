@@ -1,12 +1,14 @@
 # 21 — Roadmap d'exécution v1.2
 
+**Mise à jour de clôture C6 — 16/11/2026 :** C6.1–C6.3 sont intégrés sur `main@92604e5055ca5f4be353883d57df1cec2e92aa95`; leurs PR et CI figurent dans [Docs/140](140_C6_CLOSURE_EVIDENCE.md). La CI post-fusion #43863104881 est verte. Une PR documentaire et de garde-fou CI finalise la clôture de l’issue #212; le runtime IA reste `NOT_CONFIGURED`. C7/C8 et 10B restent en attente d’autorisation distincte.
+
 ## C5 — état de reprise vérifié après clôture C4
 
 C5.1–C5.4 sont techniquement livrés et vérifiés : PR #210 au commit `478120546efb31a0f1051f9472b40ce3dbebce9b`, CI post-fusion [#43843194439](https://github.com/jupi-z/Monarque-Connect/actions/runs/43843194439); PR documentaire #211 sur `main@f351ef396069eb0be2f11a33b521332e09642d2c`, CI post-fusion [#43846312062](https://github.com/jupi-z/Monarque-Connect/actions/runs/43846312062). L’issue #204 est fermée. Les preuves détaillées sont dans [Docs/134](134_C5_EXECUTION_STATUS.md) et [Docs/138](138_C5_4_HARDENING_CLOSURE_EVIDENCE.md). C6 est démarré sous l’issue [#212](https://github.com/jupi-z/Monarque-Connect/issues/212); voir [Docs/139](139_C6_SHARED_AI_EVENTS_CONTRACT.md). Fiscalisation officielle, PSP, configuration de stockage de production, restauration réelle, impression physique et commercialisation restent des gates externes non satisfaits.
 
 ## C6 — état vérifié le 16/11/2026
 
-C6.1 est fusionné par PR #213, head `5f150ae7fd1e4d59cfa91ff155ab551351715ba7`, merge commit `d5f311f7b7ae1b3f269dc2f852599005aca29e42`; CI PR #43851038257 et post-fusion #43852735002 vertes. C6.2 provenance produit facultative dans l’Outbox est fusionnée par PR #214, head `ba7a57135f71ee9f77fe5c40e7487ec4f11b1e8a`, merge commit `d08a0c35285db8d9e834993303d91fb831e023a0`; CI PR #43856265649 et post-fusion #43857634858 vertes. C6.3 ajoute une FK vers le catalogue produit pour interdire les codes inconnus; travail en cours. L’inférence, les fournisseurs IA et le runtime d’agents restent non configurés. Suivi : issue #212 et [Docs/139](139_C6_SHARED_AI_EVENTS_CONTRACT.md).
+C6.1–C6.3 sont fusionnés sur `main@92604e5055ca5f4be353883d57df1cec2e92aa95`; les PR #213–#215 et leurs CI exactes sont listées dans [Docs/140](140_C6_CLOSURE_EVIDENCE.md). La CI post-fusion #43863104881 est verte. La PR de clôture ajoute un test de frontière et synchronise les preuves avant fermeture de l’issue #212. Aucun runtime d’inférence, fournisseur IA ou agent n’est configuré.
 
 ## État des livraisons C4 — relevé historique du 15/11/2026
 
