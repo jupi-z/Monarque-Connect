@@ -17,8 +17,9 @@ describe('Phase 8 provider-neutral document storage adapter', () => {
     await expect(storage.completeUpload(session.storageKey, 'a'.repeat(64), BigInt(content.length))).rejects.toThrow('checksum');
     await storage.completeUpload(session.storageKey, checksum, BigInt(content.length));
     await expect(storage.completeUpload(session.storageKey, 'b'.repeat(64), BigInt(content.length))).rejects.toThrow('checksum');
-    const stream = await storage.readStream(session.storageKey);
+    const stream = await storage.readStream(session.storageKey, { byteSize: BigInt(content.length), checksumSha256: checksum });
     expect(Buffer.concat(await streamToBuffers(stream))).toEqual(content);
+    await expect(storage.readStream(session.storageKey, { byteSize: BigInt(content.length), checksumSha256: '0'.repeat(64) })).rejects.toThrow(/integrity/i);
   });
 
   it('makes revoked content inaccessible without deleting its metadata key', async () => {
@@ -29,7 +30,7 @@ describe('Phase 8 provider-neutral document storage adapter', () => {
     await storage.completeUpload(session.storageKey, createHash('sha256').update(content).digest('hex'), 1n);
     await storage.revoke(session.storageKey);
 
-    await expect(storage.readStream(session.storageKey)).rejects.toThrow('unavailable');
+    await expect(storage.readStream(session.storageKey, { byteSize: 1n, checksumSha256: createHash('sha256').update(content).digest('hex') })).rejects.toThrow('unavailable');
   });
 
   it('rejects an upload token replay with different bytes and preserves the first content', async () => {

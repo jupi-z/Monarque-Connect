@@ -1,6 +1,6 @@
 import { randomUUID, createHash } from 'node:crypto';
 import { Readable } from 'node:stream';
-import { CreateBucketCommand, DeleteBucketCommand, S3Client } from '@aws-sdk/client-s3';
+import { CreateBucketCommand, DeleteBucketCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { S3StorageAdapter } from '../../src/documents/s3-storage.adapter.js';
 
@@ -16,8 +16,17 @@ const storage = new S3StorageAdapter({ bucket, region: 'us-east-1', endpoint, fo
 describe('C5 durable S3-compatible storage', () => {
   beforeAll(async () => { await client.send(new CreateBucketCommand({ Bucket: bucket })); });
   afterAll(async () => {
-    await client.send(new DeleteBucketCommand({ Bucket: bucket })).catch(() => undefined);
-    storage.destroy();
+    try {
+      let token: string | undefined;
+      do {
+        const page = await storage.listObjectsPage(token);
+        await Promise.all(page.objects.map(({ storageKey }) => storage.revoke(storageKey)));
+        token = page.continuationToken ?? undefined;
+      } while (token);
+      await client.send(new DeleteBucketCommand({ Bucket: bucket }));
+    } finally {
+      storage.destroy();
+    }
   });
 
   it('stores exact bytes with verified size/checksum, makes matching retries idempotent and rejects divergent retries', async () => {
@@ -39,12 +48,45 @@ describe('C5 durable S3-compatible storage', () => {
     const wrongSizeUpload = await storage.beginUpload({ documentId: randomUUID(), mediaType: 'application/pdf', byteSize: BigInt(bytes.length + 1) });
     await expect(storage.writeUpload(wrongSizeUpload.storageKey, wrongSizeUpload.uploadToken, Readable.from(bytes))).rejects.toThrow(/byte size/i);
 
-    const stream = await storage.readStream(upload.storageKey);
+    const stream = await storage.readStream(upload.storageKey, { byteSize: BigInt(bytes.length), checksumSha256: checksum });
     const chunks: Uint8Array[] = [];
     for await (const chunk of stream) chunks.push(new Uint8Array(chunk as Uint8Array));
     expect(Buffer.concat(chunks)).toEqual(bytes);
     await storage.revoke(upload.storageKey);
-    await expect(storage.readStream(upload.storageKey)).rejects.toThrow(/unavailable/i);
+    await expect(storage.readStream(upload.storageKey, { byteSize: BigInt(bytes.length), checksumSha256: checksum })).rejects.toThrow(/unavailable/i);
+  });
+
+  it('fails closed when a stored object is replaced or truncated after its upload snapshot was accepted', async () => {
+    const accepted = Buffer.from('immutable C5 document bytes');
+    const expectedChecksum = createHash('sha256').update(accepted).digest('hex');
+    const upload = await storage.beginUpload({ documentId: randomUUID(), mediaType: 'application/pdf', byteSize: BigInt(accepted.length) });
+    const receipt = await storage.writeUpload(upload.storageKey, upload.uploadToken, Readable.from(accepted));
+    await storage.completeUpload(upload.storageKey, receipt.checksumSha256, receipt.byteSize);
+
+    const replacement = Buffer.from(accepted);
+    replacement[0] = replacement[0]! ^ 1;
+    const replacementChecksum = createHash('sha256').update(replacement).digest('hex');
+    await client.send(new PutObjectCommand({ Bucket: bucket, Key: upload.storageKey, Body: replacement, ChecksumSHA256: Buffer.from(replacementChecksum, 'hex').toString('base64'), Metadata: { sha256: replacementChecksum } }));
+    await expect(storage.readStream(upload.storageKey, { byteSize: BigInt(accepted.length), checksumSha256: expectedChecksum })).rejects.toThrow(/integrity/i);
+
+    const truncated = accepted.subarray(0, accepted.length - 1);
+    const truncatedChecksum = createHash('sha256').update(truncated).digest('hex');
+    await client.send(new PutObjectCommand({ Bucket: bucket, Key: upload.storageKey, Body: truncated, ChecksumSHA256: Buffer.from(truncatedChecksum, 'hex').toString('base64'), Metadata: { sha256: truncatedChecksum } }));
+    await expect(storage.readStream(upload.storageKey, { byteSize: BigInt(accepted.length), checksumSha256: expectedChecksum })).rejects.toThrow(/integrity/i);
+    await storage.revoke(upload.storageKey);
+  });
+
+  it('lists only document objects and supports continuation tokens', async () => {
+    const bytes = Buffer.from('listed');
+    const checksum = createHash('sha256').update(bytes).digest('hex');
+    const upload = await storage.beginUpload({ documentId: randomUUID(), mediaType: 'application/pdf', byteSize: BigInt(bytes.length) });
+    const receipt = await storage.writeUpload(upload.storageKey, upload.uploadToken, Readable.from(bytes));
+    await storage.completeUpload(upload.storageKey, checksum, receipt.byteSize);
+    const page = await storage.listObjectsPage();
+    expect(page.objects.some((object) => object.storageKey === upload.storageKey)).toBe(true);
+    expect(page.objects.every((object) => object.storageKey.startsWith('documents/'))).toBe(true);
+    expect(page.continuationToken).toBeNull();
+    await storage.revoke(upload.storageKey);
   });
 
   it('rejects forged, cross-object and expired upload tokens before writing', async () => {
