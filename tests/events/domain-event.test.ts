@@ -30,6 +30,11 @@ describe('createDomainEvent', () => {
     expect(event.recordedAt).toMatch(/Z$/);
   });
 
+  it('preserves an explicitly verified product scope in the envelope', () => {
+    expect(createDomainEvent({ ...input, productCode: 'ZAMUREK' }).productCode).toBe('ZAMUREK');
+    expect(() => createDomainEvent({ ...input, productCode: 'UNKNOWN' as never })).toThrow(/productCode/i);
+  });
+
   it('accepts the event type syntax declared by the machine-readable contract', () => {
     expect(createDomainEvent({ ...input, eventType: 'foundation_probe.recorded' }).eventType).toBe(
       'foundation_probe.recorded',

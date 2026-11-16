@@ -1,6 +1,6 @@
 # C6 — Contrats partagés AI / Event Fabric
 
-**Statut initial : cadrage et contrats en préparation.** C6 prépare une frontière commune pour les produits Core; il ne livre ni inférence, ni fournisseur IA, ni runtime d’agents.
+**Statut vérifié le 16/11/2026 : C6.1 livré et fusionné; C6.2 en préparation sur une branche dédiée.** C6 prépare une frontière commune pour les produits Core; il ne livre ni inférence, ni fournisseur IA, ni runtime d’agents. C6.1 a été fusionné par la PR [#213](https://github.com/jupi-z/Monarque-Connect/pull/213), head `5f150ae7fd1e4d59cfa91ff155ab551351715ba7`, merge commit `d5f311f7b7ae1b3f269dc2f852599005aca29e42`; CI PR [#43851038257](https://github.com/jupi-z/Monarque-Connect/actions/runs/43851038257) et CI post-fusion [#43852735002](https://github.com/jupi-z/Monarque-Connect/actions/runs/43852735002) réussies. La baseline actuelle de C6.2 est `main@d5f311f7b7ae1b3f269dc2f852599005aca29e42`.
 
 ## 1. Source de vérité et compatibilité
 
@@ -8,7 +8,7 @@ Le Core NestJS/PostgreSQL demeure propriétaire des événements, politiques et 
 
 Les contrats existants `domain-event.schema.json` et `agent-action-proposal.schema.json` sont conservés. Les changements incompatibles aux propositions utilisent `agent-action-proposal.v2.schema.json`; ils ne modifient pas silencieusement le format v1.
 
-Les événements historiques dont le produit n’est pas explicitement connu restent sans provenance produit. Ils ne sont pas rétroactivement attribués à un produit par inférence. Le champ produit optionnel et ses règles d’adoption doivent rester compatibles avec les lecteurs historiques.
+Les événements historiques dont le produit n’est pas explicitement connu restent sans provenance produit. Ils ne sont pas rétroactivement attribués à un produit par inférence. Le champ `productCode` optionnel au niveau de l’enveloppe et ses règles d’adoption doivent rester compatibles avec les lecteurs historiques. La PR #213 livre les contrats versionnés, les exemples et l’évaluateur fail-closed; elle ne modifie pas l’authentification historique.
 
 ## 2. Contrats livrés/prévus par C6
 
@@ -43,7 +43,7 @@ Tout gateway futur doit pouvoir être désactivé. Une erreur, un délai dépass
 
 La provenance produit est facultative pour les événements historiques et obligatoire pour les nouveaux événements dont le contrat ou l’opération est explicitement product-scoped. Un `productCode` reçu d’un client n’est pas une preuve d’accès : le producteur doit le résoudre et le valider côté serveur. Les projections IA ne peuvent pas agréger des organisations sans permission plateforme explicite.
 
-Une évolution de persistance, si nécessaire, doit être additive, nullable pour les historiques, et ne doit pas réécrire les payloads métiers. Les anciennes tables ou clés d’idempotence restent intactes.
+La PR C6.2 ajoute `outbox_events.product_code` comme colonne nullable avec index additif. Aucun backfill n’infère le produit des événements historiques; leur valeur reste `NULL`. Les nouveaux producteurs product-scoped reçoivent le code résolu côté serveur. Les payloads métiers, types d’événements historiques, tables de domaine et clés d’idempotence restent inchangés. La preuve de migration doit vérifier le cas base vide, l’upgrade historique, la nullabilité, la conservation d’une ligne historique et le round-trip writer/worker.
 
 ## 6. Tests C6
 

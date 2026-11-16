@@ -1,3 +1,5 @@
+import type { ProductCode } from '../products/product-code.js';
+
 export const ACTOR_TYPES = ['USER', 'SYSTEM', 'AGENT', 'PLATFORM'] as const;
 export type ActorType = (typeof ACTOR_TYPES)[number];
 
@@ -22,6 +24,7 @@ export interface DomainEvent<TPayload extends Record<string, unknown> = Record<s
   readonly recordedAt: string;
   readonly organizationId?: string;
   readonly establishmentId?: string;
+  readonly productCode?: ProductCode;
   readonly actor: Readonly<EventActor>;
   readonly aggregate: Readonly<EventAggregate>;
   readonly correlationId: string;

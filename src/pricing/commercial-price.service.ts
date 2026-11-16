@@ -147,7 +147,7 @@ export class CommercialPriceService {
     await this.outbox.enqueue(tx, createDomainEvent({
       eventType: 'catalog.price_version.published', eventVersion: 1, occurredAt: new Date().toISOString(),
       actor: { type: 'USER', id: principal.userId }, aggregate: { type: 'CommercialPriceVersion', id }, organizationId,
-      correlationId: request.correlationId, ...(request.requestId ? { requestId: request.requestId } : {}),
+      productCode: context.productCode, correlationId: request.correlationId, ...(request.requestId ? { requestId: request.requestId } : {}),
       dataClassification: 'CONFIDENTIAL', purpose: 'commercial-pricing',
       payload: { productCode: context.productCode, priceVersionId: id, version, commandPayloadHash: payloadHash },
     }));

@@ -23,6 +23,7 @@ describe('OutboxRepository', () => {
       eventVersion: 1,
       occurredAt: new Date().toISOString(),
       actor: { type: 'SYSTEM' },
+      productCode: 'MONARQUE_CONNECT',
       aggregate: { type: 'FoundationProbe', id: '0f8fad5b-d9cb-469f-a165-70867728950e' },
       correlationId: '9f8fad5b-d9cb-469f-a165-70867728950e',
       dataClassification: 'INTERNAL',
@@ -49,6 +50,7 @@ describe('OutboxRepository', () => {
       await claimClient.query('COMMIT');
       expect(claimed).toMatchObject({
         id: event.eventId,
+        productCode: 'MONARQUE_CONNECT',
         status: 'PROCESSING',
         attempts: 1,
         lockedBy: 'worker-a',
@@ -115,6 +117,52 @@ describe('OutboxRepository', () => {
     expect(processed.locked_by).toBeNull();
     expect(processed.locked_at).toBeNull();
     expect(processed.processed_at).not.toBeNull();
+  });
+
+  it('keeps historical product provenance null instead of inferring it', async () => {
+    const event = createDomainEvent({
+      eventType: 'foundation.probe.recorded', eventVersion: 1, occurredAt: new Date().toISOString(),
+      actor: { type: 'SYSTEM' }, aggregate: { type: 'FoundationProbe', id: '0f8fad5b-d9cb-469f-a165-70867728950e' },
+      correlationId: '9f8fad5b-d9cb-469f-a165-70867728950e', dataClassification: 'INTERNAL',
+      purpose: 'legacy-event-compatibility', payload: { value: 'no-product-claim' },
+    });
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await repository.enqueue(client, event);
+      await client.query('COMMIT');
+    } finally {
+      client.release();
+    }
+    const claimClient = await pool.connect();
+    try {
+      await claimClient.query('BEGIN');
+      const [claimed] = await repository.claimBatch(claimClient, { workerId: 'worker-legacy', batchSize: 1, leaseSeconds: 60 });
+      await claimClient.query('COMMIT');
+      expect(claimed?.productCode).toBeNull();
+    } finally {
+      claimClient.release();
+    }
+  });
+
+  it('refuses unsupported product codes read from persisted outbox rows', async () => {
+    await pool.query(
+      `INSERT INTO outbox_events
+        (id, event_type, event_version, product_code, actor_type, aggregate_type, aggregate_id,
+         correlation_id, data_classification, purpose, payload_json, occurred_at)
+       VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'foundation.probe.recorded', 1, 'UNKNOWN_PRODUCT',
+         'SYSTEM', 'FoundationProbe', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+         'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'INTERNAL', 'unsupported-product-test', '{}'::jsonb, now())`,
+    );
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await expect(repository.claimBatch(client, { workerId: 'worker-invalid', batchSize: 1, leaseSeconds: 60 }))
+        .rejects.toThrow(/product_code is unsupported/i);
+      await client.query('ROLLBACK');
+    } finally {
+      client.release();
+    }
   });
 
   it('fences a stale worker after an expired lease is reclaimed', async () => {

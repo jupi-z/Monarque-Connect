@@ -8,6 +8,7 @@ const event = {
   eventVersion: 1,
   organizationId: null,
   establishmentId: null,
+  productCode: null,
   actorType: 'SYSTEM',
   actorId: null,
   aggregateType: 'FoundationProbe',

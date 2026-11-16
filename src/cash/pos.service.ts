@@ -77,7 +77,7 @@ export class PosService {
           id: randomUUID(), organizationId, actorUserId: principal.userId, operation: 'POS_TERMINAL_CREATE',
           key, payloadHash: hash, establishmentId, productCode, terminalId: terminal.id,
         } });
-        await this.mutate(tx, 'POS_TERMINAL_CREATED', 'pos.terminal.created.v1', principal, organizationId, establishmentId, terminal.id, event, { terminalId: terminal.id, productCode, code });
+        await this.mutate(tx, 'POS_TERMINAL_CREATED', 'pos.terminal.created.v1', principal, organizationId, productCode, establishmentId, terminal.id, event, { terminalId: terminal.id, productCode, code });
         return this.serializeTerminal(terminal);
       });
     } catch (error) {
@@ -121,7 +121,7 @@ export class PosService {
           await tx.posTerminal.update({ where: { id: terminalId }, data: { status }, select: { id: true } });
           const action: AuditAction = status === 'ACTIVE' ? 'POS_TERMINAL_ACTIVATED' : 'POS_TERMINAL_DEACTIVATED';
           const eventType = status === 'ACTIVE' ? 'pos.terminal.activated.v1' : 'pos.terminal.deactivated.v1';
-          await this.mutate(tx, action, eventType, principal, organizationId, current.establishmentId, terminalId, event, { terminalId, productCode, previousStatus: current.status, status });
+          await this.mutate(tx, action, eventType, principal, organizationId, productCode, current.establishmentId, terminalId, event, { terminalId, productCode, previousStatus: current.status, status });
         }
         await tx.posTerminalIdempotencyKey.create({ data: {
           id: randomUUID(), organizationId, actorUserId: principal.userId, operation, key, payloadHash: hash,
@@ -173,7 +173,7 @@ export class PosService {
           id: randomUUID(), organizationId, actorUserId: principal.userId, operation: 'POS_SESSION_OPEN', key,
           payloadHash: hash, establishmentId, productCode, cashSessionId: session.id,
         } });
-        await this.mutate(tx, 'POS_SESSION_OPENED', 'pos.session.opened.v1', principal, organizationId, establishmentId, session.id, event, {
+        await this.mutate(tx, 'POS_SESSION_OPENED', 'pos.session.opened.v1', principal, organizationId, productCode, establishmentId, session.id, event, {
           cashSessionId: session.id, productCode, terminalId, cashAccountId, currency: account.currency.trim(), openingCount: openingCount.toFixed(4),
         });
         return this.serializeSession(session);
@@ -256,7 +256,7 @@ export class PosService {
           id: randomUUID(), organizationId, actorUserId: principal.userId, operation: 'POS_SESSION_CLOSE', key,
           payloadHash: hash, establishmentId: session.establishmentId, productCode, cashSessionId: session.id,
         } });
-        await this.mutate(tx, 'POS_SESSION_CLOSED', 'pos.session.closed.v1', principal, organizationId, session.establishmentId, session.id, event, {
+        await this.mutate(tx, 'POS_SESSION_CLOSED', 'pos.session.closed.v1', principal, organizationId, productCode, session.establishmentId, session.id, event, {
           cashSessionId: session.id, productCode, cashAccountId: session.cashAccountId, currency: session.currency.trim(),
           expectedAmount: expected.toFixed(4), countedAmount: countedAmount.toFixed(4), varianceAmount: variance.toFixed(4), reasonCode, noteRecorded: Boolean(note),
         });
@@ -321,9 +321,9 @@ export class PosService {
     };
   }
 
-  private async mutate(tx: Prisma.TransactionClient, action: AuditAction, eventType: string, principal: AuthPrincipal, organizationId: string, establishmentId: string, aggregateId: string, context: EventContext, payload: Record<string, unknown>): Promise<void> {
+  private async mutate(tx: Prisma.TransactionClient, action: AuditAction, eventType: string, principal: AuthPrincipal, organizationId: string, productCode: ProductCode, establishmentId: string, aggregateId: string, context: EventContext, payload: Record<string, unknown>): Promise<void> {
     await tx.auditEvent.create({ data: { id: randomUUID(), action, actorUserId: principal.userId, organizationId, establishmentId, targetType: eventType.startsWith('pos.terminal.') ? 'PosTerminal' : 'CashSession', targetId: aggregateId, requestId: context.requestId, correlationId: context.correlationId, metadataJson: payload as Prisma.InputJsonValue } });
-    await this.outbox.enqueue(tx, createDomainEvent({ eventType, eventVersion: 1, occurredAt: new Date().toISOString(), actor: { type: 'USER', id: principal.userId }, aggregate: { type: eventType.startsWith('pos.terminal.') ? 'PosTerminal' : 'CashSession', id: aggregateId }, organizationId, establishmentId, correlationId: context.correlationId, requestId: context.requestId, dataClassification: 'CONFIDENTIAL', purpose: 'pos-cash-operations', payload }));
+    await this.outbox.enqueue(tx, createDomainEvent({ eventType, eventVersion: 1, occurredAt: new Date().toISOString(), actor: { type: 'USER', id: principal.userId }, aggregate: { type: eventType.startsWith('pos.terminal.') ? 'PosTerminal' : 'CashSession', id: aggregateId }, organizationId, establishmentId, productCode, correlationId: context.correlationId, requestId: context.requestId, dataClassification: 'CONFIDENTIAL', purpose: 'pos-cash-operations', payload }));
   }
 
   private product(value: string): ProductCode {

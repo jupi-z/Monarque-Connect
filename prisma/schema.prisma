@@ -695,6 +695,7 @@ model OutboxEvent {
   eventVersion       Int                     @map("event_version")
   organizationId     String?                 @map("organization_id") @db.Uuid
   establishmentId    String?                 @map("establishment_id") @db.Uuid
+  productCode        String?                 @map("product_code") @db.VarChar(64)
   actorType          EventActorType          @map("actor_type")
   actorId            String?                 @map("actor_id") @db.Uuid
   aggregateType      String                  @map("aggregate_type") @db.VarChar(120)
@@ -720,6 +721,7 @@ model OutboxEvent {
 
   @@index([status, nextAttemptAt, recordedAt])
   @@index([organizationId, recordedAt])
+  @@index([organizationId, productCode, recordedAt])
   @@index([aggregateType, aggregateId, recordedAt])
   @@index([correlationId])
   @@map("outbox_events")

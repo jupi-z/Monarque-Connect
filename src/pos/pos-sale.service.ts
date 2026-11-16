@@ -233,7 +233,7 @@ export class PosSaleService {
         await this.outbox.enqueue(tx, createDomainEvent({
           eventType: 'pos.sale.confirmed.v1', eventVersion: 1, occurredAt: confirmedAt.toISOString(),
           actor: { type: 'USER', id: principal.userId }, aggregate: { type: 'PosSale', id: posSaleId },
-          organizationId, establishmentId: input.establishmentId, correlationId: context.correlationId, requestId: context.requestId,
+          organizationId, establishmentId: input.establishmentId, productCode, correlationId: context.correlationId, requestId: context.requestId,
           dataClassification: 'CONFIDENTIAL', purpose: 'pos-sale-confirmation',
           payload: { posSaleId, productCode, salesOrderId: documents.salesOrderId, invoiceId: documents.invoiceId,
             paymentRecordId: payment.paymentRecordId, cashMovementId: cashMovement.id, inventoryMovementIds,
@@ -382,7 +382,7 @@ export class PosSaleService {
             currency: sale.currency.trim(), restockedLineCount: restocked.size, reason } } });
         await this.outbox.enqueue(tx, createDomainEvent({ eventType: 'pos.sale.refunded.v1', eventVersion: 1,
           occurredAt: refundedAt.toISOString(), actor: { type: 'USER', id: principal.userId }, aggregate: { type: 'PosSale', id: posSaleId },
-          organizationId, establishmentId: sale.establishmentId, correlationId: context.correlationId, requestId: context.requestId,
+          organizationId, establishmentId: sale.establishmentId, productCode, correlationId: context.correlationId, requestId: context.requestId,
           dataClassification: 'CONFIDENTIAL', purpose: 'pos-sale-refund', payload: { refundId, posSaleId, productCode,
             invoiceId: sale.invoiceId, originalPaymentRecordId: sale.paymentRecordId,
             reversalPaymentRecordId: reversal.reversalPaymentRecordId, cashMovementId: cash.id, cashSessionId: session.id,

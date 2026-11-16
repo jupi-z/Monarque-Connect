@@ -59,6 +59,12 @@ const sampleEvent = JSON.parse(
     'utf8',
   ),
 );
+const productScopedEvent = JSON.parse(
+  await fs.readFile(
+    new URL('../contracts/examples/pos-sale-confirmed.product-scoped.v1.json', import.meta.url),
+    'utf8',
+  ),
+);
 
 for (const key of eventSchema.required) {
   if (!(key in sampleEvent)) {
@@ -79,6 +85,15 @@ if (!['PUBLIC', 'INTERNAL', 'CONFIDENTIAL', 'RESTRICTED'].includes(sampleEvent.d
 }
 
 console.log('Contract example valid: organization.created.v1.json');
+const validateDomainEvent = ajv.getSchema(eventSchema.$id);
+if (!validateDomainEvent) throw new Error('Compiled domain-event schema is unavailable');
+for (const [name, event] of [
+  ['organization.created.v1.json', sampleEvent],
+  ['pos-sale-confirmed.product-scoped.v1.json', productScopedEvent],
+]) {
+  if (!validateDomainEvent(event)) throw new Error(`${name}: ${ajv.errorsText(validateDomainEvent.errors)}`);
+  console.log(`Domain event example valid: ${name}`);
+}
 
 const c6Examples = [
   ['../contracts/agent-action-proposal.v2.schema.json', '../contracts/examples/agent-action-proposal.v2.json'],

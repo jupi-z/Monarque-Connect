@@ -8,6 +8,10 @@ C4 CASH V1 est clos (issue #190). C5.1–C5.4 sont `DONE` techniquement : code P
 
 C6 est ouvert sous l’issue [#212](https://github.com/jupi-z/Monarque-Connect/issues/212), à partir du `main` ci-dessus dont la CI post-fusion #43846312062 est verte. Le périmètre de référence est [Docs/139](139_C6_SHARED_AI_EVENTS_CONTRACT.md). C6 fournit d’abord des contrats d’outils, de propositions, de décisions, d’approbations, de gateway et de provenance Event Fabric. Le runtime d’inférence, les fournisseurs IA et l’exécution d’agents restent `NOT_CONFIGURED` et hors C6.
 
+### Mise à jour après livraison C6.1 — 16/11/2026
+
+C6.1 contrats AI/Event Fabric est `DONE` : PR #213, head `5f150ae7fd1e4d59cfa91ff155ab551351715ba7`, fusionnée dans `main@d5f311f7b7ae1b3f269dc2f852599005aca29e42`; CI PR #43851038257 et CI post-fusion #43852735002 réussies. C6.2, provenance produit nullable des événements Outbox, est `IN_PROGRESS`; son SHA/PR et ses validations restent `NOT_RUN` jusqu’à publication du changement. La progression ne crédite pas C6.2 avant CI.
+
 ## Addendum de suivi C4 — 15/11/2026
 
 C4.3 à C4.5 et C4.7 sont techniquement `DONE` pour le parcours POS local CASH V1; PR #199, #200, #201 et #202 sont fusionnées. Pour C4.5, CI PR [run 43721535528](https://github.com/jupi-z/Monarque-Connect/actions/runs/43721535528) et post-fusion [run 43722489486](https://github.com/jupi-z/Monarque-Connect/actions/runs/43722489486) réussies. Pour C4.7, CI PR [run 43723700967](https://github.com/jupi-z/Monarque-Connect/actions/runs/43723700967) et post-fusion [run 43724577036](https://github.com/jupi-z/Monarque-Connect/actions/runs/43724577036) réussies sur les SHAs exacts; le commit de clôture documentaire C4 est `290a8414ecf09c82a6c95404fc718f79611bd73f`, CI post-fusion [#43726475285](https://github.com/jupi-z/Monarque-Connect/actions/runs/43726475285) verte. C4.6 PSP demeure `EXTERNAL_PENDING` / `NOT_CONFIGURED`; aucun paiement électronique live ou sandbox n'est prétendu livré. Voir [Docs/131](131_C4_5_POS_REFUNDS_STATUS.md) et [Docs/132](132_C4_7_POS_HARDENING_STATUS.md). Les états antérieurs ci-dessous sont conservés comme historique.
