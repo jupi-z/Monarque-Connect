@@ -175,7 +175,8 @@ export class DocumentService {
     const document = await this.findScoped(context, organizationId, documentId);
     await this.assertReadableDocumentTargets(principal, organizationId, document);
     if (document.status !== 'AVAILABLE' || !document.storageKey) throw new NotFoundException('Document content unavailable');
-    return this.storage.readStream(document.storageKey);
+    if (!document.checksumSha256 || document.byteSize < 1n) throw new ServiceUnavailableException('Document integrity metadata is unavailable');
+    return this.storage.readStream(document.storageKey, { byteSize: document.byteSize, checksumSha256: document.checksumSha256 });
   }
 
   async link(principal: AuthPrincipal, organizationId: string, documentId: string, input: CreateDocumentLinkDto, rawKey?: string): Promise<unknown> {

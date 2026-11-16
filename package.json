@@ -35,6 +35,7 @@
     "contracts:validate": "node scripts/validate-contracts.mjs",
     "prisma:validate": "prisma validate",
     "billing:preflight": "node scripts/check-billing-operational-readiness.mjs",
+    "documents:reconcile-storage": "node scripts/reconcile-document-storage.mjs",
     "ci:local": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/ci-local.ps1"
   },
   "dependencies": {

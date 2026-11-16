@@ -6,8 +6,8 @@ import { join } from 'node:path';
 import { Transform, type Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { ConflictException, NotFoundException, ServiceUnavailableException, type OnModuleDestroy } from '@nestjs/common';
-import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
-import type { DurableStorageAdapterConfig, StorageAdapter, UploadReceipt, UploadSession } from './storage-adapter.js';
+import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import type { DurableStorageAdapterConfig, StorageAdapter, StoredObjectPage, UploadReceipt, UploadSession } from './storage-adapter.js';
 
 type SignedUpload = { key: string; mediaType: string; byteSize: string; expiresAt: string };
 const MAX_SINGLE_PUT_BYTES = 5_000_000_000n;
@@ -95,13 +95,44 @@ export class S3StorageAdapter implements StorageAdapter, OnModuleDestroy {
     }
   }
 
-  async readStream(storageKey: string): Promise<Readable> {
+  async readStream(storageKey: string, expected: { byteSize: bigint; checksumSha256: string }): Promise<Readable> {
     try {
-      const result = await this.client.send(new GetObjectCommand({ Bucket: this.config.bucket, Key: storageKey }));
+      if (expected.byteSize < 1n || !/^[a-f\d]{64}$/i.test(expected.checksumSha256)) {
+        throw new ServiceUnavailableException('Document integrity metadata is invalid');
+      }
+      const result = await this.client.send(new GetObjectCommand({ Bucket: this.config.bucket, Key: storageKey, ChecksumMode: 'ENABLED' }));
       if (!result.Body || typeof (result.Body as Readable).pipe !== 'function') throw new NotFoundException('Document content unavailable');
-      return result.Body as Readable;
+      const body = result.Body as Readable;
+      const expectedChecksum = expected.checksumSha256.toLowerCase();
+      if (BigInt(result.ContentLength ?? -1) !== expected.byteSize
+        || !result.ChecksumSHA256
+        || Buffer.from(result.ChecksumSHA256, 'base64').toString('hex') !== expectedChecksum) {
+        body.destroy();
+        throw new ServiceUnavailableException('Document content integrity verification failed');
+      }
+      const hash = createHash('sha256');
+      let byteSize = 0n;
+      const verify = new Transform({
+        transform(chunk: Buffer | string, _encoding, callback) {
+          const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+          byteSize += BigInt(bytes.byteLength);
+          if (byteSize > expected.byteSize) return callback(new ServiceUnavailableException('Document content integrity verification failed'));
+          hash.update(bytes);
+          callback(null, bytes);
+        },
+        flush(callback) {
+          if (byteSize !== expected.byteSize || hash.digest('hex') !== expectedChecksum) {
+            return callback(new ServiceUnavailableException('Document content integrity verification failed'));
+          }
+          callback();
+        },
+      });
+      body.once('error', () => verify.destroy(new ServiceUnavailableException('Document content integrity verification failed')));
+      body.pipe(verify);
+      return verify;
     } catch (error) {
       if (error instanceof NotFoundException) throw error;
+      if (error instanceof ServiceUnavailableException) throw error;
       if (this.isNotFound(error)) throw new NotFoundException('Document content unavailable');
       throw new ServiceUnavailableException('Document object storage read failed');
     }
@@ -112,6 +143,24 @@ export class S3StorageAdapter implements StorageAdapter, OnModuleDestroy {
       await this.client.send(new DeleteObjectCommand({ Bucket: this.config.bucket, Key: storageKey }));
     } catch {
       throw new ServiceUnavailableException('Document object storage revocation failed');
+    }
+  }
+
+  async listObjectsPage(continuationToken?: string): Promise<StoredObjectPage> {
+    try {
+      const page = await this.client.send(new ListObjectsV2Command({
+        Bucket: this.config.bucket,
+        Prefix: 'documents/',
+        MaxKeys: 1000,
+        ...(continuationToken ? { ContinuationToken: continuationToken } : {}),
+      }));
+      if (page.IsTruncated && !page.NextContinuationToken) throw new Error('S3 object listing omitted its continuation token');
+      return {
+        objects: (page.Contents ?? []).flatMap((object) => object.Key?.startsWith('documents/') ? [{ storageKey: object.Key, lastModified: object.LastModified ?? null }] : []),
+        continuationToken: page.IsTruncated ? page.NextContinuationToken ?? null : null,
+      };
+    } catch {
+      throw new ServiceUnavailableException('Document object storage listing failed');
     }
   }
 

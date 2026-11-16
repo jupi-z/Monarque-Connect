@@ -1,9 +1,9 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import type { StorageAdapter, UploadReceipt, UploadSession } from './storage-adapter.js';
+import { ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import type { StorageAdapter, StoredObjectPage, UploadReceipt, UploadSession } from './storage-adapter.js';
 
-type Session = UploadSession & { byteSize: bigint; mediaType: string; completed: boolean; revoked: boolean; content: Buffer | null; uploadedReceipt: UploadReceipt | null };
+type Session = UploadSession & { byteSize: bigint; mediaType: string; createdAt: Date; completed: boolean; revoked: boolean; content: Buffer | null; uploadedReceipt: UploadReceipt | null };
 
 @Injectable()
 export class MemoryStorageAdapter implements StorageAdapter {
@@ -16,7 +16,7 @@ export class MemoryStorageAdapter implements StorageAdapter {
     // signed token while preserving the same stability guarantee.
     const uploadToken = randomBytes(32).toString('base64url');
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
-    this.sessions.set(storageKey, { storageKey, uploadToken, expiresAt, byteSize: input.byteSize, mediaType: input.mediaType, completed: false, revoked: false, content: null, uploadedReceipt: null });
+    this.sessions.set(storageKey, { storageKey, uploadToken, expiresAt, byteSize: input.byteSize, mediaType: input.mediaType, createdAt: new Date(), completed: false, revoked: false, content: null, uploadedReceipt: null });
     return Promise.resolve({ storageKey, uploadToken, expiresAt });
   }
 
@@ -53,9 +53,12 @@ export class MemoryStorageAdapter implements StorageAdapter {
     return Promise.resolve();
   }
 
-  readStream(storageKey: string): Promise<Readable> {
+  readStream(storageKey: string, expected: { byteSize: bigint; checksumSha256: string }): Promise<Readable> {
     const session = this.sessions.get(storageKey);
     if (!session || !session.completed || session.revoked || !session.content) return Promise.reject(new NotFoundException('Document content unavailable'));
+    if (BigInt(session.content.byteLength) !== expected.byteSize || createHash('sha256').update(session.content).digest('hex') !== expected.checksumSha256.toLowerCase()) {
+      return Promise.reject(new ServiceUnavailableException('Document content integrity verification failed'));
+    }
     return Promise.resolve(Readable.from(session.content));
   }
 
@@ -63,5 +66,16 @@ export class MemoryStorageAdapter implements StorageAdapter {
     const session = this.sessions.get(storageKey);
     if (session) session.revoked = true;
     return Promise.resolve();
+  }
+
+  listObjectsPage(continuationToken?: string): Promise<StoredObjectPage> {
+    const afterKey = continuationToken ?? '';
+    const objects = [...this.sessions.values()]
+      .filter((session) => session.content !== null && !session.revoked && session.storageKey > afterKey)
+      .sort((left, right) => left.storageKey < right.storageKey ? -1 : left.storageKey > right.storageKey ? 1 : 0)
+      .slice(0, 1000)
+      .map(({ storageKey, createdAt }) => ({ storageKey, lastModified: createdAt }));
+    const next = objects.length === 1000 ? objects.at(-1)?.storageKey ?? null : null;
+    return Promise.resolve({ objects, continuationToken: next });
   }
 }
