@@ -1,7 +1,7 @@
-import { describe, expect, it, beforeAll, beforeEach, afterAll } from 'vitest';
+import { describe, expect, it, beforeAll, beforeEach, afterAll, vi } from 'vitest';
 import type { Pool } from 'pg';
 import { createDomainEvent } from '../../src/events/domain-event.factory.js';
-import { OutboxRepository } from '../../src/events/outbox.repository.js';
+import { OutboxRepository, type EventDbClient } from '../../src/events/outbox.repository.js';
 import { createTestPool, resetEventTables } from './test-database.js';
 
 describe('OutboxRepository', () => {
@@ -145,24 +145,24 @@ describe('OutboxRepository', () => {
     }
   });
 
-  it('refuses unsupported product codes read from persisted outbox rows', async () => {
-    await pool.query(
+  it('rejects product provenance that is absent from the registered product catalog', async () => {
+    await expect(pool.query(
       `INSERT INTO outbox_events
         (id, event_type, event_version, product_code, actor_type, aggregate_type, aggregate_id,
          correlation_id, data_classification, purpose, payload_json, occurred_at)
        VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'foundation.probe.recorded', 1, 'UNKNOWN_PRODUCT',
          'SYSTEM', 'FoundationProbe', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
          'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'INTERNAL', 'unsupported-product-test', '{}'::jsonb, now())`,
-    );
-    const client = await pool.connect();
-    try {
-      await client.query('BEGIN');
-      await expect(repository.claimBatch(client, { workerId: 'worker-invalid', batchSize: 1, leaseSeconds: 60 }))
-        .rejects.toThrow(/product_code is unsupported/i);
-      await client.query('ROLLBACK');
-    } finally {
-      client.release();
-    }
+    )).rejects.toMatchObject({ code: '23503' });
+  });
+
+  it('fails closed if a malformed product scope reaches the worker mapper', async () => {
+    const query = vi.fn()
+      .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+      .mockResolvedValueOnce({ rows: [{ product_code: 'UNKNOWN_PRODUCT' }], rowCount: 1 });
+    await expect(repository.claimBatch({ query } as unknown as EventDbClient, {
+      workerId: 'worker-invalid', batchSize: 1, leaseSeconds: 60,
+    })).rejects.toThrow(/product_code is unsupported/i);
   });
 
   it('fences a stale worker after an expired lease is reclaimed', async () => {

@@ -79,7 +79,7 @@ La vérification de la baseline et les écarts du code avant migration sont cons
 
 **Avant C6 / Phase 10B** : B-01/B-02/B-05/B-06, AI Gateway contracts et politiques de classification/consentement ; AI offline n'empêche pas Core.
 
-**État d’exécution C6 au 16/11/2026 :** C6.1 contrats versionnés et décision de politique pure sont intégrés par PR #213, merge `d5f311f7b7ae1b3f269dc2f852599005aca29e42`, CI post-fusion #43852735002 verte. C6.2 ajoute une provenance produit facultative à l’Outbox sans backfill des événements historiques; en attente de revue et CI. Cette préparation contractuelle ne constitue pas une validation de runtime IA, fournisseur, consentement en production ou résilience d’un runtime absent.
+**État d’exécution C6 au 16/11/2026 :** C6.1 contrats versionnés et décision de politique pure sont intégrés par PR #213, merge `d5f311f7b7ae1b3f269dc2f852599005aca29e42`, CI post-fusion #43852735002 verte. C6.2 ajoute une provenance produit facultative à l’Outbox sans backfill historique et est intégré par PR #214, merge `d08a0c35285db8d9e834993303d91fb831e023a0`, CI post-fusion #43857634858 verte. C6.3 ajoute une référence SQL vers le registre des produits; revue et CI en attente. Cette préparation contractuelle ne constitue pas une validation de runtime IA, fournisseur, consentement en production ou résilience d’un runtime absent.
 
 **Avant Phase 11** : migration/backfill `productCode`, compatibilité `resolveEffective`, Pricing/Billing par produit, stratégie bundle, test de suspension d'un produit sans toucher à l'autre.
 

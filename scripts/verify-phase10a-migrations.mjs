@@ -121,7 +121,14 @@ async function verifyLegacyOutboxProductScope(databaseUrl, eventId) {
       `SELECT is_nullable FROM information_schema.columns
        WHERE table_name = 'outbox_events' AND column_name = 'product_code'`,
     );
-    if (row.rows.length !== 1 || row.rows[0].product_code !== null || column.rows[0]?.is_nullable !== 'YES') {
+    const foreignKey = await pool.query(
+      `SELECT 1 FROM pg_constraint c
+       JOIN pg_class source_table ON source_table.oid = c.conrelid
+       JOIN pg_class target_table ON target_table.oid = c.confrelid
+       WHERE c.conname = 'outbox_events_product_code_fkey' AND c.contype = 'f'
+         AND source_table.relname = 'outbox_events' AND target_table.relname = 'product_catalog'`,
+    );
+    if (row.rows.length !== 1 || row.rows[0].product_code !== null || column.rows[0]?.is_nullable !== 'YES' || foreignKey.rowCount !== 1) {
       throw new Error('C6 Outbox provenance migration altered a legacy event or made the nullable scope mandatory');
     }
   } finally {
@@ -1052,7 +1059,7 @@ try {
   await verifyCashSessionSchema(databaseUrls.c4Upgrade, legacyLedgerIds);
   await verifyLegacyOutboxProductScope(databaseUrls.c4Upgrade, legacyOutboxEventId);
 
-  console.log(`Phase 10A.5 migration proof passed: empty database (${migrationDirectories.length} migrations), Phase 9.6 upgrade, C1 main upgrade, and pre-C4 main upgrade containing synthetic historical sales/invoice/payment/cash/inventory/Outbox rows; C4 product provenance/defaults and same-product PostgreSQL constraints; C4.2b POS terminal/session scopes, currency binding, closure checks, open-session concurrency constraints, CashMovement session linkage, and C4.2b.2 POS sale/line/tender constraints with valid and rejected cross-scope ledger links; C6 nullable Outbox product provenance preserving unclassified historical rows; product catalog/backfill, scoped entitlements, identity registry/challenges and immutability, exact C3 measure/currency registries, tenant-scoped catalog and pricing policy constraints/idempotency/immutability, audit enum values, projection constraints, idempotent seed, and historical source-row preservation verified.`);
+  console.log(`Phase 10A.5 migration proof passed: empty database (${migrationDirectories.length} migrations), Phase 9.6 upgrade, C1 main upgrade, and pre-C4 main upgrade containing synthetic historical sales/invoice/payment/cash/inventory/Outbox rows; C4 product provenance/defaults and same-product PostgreSQL constraints; C4.2b POS terminal/session scopes, currency binding, closure checks, open-session concurrency constraints, CashMovement session linkage, and C4.2b.2 POS sale/line/tender constraints with valid and rejected cross-scope ledger links; C6 nullable Outbox product provenance preserving unclassified historical rows and product-catalog FK; product catalog/backfill, scoped entitlements, identity registry/challenges and immutability, exact C3 measure/currency registries, tenant-scoped catalog and pricing policy constraints/idempotency/immutability, audit enum values, projection constraints, idempotent seed, and historical source-row preservation verified.`);
 } finally {
   await dropDatabase(adminPool, databaseNames.empty);
   await dropDatabase(adminPool, databaseNames.upgrade);

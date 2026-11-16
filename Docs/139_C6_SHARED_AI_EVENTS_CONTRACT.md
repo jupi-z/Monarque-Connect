@@ -43,7 +43,7 @@ Tout gateway futur doit pouvoir être désactivé. Une erreur, un délai dépass
 
 La provenance produit est facultative pour les événements historiques et obligatoire pour les nouveaux événements dont le contrat ou l’opération est explicitement product-scoped. Un `productCode` reçu d’un client n’est pas une preuve d’accès : le producteur doit le résoudre et le valider côté serveur. Les projections IA ne peuvent pas agréger des organisations sans permission plateforme explicite.
 
-La PR C6.2 ajoute `outbox_events.product_code` comme colonne nullable avec index additif. Aucun backfill n’infère le produit des événements historiques; leur valeur reste `NULL`. Les nouveaux producteurs product-scoped reçoivent le code résolu côté serveur. Les payloads métiers, types d’événements historiques, tables de domaine et clés d’idempotence restent inchangés. La preuve de migration doit vérifier le cas base vide, l’upgrade historique, la nullabilité, la conservation d’une ligne historique et le round-trip writer/worker.
+La PR C6.2 ajoute `outbox_events.product_code` comme colonne nullable avec index additif. Aucun backfill n’infère le produit des événements historiques; leur valeur reste `NULL`. Les nouveaux producteurs product-scoped reçoivent le code résolu côté serveur. C6.3 ajoute une clé étrangère vers `product_catalog(code)` pour empêcher la persistance d’un produit non enregistré tout en conservant les valeurs `NULL`. Les payloads métiers, types d’événements historiques, tables de domaine et clés d’idempotence restent inchangés. Les migrations et tests doivent vérifier base vide, upgrade historique, nullabilité, conservation d’une ligne historique, validité référentielle et round-trip writer/worker.
 
 ## 6. Tests C6
 
