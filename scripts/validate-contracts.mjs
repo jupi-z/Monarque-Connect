@@ -1,8 +1,18 @@
 import fs from 'node:fs/promises';
+import Ajv2020 from 'ajv/dist/2020.js';
+import addFormats from 'ajv-formats';
+
+const ajv = new Ajv2020({ allErrors: true, strict: false });
+addFormats(ajv);
 
 const schemaFiles = [
   new URL('../contracts/domain-event.schema.json', import.meta.url),
   new URL('../contracts/agent-action-proposal.schema.json', import.meta.url),
+  new URL('../contracts/agent-action-proposal.v2.schema.json', import.meta.url),
+  new URL('../contracts/tool-definition.schema.json', import.meta.url),
+  new URL('../contracts/policy-decision.schema.json', import.meta.url),
+  new URL('../contracts/human-approval.schema.json', import.meta.url),
+  new URL('../contracts/model-gateway-port.schema.json', import.meta.url),
 ];
 
 for (const file of schemaFiles) {
@@ -29,6 +39,12 @@ for (const file of schemaFiles) {
     if (!(key in schema.properties)) {
       throw new Error(`${file.pathname}: required property "${key}" has no schema`);
     }
+  }
+
+  try {
+    ajv.compile(schema);
+  } catch (error) {
+    throw new Error(`${file.pathname}: invalid JSON Schema: ${error instanceof Error ? error.message : String(error)}`);
   }
 
   console.log(`Contract schema valid: ${file.pathname}`);
@@ -63,3 +79,22 @@ if (!['PUBLIC', 'INTERNAL', 'CONFIDENTIAL', 'RESTRICTED'].includes(sampleEvent.d
 }
 
 console.log('Contract example valid: organization.created.v1.json');
+
+const c6Examples = [
+  ['../contracts/agent-action-proposal.v2.schema.json', '../contracts/examples/agent-action-proposal.v2.json'],
+  ['../contracts/tool-definition.schema.json', '../contracts/examples/tool-definition.v1.json'],
+  ['../contracts/policy-decision.schema.json', '../contracts/examples/policy-decision.v1.json'],
+  ['../contracts/human-approval.schema.json', '../contracts/examples/human-approval.v1.json'],
+  ['../contracts/model-gateway-port.schema.json', '../contracts/examples/model-gateway-request.v1.json'],
+];
+
+for (const [schemaPath, examplePath] of c6Examples) {
+  const schema = JSON.parse(await fs.readFile(new URL(schemaPath, import.meta.url), 'utf8'));
+  const example = JSON.parse(await fs.readFile(new URL(examplePath, import.meta.url), 'utf8'));
+  const validate = ajv.getSchema(schema.$id);
+  if (!validate) throw new Error(`${schemaPath}: compiled schema is unavailable`);
+  if (!validate(example)) {
+    throw new Error(`${examplePath}: ${ajv.errorsText(validate.errors)}`);
+  }
+  console.log(`Contract example valid: ${examplePath}`);
+}

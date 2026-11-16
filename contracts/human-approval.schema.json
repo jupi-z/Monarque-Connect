@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://monarque-connect.local/contracts/human-approval.schema.json",
+  "title": "Human Approval Grant",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contractVersion", "approvalId", "proposalId", "proposalDigest", "organizationId", "productCode", "approverUserId", "approvedAt", "expiresAt"],
+  "properties": {
+    "contractVersion": { "const": 1 },
+    "approvalId": { "type": "string", "format": "uuid" },
+    "proposalId": { "type": "string", "format": "uuid" },
+    "proposalDigest": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "organizationId": { "type": "string", "format": "uuid" },
+    "productCode": { "type": "string", "enum": ["MONARQUE_CONNECT", "ZAMUREK"] },
+    "establishmentId": { "type": ["string", "null"], "format": "uuid" },
+    "approverUserId": { "type": "string", "format": "uuid" },
+    "approvedAt": { "type": "string", "format": "date-time" },
+    "expiresAt": { "type": "string", "format": "date-time" },
+    "revokedAt": { "type": ["string", "null"], "format": "date-time" }
+  }
+}

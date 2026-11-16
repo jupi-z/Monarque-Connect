@@ -2,7 +2,7 @@
 
 ## C5 — état de reprise vérifié après clôture C4
 
-C5.1–C5.4 sont techniquement livrés et vérifiés sur `main@478120546efb31a0f1051f9472b40ce3dbebce9b`; les preuves détaillées sont dans [Docs/134](134_C5_EXECUTION_STATUS.md) et [Docs/138](138_C5_4_HARDENING_CLOSURE_EVIDENCE.md). La PR #210 a passé la CI sur son SHA final et la CI post-fusion #43843194439 est verte sur le merge commit. L'issue [#204](https://github.com/jupi-z/Monarque-Connect/issues/204) est à fermer après validation de cette clôture. Fiscalisation officielle, PSP, choix et configuration du stockage de production, résidence/rétention, restauration réelle, impression physique et commercialisation restent des gates externes non satisfaits.
+C5.1–C5.4 sont techniquement livrés et vérifiés : PR #210 au commit `478120546efb31a0f1051f9472b40ce3dbebce9b`, CI post-fusion [#43843194439](https://github.com/jupi-z/Monarque-Connect/actions/runs/43843194439); PR documentaire #211 sur `main@f351ef396069eb0be2f11a33b521332e09642d2c`, CI post-fusion [#43846312062](https://github.com/jupi-z/Monarque-Connect/actions/runs/43846312062). L’issue #204 est fermée. Les preuves détaillées sont dans [Docs/134](134_C5_EXECUTION_STATUS.md) et [Docs/138](138_C5_4_HARDENING_CLOSURE_EVIDENCE.md). C6 est démarré sous l’issue [#212](https://github.com/jupi-z/Monarque-Connect/issues/212); voir [Docs/139](139_C6_SHARED_AI_EVENTS_CONTRACT.md). Fiscalisation officielle, PSP, configuration de stockage de production, restauration réelle, impression physique et commercialisation restent des gates externes non satisfaits.
 
 ## État des livraisons C4 — relevé historique du 15/11/2026
 

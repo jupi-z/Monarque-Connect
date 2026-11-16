@@ -1,6 +1,6 @@
 # Phase 10A.5 — Convergence Monarque Connect × ZAMUREK
 
-**État vérifié le 15/11/2026 : C0–C4 sont techniquement clôturés; C5.1 (contrat) et C5.2 (stockage persistant) sont livrés.** La PR #206 a été fusionnée au commit `41707a811a732e4832b3834111c41f459822ff76`; la CI PR [#43749450098](https://github.com/jupi-z/Monarque-Connect/actions/runs/43749450098) a réussi sur `5295374c2285a8184cb7d86925b48057d89210c9`, et la CI post-fusion [#43750624198](https://github.com/jupi-z/Monarque-Connect/actions/runs/43750624198) a réussi sur ce commit de `main`. C5.3 (rendus commerciaux) et C5.4 (durcissement/clôture) restent planifiés; voir [Docs/134](134_C5_EXECUTION_STATUS.md) et [Docs/135](135_C5_2_STORAGE_CLOSURE_EVIDENCE.md). Les fournisseurs FX réels, la validation fiscale, PSP, stockage de production, sauvegardes/restauration et commercialisation restent des gates externes distincts.
+**État vérifié le 16/11/2026 : C0–C5 sont techniquement clôturés sur `main@f351ef396069eb0be2f11a33b521332e09642d2c`.** C5.4 PR #210 est fusionnée au commit `478120546efb31a0f1051f9472b40ce3dbebce9b`, avec CI post-fusion [#43843194439](https://github.com/jupi-z/Monarque-Connect/actions/runs/43843194439); clôture documentaire PR #211 au commit `f351ef396069eb0be2f11a33b521332e09642d2c`, avec CI post-fusion [#43846312062](https://github.com/jupi-z/Monarque-Connect/actions/runs/43846312062). L'issue C5 #204 est fermée. C6 est le prochain lot, suivi par l'issue [#212](https://github.com/jupi-z/Monarque-Connect/issues/212); sa portée est définie dans [Docs/139](139_C6_SHARED_AI_EVENTS_CONTRACT.md). Les gates externes de fiscalité, PSP, exploitation du stockage, sauvegarde/restauration, impression physique et commercialisation restent distincts et non validés.
 
 ## Objectif / résultat
 Obtenir **un seul Core transactionnel** intégrable par ZAMUREK, sans rupture des modules déjà livrés. Monarque Connect est le dépôt propriétaire du Core et reste privé selon la décision du propriétaire du 14/11/2026; aucune licence open source n'est accordée. ZAMUREK progresse par étapes : cadrage avant contrats stables; SDK et tests contractuels après stabilisation des contrats Core nécessaires; intégration fonctionnelle après livraison des opérations transactionnelles concernées; commercialisation après les gates techniques et externes applicables. Aucun développement applicatif ZAMUREK n'est inclus dans C0/C1.
@@ -33,7 +33,9 @@ Obtenir **un seul Core transactionnel** intégrable par ZAMUREK, sans rupture de
 | C4.1 | DONE — contract freeze | PR #191 merged at `dc41dd3`; PR CI #43642631800 and post-merge main CI #43643293201 succeeded. Normative contract: Docs/128; proposed OpenAPI remains non-runtime. |
 | C4.2 | DESIGN READY FOR IMPLEMENTATION REVIEW | Additive product provenance and POS persistence plan in Docs/129; no schema migration or runtime code started. |
 | C4.3–C4.7 | PLANNED / NOT STARTED | Each lot requires its own contract, migration and CI gates. |
-| C5–C8 | PLANNED / NOT AUTHORIZED | Hors périmètre actuel. |
+| C5 | DONE technique / gates externes ouverts | C5.4 issue #204 close; preuves Docs/138, PR #210/#211, CI post-fusion #43843194439/#43846312062. |
+| C6 | IN PROGRESS | Contrats partagés AI/Event Fabric; issue #212. Aucun runtime IA/fournisseur ou agent livré. |
+| C7–C8 | PLANNED / NOT AUTHORIZED | Hors périmètre C6. |
 
 ## Principes d'intégration
 

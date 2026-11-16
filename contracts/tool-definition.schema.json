@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://monarque-connect.local/contracts/tool-definition.schema.json",
+  "title": "Core Tool Definition",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contractVersion", "toolId", "version", "actionClass", "productCodes", "requiredPermission", "approvalRequired", "inputSchema"],
+  "properties": {
+    "contractVersion": { "const": 1 },
+    "toolId": { "type": "string", "pattern": "^[a-z][a-z0-9_.-]{1,199}$" },
+    "version": { "type": "integer", "minimum": 1 },
+    "actionClass": { "type": "string", "enum": ["A0", "A1", "A2", "A3", "A4"] },
+    "productCodes": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "enum": ["MONARQUE_CONNECT", "ZAMUREK"] } },
+    "requiredPermission": { "type": "string", "minLength": 1, "maxLength": 160 },
+    "approvalRequired": { "type": "boolean" },
+    "inputSchema": { "type": "object", "required": ["type"], "properties": { "type": { "const": "object" } } }
+  },
+  "allOf": [
+    { "if": { "properties": { "actionClass": { "const": "A3" } } }, "then": { "properties": { "approvalRequired": { "const": true } } } },
+    { "if": { "properties": { "actionClass": { "const": "A4" } } }, "then": { "properties": { "approvalRequired": { "const": true } } } }
+  ]
+}

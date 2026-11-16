@@ -1,0 +1,11 @@
+{
+  "contractVersion": 1,
+  "requestId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+  "organizationId": "22222222-2222-4222-8222-222222222222",
+  "productCode": "ZAMUREK",
+  "purpose": "assisted-draft",
+  "dataClassification": "INTERNAL",
+  "inputDigest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+  "createdAt": "2026-11-16T12:00:00.000Z",
+  "deadlineAt": "2026-11-16T12:00:30.000Z"
+}

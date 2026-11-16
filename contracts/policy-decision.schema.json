@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://monarque-connect.local/contracts/policy-decision.schema.json",
+  "title": "Core Policy Decision",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contractVersion", "decisionId", "allowed", "reasonCode", "policyVersion", "evaluatedAt", "organizationId", "productCode", "toolId"],
+  "properties": {
+    "contractVersion": { "const": 1 },
+    "decisionId": { "type": "string", "format": "uuid" },
+    "allowed": { "type": "boolean" },
+    "reasonCode": { "type": "string", "enum": ["ALLOW", "MISSING_SCOPE", "SCOPE_MISMATCH", "SUSPENDED", "DELEGATION_EXPIRED", "TOOL_NOT_GRANTED", "PERMISSION_DENIED", "ACTION_CLASS_MISMATCH", "PROHIBITED_ACTION", "APPROVAL_REQUIRED", "APPROVAL_INVALID", "APPROVAL_EXPIRED"] },
+    "policyVersion": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "evaluatedAt": { "type": "string", "format": "date-time" },
+    "organizationId": { "type": "string", "format": "uuid" },
+    "productCode": { "type": "string", "enum": ["MONARQUE_CONNECT", "ZAMUREK"] },
+    "toolId": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "establishmentId": { "type": ["string", "null"], "format": "uuid" }
+  }
+}
