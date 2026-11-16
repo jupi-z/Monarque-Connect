@@ -1,6 +1,8 @@
 # 114 — Invariants normatifs des frontières du Core partagé (Phase 10A.5)
 
-**Statut vérifié le 16/11/2026 : D-01 à D-10 acceptées; C0–C5 sont techniquement clôturés avec preuves. C4 CASH V1 et C5.1–C5.4 sont livrés; PSP réel, fiscalisation, impression et exploitation de production restent des gates externes non validés. C6 commence sous l’issue #212 pour les contrats AI/Event Fabric; aucun runtime LLM ou agent n’est déclaré livré. C7–C8 et 10B–12 restent hors de cette tranche.** Les phases 0–10A et FairScale 9.5/9.6 conservent leurs contrats existants.
+**Mise à jour de clôture C6 — 16/11/2026 :** C6.1–C6.3 sont fusionnés sur `main@92604e5055ca5f4be353883d57df1cec2e92aa95`, CI post-fusion #43863104881 verte; les détails sont dans [Docs/140](140_C6_CLOSURE_EVIDENCE.md). La PR de clôture automatise la vérification d’absence de dépendance directe des domaines transactionnels vers `ai-contracts`. Aucun runtime IA n’est inclus ou activé.
+
+**Statut vérifié le 16/11/2026 : D-01 à D-10 acceptées; C0–C6 sont techniquement livrés ou en clôture documentaire, avec preuves dans Docs/140.** C4 CASH V1 et C5.1–C5.4 sont livrés; PSP réel, fiscalisation, impression et exploitation de production restent des gates externes non validés. C6 apporte les contrats AI/Event Fabric, sans runtime LLM, fournisseur ni agent. C7–C8 et 10B–12 restent hors de cette tranche. Les phases 0–10A et FairScale 9.5/9.6 conservent leurs contrats existants.
 
 La vérification de la baseline et les écarts du code avant migration sont consignés dans [Docs/115 — audit C0](115_PHASE_10A5_C0_CODEBASE_AUDIT.md). Les APIs et modèles non encore livrés restent `PLANNED` jusqu'à leur implémentation et leurs tests. Baseline initiale auditée : `0df3c0934effa0fef42d7073b759f5758e8c831e`; l'addendum de Docs/115 distingue cette baseline historique de l'état C1 actuel. C0 est accepté et clos après fusion et CI post-fusion; cela ne certifie que le cadrage architectural.
 
