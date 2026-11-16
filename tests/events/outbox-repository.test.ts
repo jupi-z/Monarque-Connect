@@ -11,6 +11,11 @@ describe('OutboxRepository', () => {
   beforeAll(async () => {
     pool = createTestPool();
     await pool.query('SELECT 1');
+    await pool.query(
+      `INSERT INTO product_catalog (code, display_name, created_at)
+       VALUES ('MONARQUE_CONNECT', 'Monarque Connect', now())
+       ON CONFLICT (code) DO NOTHING`,
+    );
     repository = new OutboxRepository();
   });
 
