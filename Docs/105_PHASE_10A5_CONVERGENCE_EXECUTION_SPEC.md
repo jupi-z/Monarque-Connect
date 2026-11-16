@@ -1,5 +1,9 @@
 # Phase 10A.5 — Convergence Monarque Connect × ZAMUREK
 
+## Addendum C6 — état vérifié le 16/11/2026
+
+Baseline `main@d5f311f7b7ae1b3f269dc2f852599005aca29e42`; C6.1 contrats AI/Event Fabric livré par PR #213 (head `5f150ae7fd1e4d59cfa91ff155ab551351715ba7`, merge `d5f311f7b7ae1b3f269dc2f852599005aca29e42`), CI PR #43851038257 et post-fusion #43852735002 vertes. C6.2 est en cours sur une branche dédiée : provenance produit nullable de l’Outbox, sans attribution rétroactive d’événements historiques. Voir [Docs/139](139_C6_SHARED_AI_EVENTS_CONTRACT.md) et l’issue [#212](https://github.com/jupi-z/Monarque-Connect/issues/212). L’inférence, fournisseur/gateway live, exécution d’agents, consentement runtime et kill switch de production ne sont pas livrés; C7–C8 et 10B restent hors périmètre.
+
 **État vérifié le 16/11/2026 : C0–C5 sont techniquement clôturés sur `main@f351ef396069eb0be2f11a33b521332e09642d2c`.** C5.4 PR #210 est fusionnée au commit `478120546efb31a0f1051f9472b40ce3dbebce9b`, avec CI post-fusion [#43843194439](https://github.com/jupi-z/Monarque-Connect/actions/runs/43843194439); clôture documentaire PR #211 au commit `f351ef396069eb0be2f11a33b521332e09642d2c`, avec CI post-fusion [#43846312062](https://github.com/jupi-z/Monarque-Connect/actions/runs/43846312062). L'issue C5 #204 est fermée. C6 est le prochain lot, suivi par l'issue [#212](https://github.com/jupi-z/Monarque-Connect/issues/212); sa portée est définie dans [Docs/139](139_C6_SHARED_AI_EVENTS_CONTRACT.md). Les gates externes de fiscalité, PSP, exploitation du stockage, sauvegarde/restauration, impression physique et commercialisation restent distincts et non validés.
 
 ## Objectif / résultat

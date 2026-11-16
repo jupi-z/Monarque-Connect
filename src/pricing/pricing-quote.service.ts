@@ -366,7 +366,7 @@ export class PricingQuoteService {
         await this.outbox.enqueue(tx, createDomainEvent({
           eventType: 'pricing.quote.created', eventVersion: 1, occurredAt: createdAt.toISOString(),
           actor: { type: 'USER', id: principal.userId }, aggregate: { type: 'PricingQuote', id }, organizationId,
-          ...(establishmentId ? { establishmentId } : {}), correlationId: context.correlationId,
+          ...(establishmentId ? { establishmentId } : {}), productCode, correlationId: context.correlationId,
           ...(context.requestId ? { requestId: context.requestId } : {}), dataClassification: 'CONFIDENTIAL',
           purpose: 'commercial-pricing-quote', payload: { quoteId: id, productCode, offerId: offer.id, inputHash },
         }));
@@ -456,7 +456,7 @@ export class PricingQuoteService {
         await this.outbox.enqueue(tx, createDomainEvent({
           eventType: 'pricing.quote.revoked', eventVersion: 1, occurredAt: revocation.revokedAt.toISOString(),
           actor: { type: 'USER', id: principal.userId }, aggregate: { type: 'PricingQuote', id: quoteId }, organizationId,
-          ...(quote.establishmentId ? { establishmentId: quote.establishmentId } : {}),
+          ...(quote.establishmentId ? { establishmentId: quote.establishmentId } : {}), productCode,
           correlationId: context.correlationId, ...(context.requestId ? { requestId: context.requestId } : {}),
           dataClassification: 'CONFIDENTIAL', purpose: 'commercial-pricing-quote-revocation',
           payload: { quoteId, productCode, revocationId: revocation.id, commandPayloadHash: payloadHash },

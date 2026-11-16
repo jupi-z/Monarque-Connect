@@ -324,7 +324,7 @@ export class PricingPolicyService {
     } });
     await this.outbox.enqueue(tx, createDomainEvent({
       eventType, eventVersion: 1, occurredAt: new Date().toISOString(), actor: { type: 'USER', id: principal.userId },
-      aggregate: { type: aggregateType, id: aggregateId }, organizationId, correlationId: context.correlationId,
+      aggregate: { type: aggregateType, id: aggregateId }, organizationId, productCode: auth.productCode, correlationId: context.correlationId,
       ...(context.requestId ? { requestId: context.requestId } : {}), dataClassification: 'CONFIDENTIAL', purpose: 'commercial-pricing-policy',
       payload: { productCode: auth.productCode, ...metadata },
     }));

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import type { DomainEvent } from './domain-event.js';
+import { isProductCode, type ProductCode } from '../products/product-code.js';
 
 export type EventDbClient = Pick<PoolClient, 'query'>;
 
@@ -10,6 +11,7 @@ export interface ClaimedOutboxEvent {
   eventVersion: number;
   organizationId: string | null;
   establishmentId: string | null;
+  productCode: ProductCode | null;
   actorType: string;
   actorId: string | null;
   aggregateType: string;
@@ -72,10 +74,10 @@ export class OutboxRepository {
   async enqueue(client: EventDbClient, event: DomainEvent): Promise<void> {
     await client.query(
       `INSERT INTO outbox_events
-        (id, event_type, event_version, occurred_at, organization_id, establishment_id,
+        (id, event_type, event_version, occurred_at, organization_id, establishment_id, product_code,
          actor_type, actor_id, aggregate_type, aggregate_id, correlation_id, causation_id,
          request_id, data_classification, purpose, payload_json)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16::jsonb)`,
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17::jsonb)`,
       [
         event.eventId,
         event.eventType,
@@ -83,6 +85,7 @@ export class OutboxRepository {
         event.occurredAt,
         event.organizationId ?? null,
         event.establishmentId ?? null,
+        event.productCode ?? null,
         event.actor.type,
         event.actor.id ?? null,
         event.aggregate.type,
@@ -176,12 +179,17 @@ export class OutboxRepository {
 
   private mapRow(row: unknown): ClaimedOutboxEvent {
     const data = row as Record<string, unknown>;
+    const productCode = data.product_code;
+    if (productCode !== null && productCode !== undefined && !isProductCode(productCode)) {
+      throw new Error('Outbox product_code is unsupported');
+    }
     return {
       id: String(data.id),
       eventType: String(data.event_type),
       eventVersion: Number(data.event_version),
       organizationId: (data.organization_id as string | null) ?? null,
       establishmentId: (data.establishment_id as string | null) ?? null,
+      productCode: (productCode as ProductCode | null | undefined) ?? null,
       actorType: String(data.actor_type),
       actorId: (data.actor_id as string | null) ?? null,
       aggregateType: String(data.aggregate_type),

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { validate as isUuid } from 'uuid';
+import { isProductCode, type ProductCode } from '../products/product-code.js';
 import {
   ACTOR_TYPES,
   DATA_CLASSIFICATIONS,
@@ -15,6 +16,7 @@ export interface DomainEventInput<TPayload extends Record<string, unknown>> {
   occurredAt: string;
   organizationId?: string;
   establishmentId?: string;
+  productCode?: ProductCode;
   actor: EventActor;
   aggregate: EventAggregate;
   correlationId: string;
@@ -77,6 +79,7 @@ export function createDomainEvent<TPayload extends Record<string, unknown>>(
   if (input.requestId && (input.requestId.length > 200 || /[\r\n]/.test(input.requestId))) throw new Error('requestId is invalid');
   if (input.organizationId) assertUuid(input.organizationId, 'organizationId');
   if (input.establishmentId) assertUuid(input.establishmentId, 'establishmentId');
+  if (input.productCode !== undefined && !isProductCode(input.productCode)) throw new Error('productCode is invalid');
   if (!DATA_CLASSIFICATIONS.includes(input.dataClassification)) {
     throw new Error('dataClassification is invalid');
   }

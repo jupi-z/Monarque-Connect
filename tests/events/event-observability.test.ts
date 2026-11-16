@@ -5,7 +5,7 @@ import type { ClaimedOutboxEvent } from '../../src/events/outbox.repository.js';
 describe('EventWorkerMetrics', () => {
   it('records processing outcomes and durations without payloads', () => {
     const metrics = new EventWorkerMetrics();
-    const event = { eventType: 'foundation.probe.recorded', eventVersion: 1, correlationId: 'correlation', id: 'event', organizationId: null, attempts: 1 } as ClaimedOutboxEvent;
+    const event = { eventType: 'foundation.probe.recorded', eventVersion: 1, correlationId: 'correlation', id: 'event', organizationId: null, productCode: null, attempts: 1 } as ClaimedOutboxEvent;
     metrics.recordProcessed(event, 42, ['foundation-probe-projection']);
     metrics.recordRetry(event, 84);
     metrics.recordFailed(event, 126);

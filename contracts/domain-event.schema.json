@@ -25,6 +25,7 @@
     "recordedAt": { "type": "string", "format": "date-time" },
     "organizationId": { "type": ["string", "null"], "format": "uuid" },
     "establishmentId": { "type": ["string", "null"], "format": "uuid" },
+    "productCode": { "type": "string", "enum": ["MONARQUE_CONNECT", "ZAMUREK"] },
     "actor": {
       "type": "object",
       "additionalProperties": false,

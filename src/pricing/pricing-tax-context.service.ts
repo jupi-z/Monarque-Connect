@@ -172,7 +172,7 @@ export class PricingTaxContextService {
         await this.outbox.enqueue(tx, createDomainEvent({
           eventType: 'catalog.offer.tax_classification_changed', eventVersion: 1, occurredAt: new Date().toISOString(),
           actor: { type: 'USER', id: principal.userId }, aggregate: { type: 'CommercialOffer', id: offerId }, organizationId,
-          ...(offer.establishmentId ? { establishmentId: offer.establishmentId } : {}), correlationId: context.correlationId,
+          ...(offer.establishmentId ? { establishmentId: offer.establishmentId } : {}), productCode, correlationId: context.correlationId,
           ...(context.requestId ? { requestId: context.requestId } : {}), dataClassification: 'CONFIDENTIAL', purpose: 'commercial-catalog-tax-configuration',
           payload: { productCode, offerId, version: changed.version, commandPayloadHash: payloadHash },
         }));
@@ -219,7 +219,7 @@ export class PricingTaxContextService {
     } });
     await this.outbox.enqueue(tx, createDomainEvent({
       eventType, eventVersion: 1, occurredAt: new Date().toISOString(), actor: { type: 'USER', id: principal.userId },
-      aggregate: { type: 'PricingTaxContextVersion', id }, organizationId, ...(establishmentId ? { establishmentId } : {}),
+      aggregate: { type: 'PricingTaxContextVersion', id }, organizationId, ...(establishmentId ? { establishmentId } : {}), productCode: auth.productCode,
       correlationId: context.correlationId, ...(context.requestId ? { requestId: context.requestId } : {}),
       dataClassification: 'CONFIDENTIAL', purpose: 'commercial-pricing-tax-context',
       payload: { productCode: auth.productCode, version, commandPayloadHash: payloadHash },

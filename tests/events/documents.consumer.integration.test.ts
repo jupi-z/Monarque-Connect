@@ -29,6 +29,7 @@ describe('Phase 8 document event consumer', () => {
     const event: ClaimedOutboxEvent = {
       id: domainEvent.eventId, eventType: domainEvent.eventType, eventVersion: domainEvent.eventVersion,
       organizationId, establishmentId: null, actorType: domainEvent.actor.type, actorId: null,
+      productCode: null,
       aggregateType: domainEvent.aggregate.type, aggregateId, correlationId: domainEvent.correlationId,
       causationId: null, requestId: null, dataClassification: domainEvent.dataClassification,
       purpose: domainEvent.purpose, payload: domainEvent.payload,
