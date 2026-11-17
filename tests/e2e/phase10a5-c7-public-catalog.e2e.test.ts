@@ -184,17 +184,22 @@ describe('C7 public catalog publication HTTP boundary', () => {
       anonymousClientA.get(publicPath).expect(200),
       anonymousClientB.get(publicPath).set('X-Zamurek-Channel', 'forged-channel').expect(200),
     ]);
-    expect(readA.body).toEqual(readB.body);
-    expect(readA.body.items).toHaveLength(1);
-    expect(readA.body.items[0]).toMatchObject({ offerId: offer.id, displayName: 'Public invalidation offer' });
-    expect(Object.keys(readA.body.items[0]).sort()).toEqual(['displayName', 'offerId', 'prices', 'publicationId', 'publishedAt', 'sellUnitCode', 'updatedAt'].sort());
+    const pageA = bodyOf<PublicOfferPagePayload>(readA);
+    const pageB = bodyOf<PublicOfferPagePayload>(readB);
+    expect(pageA).toEqual(pageB);
+    expect(pageA.items).toHaveLength(1);
+    const publicItem = pageA.items[0];
+    if (!publicItem) throw new Error('Expected the published offer in the anonymous projection');
+    expect(publicItem).toMatchObject({ offerId: offer.id, displayName: 'Public invalidation offer' });
+    expect(Object.keys(publicItem).sort()).toEqual(['displayName', 'offerId', 'prices', 'publicationId', 'publishedAt', 'sellUnitCode', 'updatedAt'].sort());
     expect(await prisma.quotaLedger.count({ where: { organizationId: tenant.organizationId } })).toBe(quotaLedgerBeforeReads);
 
     await request(server).post(`${ROOT}/organizations/${tenant.organizationId}/catalog/offers/${offer.id}/price-versions`)
       .set('Authorization', `Bearer ${tenant.token}`).set('Idempotency-Key', `c7-public-price-refresh-${randomUUID()}`)
       .send({ amount: '25', currencyCode: 'USD', priceUnitCode: 'KG' }).expect(201);
     const repriced = await anonymousClientB.get(publicPath).expect(200);
-    expect(repriced.body.items[0].prices).toEqual([{ amount: '25.00000000', currencyCode: 'USD', priceUnitCode: 'KG', version: 2 }]);
+    const repricedPage = bodyOf<PublicOfferPagePayload>(repriced);
+    expect(repricedPage.items[0]?.prices).toEqual([{ amount: '25.00000000', currencyCode: 'USD', priceUnitCode: 'KG', version: 2 }]);
 
     try {
       await prisma.commercialOffer.update({ where: { id: offer.id }, data: { status: 'INACTIVE' } });
