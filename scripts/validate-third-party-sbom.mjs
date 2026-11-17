@@ -5,10 +5,10 @@ import path from 'node:path';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
-const lockBytes = readFileSync(path.join(root, 'package-lock.json'));
-const lock = JSON.parse(lockBytes.toString('utf8'));
+const lockText = readFileSync(path.join(root, 'package-lock.json'), 'utf8').replace(/\r\n/g, '\n');
+const lock = JSON.parse(lockText);
 const bom = JSON.parse(readFileSync(path.join(root, 'sbom/npm-dependencies.cdx.json'), 'utf8').replace(/^\uFEFF/, ''));
-const expectedLockHash = createHash('sha256').update(lockBytes).digest('hex');
+const expectedLockHash = createHash('sha256').update(lockText, 'utf8').digest('hex');
 const recordedLockHash = bom.metadata?.properties?.find(
   (property) => property.name === 'monarque:source:package-lock-sha256',
 )?.value;

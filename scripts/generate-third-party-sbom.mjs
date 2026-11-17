@@ -6,8 +6,8 @@ import path from 'node:path';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
-const lockBytes = readFileSync(path.join(root, 'package-lock.json'));
-const lock = JSON.parse(lockBytes.toString('utf8'));
+const lockText = readFileSync(path.join(root, 'package-lock.json'), 'utf8').replace(/\r\n/g, '\n');
+const lock = JSON.parse(lockText);
 const npmExec = process.env.npm_execpath;
 const command = npmExec ? process.execPath : (process.platform === 'win32' ? 'npm.cmd' : 'npm');
 const args = npmExec
@@ -37,7 +37,7 @@ bom.metadata.properties = bom.metadata.properties.filter(
 );
 bom.metadata.properties.push({
   name: 'monarque:source:package-lock-sha256',
-  value: createHash('sha256').update(lockBytes).digest('hex'),
+  value: createHash('sha256').update(lockText, 'utf8').digest('hex'),
 });
 
 // npm's package-lock SBOM reader omits the deprecated `licenses` array used
