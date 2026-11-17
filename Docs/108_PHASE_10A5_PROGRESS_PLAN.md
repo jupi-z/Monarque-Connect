@@ -2,7 +2,7 @@
 
 ## État courant C7 — 17/11/2026
 
-C0–C6 sont techniquement clôturés; les preuves C6 portent sur `main@599d31d15d57355fecc45c5b352c4b98b15f4e88`, CI post-fusion #43870092138, issue #212 fermée. C7.1 (PR #218), C7.2 (PR #219) et C7.3 (PR #220) sont fusionnés. C7.2 est sur `main@cd6d6efe4e55fdefd08ce03797db2af8516a8811`, avec CI PR #44147225822 et post-fusion #44149424773 vertes. C7.3 est sur `main@0a6dc759fdc1b0c0e901be2f2bfbf84efcb1e6b4`, avec CI PR #44153940438 et post-fusion #44155988673 vertes. C7.4 durcissement adversarial est en cours; C8 n’est pas commencé.
+C0–C7 sont techniquement clôturés; les preuves C6 portent sur `main@599d31d15d57355fecc45c5b352c4b98b15f4e88`, CI post-fusion #43870092138, issue #212 fermée. C7.1–C7.4 ont été fusionnés par PR #218–#221 sur `main@50a6d1db38350af8f25b9a007aec3f0a452d4660`. Les CI PR et post-fusion sont vertes; détail des commits et runs dans [Docs/142](142_C7_CLOSURE_EVIDENCE.md). C8 est la prochaine phase, pas encore commencée.
 
 ## Mise à jour de clôture C6 — 16/11/2026
 
