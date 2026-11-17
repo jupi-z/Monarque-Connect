@@ -20,7 +20,7 @@ async function load<T>(path: string): Promise<T> {
 }
 
 function operations(document: OpenApi): Map<string, Operation> {
-  return new Map(Object.entries(document.paths).flatMap(([path, item]) =>
+  return new Map(Object.values(document.paths).flatMap((item) =>
     httpMethods.flatMap((method) => {
       const operation = item[method];
       return operation && typeof operation === 'object'
