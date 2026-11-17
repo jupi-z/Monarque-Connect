@@ -1,7 +1,7 @@
 # Composants tiers, notices et SBOM
 
-**Baseline inventoriée :** `main@15f090a8eff24e0182218ed909ae91fc2bd3a9c4` et lockfile de la branche de formalisation après ajout du marqueur `UNLICENSED`.  
-**SBOM :** [CycloneDX JSON 1.5](../sbom/npm-dependencies.cdx.json), généré depuis `package-lock.json`, avec Noto Sans intégré et SHA-256 de la police.  
+**Baseline inventoriée :** `main@15f090a8eff24e0182218ed909ae91fc2bd3a9c4` et lockfile de la branche de formalisation après ajout du marqueur `UNLICENSED`.
+**SBOM :** [CycloneDX JSON 1.5](../sbom/npm-dependencies.cdx.json), généré depuis `package-lock.json`, avec Noto Sans intégré et SHA-256 de la police.
 **Produit :** le paquet Monarque Connect est marqué `UNLICENSED`; cela ne modifie ni ne remplace les licences tierces.
 
 ## 1. Périmètre et méthode

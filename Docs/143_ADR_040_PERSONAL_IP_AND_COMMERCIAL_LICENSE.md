@@ -1,7 +1,7 @@
 # ADR-040 — Titularité personnelle déclarée et licence commerciale distincte
 
-**Décision documentaire du créateur : 17/11/2026**  
-**État :** intention et déclarations du créateur enregistrées; identité civile et titre juridique **NON VÉRIFIÉS**.  
+**Décision documentaire du créateur : 17/11/2026**
+**État :** intention et déclarations du créateur enregistrées; identité civile et titre juridique **NON VÉRIFIÉS**.
 **Périmètre :** Monarque Connect, son code original, ses documents et créations associées, dans la mesure des droits effectivement détenus et hors droits tiers.
 
 ## 1. Décision
