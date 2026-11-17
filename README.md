@@ -4,8 +4,8 @@ Monarque Connect est un **Business Operating Network** conçu pour aider les ent
 
 Le produit combine dans un même écosystème un **réseau économique entre entreprises**, un **Business OS opérationnel**, une **couche d’intelligence** et un **Control Plane SaaS**. Le backend est autonome et **100 % API-first** : les interfaces Web, mobile ou administrateur sont des clients séparés et remplaçables.
 
-> **État du projet au 15 novembre 2026**
-> Les Phases **0 à 9, 9.5, 9.6 et 10A**, ainsi que C0 à C3 de la convergence 10A.5, sont techniquement clôturés selon leurs preuves dédiées. C4 est en cours par tranches ; provenance des ledgers et schéma terminal/session sont fusionnés, le schéma reçu POS/lignes/tender fait l'objet d'une PR, et aucun runtime POS n'est déclaré livré. C5–C8 et 10B–12 restent à réaliser selon leurs gates. Les paiements FairScale réels et la conformité restent des gates de commercialisation, sans bloquer le développement backend. Le dépôt GitHub est privé selon la décision du propriétaire du 14/11/2026, réaffirmée et vérifiée le 15/11/2026 ; le Core reste propriétaire et aucun droit de réutilisation open source n'est accordé. La notice existante de `LICENSE` reste soumise à revue juridique. Les modules décrits ci-dessous peuvent représenter une cible, pas une garantie de disponibilité complète.
+> **État du projet au 17 novembre 2026**
+> Les phases et lots sont suivis dans [Docs/21](Docs/21_EXECUTION_ROADMAP.md) et leurs preuves dédiées. C0–C7 sont clôturés techniquement selon leurs rapports; C8 est la suite planifiée. Les gates de production, paiements réels et conformité restent distincts et non déclarés satisfaits. Monarque Connect est un dépôt privé et propriétaire; le créateur déclare conserver personnellement les droits qu’il détient sur ses créations originales. Son identité civile reste à compléter et à vérifier. Monarque Group est l’exploitant commercial envisagé; une licence exclusive d’exploitation nécessitera un contrat distinct, revu et signé. Voir [Docs/143](Docs/143_ADR_040_PERSONAL_IP_AND_COMMERCIAL_LICENSE.md). L’accès au dépôt ne confère aucun droit de réutilisation. Les composants tiers restent soumis à leurs propres licences ([SBOM](sbom/npm-dependencies.cdx.json), [inventaire](Docs/146_THIRD_PARTY_COMPONENTS_AND_SBOM.md)). Les modules décrits ci-dessous peuvent représenter une cible, pas une garantie de disponibilité complète.
 
 ## Pourquoi Monarque Connect ?
 
@@ -380,4 +380,4 @@ Les règles de contribution et de gouvernance du dépôt sont décrites dans [CO
 
 ## Licence
 
-Monarque Connect est un projet propriétaire. Les conditions applicables au code et aux contributions sont définies dans [LICENSE](LICENSE) et dans les accords applicables aux contributeurs.
+Monarque Connect ne bénéficie d’aucune licence open source. L’avis de droits dans [LICENSE](LICENSE) rapporte une déclaration du créateur et ne remplace pas la vérification juridique du titre. Les contributions futures exigent un accord écrit distinct avant leur intégration; voir [CONTRIBUTING.md](CONTRIBUTING.md).

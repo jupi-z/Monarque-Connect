@@ -13,7 +13,7 @@ La CI actuellement observée sur la baseline est le run [Backend CI #40394652453
 
 Le dépôt ZAMUREK `main@0ac6bbc2c00048335b4de88cc686e88247da783a` avait la CI verte au run [#39840078492](https://github.com/jupi-z/ZAMUREK/actions/runs/39840078492). PR #2 est ouverte en brouillon; son check courant doit être revérifié après toute synchronisation documentaire. Ces preuves de baseline ne valent pas pour un head modifié.
 
-À la date de l'audit initial, les dépôts étaient publics par décision alors en vigueur. La décision du propriétaire du 14/11/2026 a rendu Monarque Connect privé; elle a été réaffirmée et l'état `PRIVATE` vérifié directement sur GitHub le 15/11/2026. Le Core reste propriétaire et la visibilité ne confère aucun droit de réutilisation. `LICENSE` contient une notice propriétaire « DRAFT FOR LEGAL REVIEW » et `CONTRIBUTING.md` énonce l'autorité de Monarque Group S.A.S., les PR, la CI et l'interdiction de push direct. Aucun fichier de licence open source n'a été ajouté ni la notice existante remplacée; sa portée juridique reste à confirmer par conseil compétent. Les secrets, données client et informations d'exploitation ne doivent pas être publiés. La protection native de `main` est désormais active : PR obligatoire, check `validate-pr / validate`, branche à jour, force-push/suppression interdits, application aux administrateurs et zéro approbation GitHub imposée.
+À la date de l'audit initial, les dépôts étaient publics par décision alors en vigueur. La décision du créateur du 14/11/2026 a rendu Monarque Connect privé; l'état `PRIVATE` a ensuite été observé sur GitHub. Le Core est propriétaire de ses données et responsabilités métier, ce qui ne désigne pas le titulaire des droits d’auteur. Les mentions de `LICENSE` et `CONTRIBUTING.md` qui attribuaient les droits à Monarque Group sont corrigées par l’addendum ADR-040; la déclaration du créateur n’est pas une vérification juridique du titre. Aucun fichier de licence open source n’est ajouté. Les secrets, données client et informations d'exploitation ne doivent pas être publiés. Les constats historiques de protection native de `main` sont conservés comme observations datées et ne sont pas réinterprétés par cet addendum.
 
 ### État des branches de cadrage
 
@@ -82,7 +82,7 @@ Les parcours `PaymentService.record`, `InvoiceService` et Cash/Inventory ouvrent
 
 ### Monarque Connect Core
 
-Possède l'identité interne, tenancy, autorisations, catalogue partagé, transactions Sales/Invoice/Payment/Cash/Inventory, Billing SaaS, Audit/Outbox et contrats d'application. Le Core est un dépôt et une frontière de propriété technique. Sa visibilité GitHub actuelle est privée selon la décision du propriétaire du 14/11/2026, réaffirmée le 15/11/2026 ; la propriété intellectuelle et la visibilité restent deux décisions distinctes. Aucun secret ni donnée tenant ne doit être publié.
+Est responsable de l'identité interne, tenancy, autorisations, catalogue partagé, transactions Sales/Invoice/Payment/Cash/Inventory, Billing SaaS, Audit/Outbox et contrats d'application. Le Core est la frontière de propriété technique des données et capacités, et non une conclusion sur le titulaire des droits d’auteur. La titularité déclarée et les réserves juridiques sont traitées dans l’addendum ADR-040. Aucun secret ni donnée tenant ne doit être publié.
 
 ### ZAMUREK
 
@@ -157,7 +157,7 @@ Chaque lot est une ou plusieurs PR courtes avec contrats avant migrations, tests
 
 | ID | Décision / risque | État et propriétaire de validation |
 |---|---|---|
-| D-01 | Visibilité privée décidée le 14/11/2026 et réaffirmée le 15/11/2026; propriété distincte; pas de licence OSS ajoutée. | **DECIDED / ACCEPTED.** GitHub confirme `PRIVATE`. `LICENSE` est une notice propriétaire en brouillon de revue juridique; ne pas réécrire. Détection secrets, scans et règles de branche restent nécessaires. |
+| D-01 | Visibilité privée; droits personnels déclarés par le créateur; exploitation commerciale future par contrat signé. | **DECIDED AS CREATOR DECLARATION; TITLE NOT LEGALLY VERIFIED.** Voir addendum ADR-040; identité civile à compléter, contrat commercial non signé, tiers exclus. Pas de licence OSS. |
 | D-02 | Registre produit serveur, abonnement par organisation/produit, resolver legacy Connect, aucune grâce implicite nouvelle. | **DECIDED / ACCEPTED.** Contrat C1 détaillé en Docs/116; tarif ZAMUREK 7 USD reste hypothèse inactive. |
 | D-03 | Fédération future Monarque Auth/Keycloak, mapping issuer+subject, liaison explicite, pas de rapprochement email. | **DECIDED / ACCEPTED pour architecture.** Implémentation réservée à C2; aucune migration d'identité dans C1. |
 | D-04 | Commande `ConfirmPosSale`, ledgers canoniques, transaction unique et PSP hors transaction. | **DECIDED / ACCEPTED pour architecture.** Détails et tests requis avant C4; C4 non autorisé dans cette mission. |
@@ -172,9 +172,15 @@ Chaque lot est une ou plusieurs PR courtes avec contrats avant migrations, tests
 
 ### Addendum de décision D-01 — 14/11/2026, réaffirmée le 15/11/2026
 
-La décision propriétaire remplace la visibilité publique décrite dans l'audit initial : Monarque Connect est maintenu **privé**. L'état GitHub `PRIVATE` a été revérifié le 15/11/2026. La notice de propriété `LICENSE` existante est conservée; aucune licence open source n'est ajoutée. Cette mise à jour ne modifie pas la propriété du Core ni les contrats Core/ZAMUREK. La protection native de `main` n'a pas pu être vérifiée via les API GitHub du plan observé au moment de cet addendum (403); elle n'est pas considérée comme activée sur la seule base de l'ancienne documentation.
+La décision sur la visibilité reste indépendante de la titularité des droits. Les éléments ci-dessus étaient une photographie documentaire datée, non un avis sur le titre de propriété intellectuelle.
 
-L'audit initial enregistrait la visibilité publique alors en vigueur. Le propriétaire a décidé de maintenir Monarque Connect privé le 14/11/2026 et a réaffirmé ce choix le 15/11/2026. La décision D-09 sur le calendrier progressif ZAMUREK reste en vigueur : contrats → SDK/tests → opérations réelles → commercialisation, sans réduire les 43 capacités ZAMUREK.
+L'audit initial enregistrait la visibilité publique alors en vigueur. Le créateur a décidé de maintenir Monarque Connect privé le 14/11/2026 et a réaffirmé ce choix le 15/11/2026. La décision D-09 sur le calendrier progressif ZAMUREK reste en vigueur : contrats → SDK/tests → opérations réelles → commercialisation, sans réduire les 43 capacités ZAMUREK.
+
+### Addendum — titularité intellectuelle déclarée (17/11/2026)
+
+Le créateur déclare être l’unique développeur humain, avoir utilisé des outils d’IA sous son contrôle, conserver personnellement les droits qu’il détient sur les créations originales, n’avoir signé aucune cession et n’avoir transféré aucun droit à Monarque Group. Les mentions de `LICENSE` et `CONTRIBUTING.md` qui attribuaient les droits à la société sont corrigées, conformément à la déclaration selon laquelle elles étaient des brouillons provisoires introduits à sa demande. Le projet de licence commerciale exclusive est non signé et sans effet avant revue et signature.
+
+L’historique Git/GitHub examiné et ses limites sont consignés dans [Docs/145](145_IP_RIGHTS_AND_CREATION_EVIDENCE.md). L’identité « Ameno Kizele » ou le pseudonyme `jupi-z` ne remplace pas la vérification d’une identité civile. La chaîne de titre, les éventuels documents hors dépôt, le statut juridique exact de Monarque Group et le droit applicable restent à confirmer par conseil. Le dépôt demeure privé; la visibilité ne détermine pas la titularité. Voir [ADR-040](143_ADR_040_PERSONAL_IP_AND_COMMERCIAL_LICENSE.md), [projet non signé](144_DRAFT_EXCLUSIVE_COMMERCIAL_EXPLOITATION_LICENSE.md) et [inventaire tiers](146_THIRD_PARTY_COMPONENTS_AND_SBOM.md).
 
 La PR #152 a été créée avant les corrections CI #156/#157; sa référence de base était dépassée et son échec historique venait d'un ancien merge commit. Elle a été synchronisée sur le main actuel sans conflit ni force-push. Le workflow actif de main est GitHub-hosted. Le runner auto-hébergé n'a pas été utilisé pour les vérifications de cette mission.
 

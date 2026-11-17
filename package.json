@@ -2,6 +2,7 @@
   "name": "monarque-connect-api",
   "version": "0.1.0",
   "private": true,
+  "license": "UNLICENSED",
   "type": "module",
   "engines": {
     "node": ">=24 <25"
@@ -34,6 +35,8 @@
     "openapi:validate": "node scripts/validate-openapi.mjs && node scripts/generate-c7-merchant-contract.mjs",
     "contracts:c7:merchant:generate": "node scripts/generate-c7-merchant-contract.mjs --write",
     "contracts:validate": "node scripts/validate-contracts.mjs",
+    "sbom:generate": "node scripts/generate-third-party-sbom.mjs",
+    "sbom:validate": "node scripts/validate-third-party-sbom.mjs",
     "prisma:validate": "prisma validate",
     "billing:preflight": "node scripts/check-billing-operational-readiness.mjs",
     "documents:reconcile-storage": "node scripts/reconcile-document-storage.mjs",

@@ -71,6 +71,9 @@ runs:
     - name: Install dependencies
       shell: bash
       run: npm ci
+    - name: Verify third-party SBOM matches the locked dependency graph
+      shell: bash
+      run: npm run sbom:validate
     - shell: bash
       run: npm run prisma:generate
     - name: Audit runtime dependency graph

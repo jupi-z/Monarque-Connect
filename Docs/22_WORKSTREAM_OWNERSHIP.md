@@ -1,5 +1,7 @@
 # 22 — Répartition des workstreams
 
+**Portée :** « owner » désigne ici le responsable opérationnel du workstream, pas le titulaire de droits d’auteur. La titularité déclarée, les preuves Git limitées et les droits d’exploitation envisagés sont séparés dans [Docs/143](143_ADR_040_PERSONAL_IP_AND_COMMERCIAL_LICENSE.md) et [Docs/145](145_IP_RIGHTS_AND_CREATION_EVIDENCE.md).
+
 ## Backend/API
 
 **Owner : `@jupi-z`**

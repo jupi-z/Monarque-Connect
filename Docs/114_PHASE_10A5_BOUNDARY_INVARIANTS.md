@@ -1,8 +1,10 @@
 # 114 — Invariants normatifs des frontières du Core partagé (Phase 10A.5)
 
-**Clôture C6 vérifiée le 17/11/2026 :** C6 et sa synchronisation documentaire sont fusionnés sur `main@599d31d15d57355fecc45c5b352c4b98b15f4e88`; CI post-fusion #43870092138 verte et issue #212 fermée. Voir [Docs/140](140_C6_CLOSURE_EVIDENCE.md). Aucun runtime IA n’est inclus ou activé. C7 est autorisé; son contrat de façade est [Docs/141](141_C7_PUBLIC_MERCHANT_API_CONTRACT.md).
+**Clôture C6 et C7 vérifiée le 17/11/2026 :** C6 a été fusionné sur `main@599d31d15d57355fecc45c5b352c4b98b15f4e88`; C7 et sa clôture documentaire sont fusionnés sur `main@15f090a8eff24e0182218ed909ae91fc2bd3a9c4`, avec CI post-fusion verte. Voir [Docs/140](140_C6_CLOSURE_EVIDENCE.md), [Docs/141](141_C7_PUBLIC_MERCHANT_API_CONTRACT.md) et [Docs/142](142_C7_CLOSURE_EVIDENCE.md). Aucun runtime IA n’est inclus ou activé.
 
-**Statut vérifié le 17/11/2026 : D-01 à D-10 acceptées; C0–C6 techniquement livrés.** C4 CASH V1 et C5.1–C5.4 sont livrés; PSP réel, fiscalisation, impression et exploitation de production restent des gates externes non validés. C6 apporte les contrats AI/Event Fabric, sans runtime LLM, fournisseur ni agent. C7 est en cours sous autorisation; C8 et 10B–12 restent hors de cette tranche. Les phases 0–10A et FairScale 9.5/9.6 conservent leurs contrats existants.
+**Clarification de propriété intellectuelle :** « propriétaire » dans les invariants ci-dessous désigne la responsabilité de données, commandes ou source de vérité métier, non le titulaire des droits d’auteur. La déclaration du créateur et son statut de vérification sont documentés dans [ADR-040](143_ADR_040_PERSONAL_IP_AND_COMMERCIAL_LICENSE.md). Elle ne modifie aucun invariant transactionnel.
+
+**Statut vérifié le 17/11/2026 : D-01 à D-10 acceptées; C0–C7 techniquement livrés.** C4 CASH V1, C5.1–C5.4 et C7.1–C7.4 sont livrés; PSP réel, fiscalisation, impression et exploitation de production restent des gates externes non validés. C6 apporte les contrats AI/Event Fabric, sans runtime LLM, fournisseur ni agent. C8 et 10B–12 restent hors de la clôture C7. Les phases 0–10A et FairScale 9.5/9.6 conservent leurs contrats existants.
 
 La vérification de la baseline et les écarts du code avant migration sont consignés dans [Docs/115 — audit C0](115_PHASE_10A5_C0_CODEBASE_AUDIT.md). Les APIs et modèles non encore livrés restent `PLANNED` jusqu'à leur implémentation et leurs tests. Baseline initiale auditée : `0df3c0934effa0fef42d7073b759f5758e8c831e`; l'addendum de Docs/115 distingue cette baseline historique de l'état C1 actuel. C0 est accepté et clos après fusion et CI post-fusion; cela ne certifie que le cadrage architectural.
 
@@ -108,7 +110,7 @@ La vérification de la baseline et les écarts du code avant migration sont cons
 
 | Décision | État | Portée et gate restant |
 |---|---|---|
-| D-01 Visibilité et propriété intellectuelle | DECIDED / ACCEPTED | Dépôt privé selon décision du propriétaire du 14/11/2026, réaffirmée et confirmée sur GitHub le 15/11/2026; Core propriétaire. Pas de licence OSS nouvelle; notice existante reste soumise à revue juridique; secrets/scans/protections maintenus. |
+| D-01 Visibilité et propriété intellectuelle | DECIDED / ACCEPTED — déclaration du créateur, titre à vérifier | Dépôt privé; le créateur déclare conserver personnellement les droits qu’il détient sur ses créations originales; Monarque Group est seulement l’exploitant commercial envisagé sous licence distincte signée. Aucun transfert n’est déclaré; identité civile et titre ne sont pas vérifiés ici. Pas de licence OSS. Voir ADR-040. |
 | D-02 Multi-produits et abonnements | DECIDED / ACCEPTED | Registre stable serveur, codes `MONARQUE_CONNECT` et `ZAMUREK`; un abonnement effectif max par org/produit, exclusion de périodes par produit; resolver legacy Connect et nouveau resolver explicite. Tarif ZAMUREK 7 USD hypothèse inactive. Contrat C1: Docs/116. |
 | D-03 Monarque Auth / identité | DECIDED / ACCEPTED | Mapping durable `(issuer, subject) → internalUserId`, association explicite, pas de rapprochement email, sessions legacy coexistantes. Implémentation C2 uniquement. |
 | D-04 POS et finance | DECIDED / ACCEPTED | `ConfirmPosSale` possède une transaction SQL, écritures canoniques/Outbox, PSP et impression hors transaction, compensations append-only. Implémentation C4 uniquement. |

@@ -1,12 +1,30 @@
-MONARQUE GROUP PROPRIETARY NOTICE — DRAFT FOR LEGAL REVIEW
+AVIS DE DROITS D’AUTEUR PROPRIÉTAIRES — AUCUNE LICENCE OPEN SOURCE
 
-Copyright (c) 2026 Monarque Group S.A.S.
-All rights reserved.
+Créateur et titulaire personnel déclaré des droits sur les créations originales :
+[NOM CIVIL COMPLET DU CRÉATEUR — À COMPLÉTER ET À VÉRIFIER]
 
-This repository, its source code, documentation, schemas, designs, specifications, data models and related materials are proprietary to Monarque Group S.A.S., subject to the written agreements applicable to individual contributors.
+© 2026 [NOM CIVIL COMPLET DU CRÉATEUR — À COMPLÉTER ET À VÉRIFIER].
+Tous droits réservés, sous réserve des droits de tiers et de la vérification du
+titre, de l’identité du titulaire et des droits effectivement détenus.
 
-No right to copy, publish, sublicense, distribute, commercialize, reuse or create derivative works is granted except by express written authorization from Monarque Group S.A.S.
+Le créateur déclare avoir conçu et développé Monarque Connect en qualité de seul
+développeur humain, avec des outils d’IA sous son contrôle. Il déclare n’avoir
+cédé aucun droit à Monarque Group et n’avoir signé aucun contrat de cession. Ces
+déclarations sont rapportées comme telles; cet avis ne constitue ni une preuve
+autonome de titularité ni un avis juridique.
 
-Access to this repository does not transfer ownership.
+Monarque Group est présenté comme l’exploitant commercial envisagé. Aucun droit
+d’exploitation commerciale n’est accordé par le présent avis. Une licence
+exclusive ne prendra effet qu’après vérification de l’identité et des pouvoirs
+des parties, revue juridique et signature d’un contrat distinct.
 
-This notice is an operational repository notice and should be reviewed together with contributor/IP agreements by qualified legal counsel.
+Aucune licence de copie, modification, distribution, publication,
+sous-licence, commercialisation ou création d’œuvres dérivées du code original
+n’est accordée par l’accès au dépôt ou par cet avis. Cette restriction ne
+s’applique pas aux composants tiers, dont les droits et conditions demeurent
+régis exclusivement par leurs licences respectives; voir le SBOM et
+Docs/146.
+
+Le dépôt ne contient pas de licence open source. Cette notice documentaire est
+provisoire jusqu’à ce que l’identité civile soit complétée et que le conseil
+juridique valide le périmètre, les droits concernés et le droit applicable.
