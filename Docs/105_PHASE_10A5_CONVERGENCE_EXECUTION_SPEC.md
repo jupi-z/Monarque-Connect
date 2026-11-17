@@ -1,6 +1,6 @@
 # Phase 10A.5 — Convergence Monarque Connect × ZAMUREK
 
-**Clôture C6 vérifiée le 16/11/2026 :** C6.1–C6.3 et le test d’indépendance Core/IA sont intégrés sur `main@422a301d4cbe51890334680dd8e679680cad7dfb`; la CI post-fusion #43867084095 est verte. Les preuves consolidées sont dans [Docs/140](140_C6_CLOSURE_EVIDENCE.md). C6 n’inclut pas de runtime IA.
+**État vérifié le 17/11/2026 :** C6 est fermé sur `main@599d31d15d57355fecc45c5b352c4b98b15f4e88`, CI post-fusion #43870092138 verte; issue #212 fermée. C7 est autorisé et C7.1 (contrat) est en préparation dans cette branche. C6 n’inclut pas de runtime IA. Voir [Docs/140](140_C6_CLOSURE_EVIDENCE.md) et [Docs/141](141_C7_PUBLIC_MERCHANT_API_CONTRACT.md).
 
 ## Addendum C6 — état intermédiaire vérifié le 16/11/2026 (remplacé par l’addendum de clôture ci-dessus)
 

@@ -1,0 +1,205 @@
+openapi: 3.1.0
+info:
+  title: Monarque Connect Public & Merchant Commerce Facade
+  version: 1.0.0
+  x-contract-status: proposed-not-runtime
+  description: >-
+    Proposed C7 contract. Public GETs are anonymous, read-only and publication-scoped.
+    Merchant publication commands use the existing authenticated STAFF principal.
+    Existing staff commerce operations remain in /api/v1/organizations and are not
+    duplicated by this candidate document.
+servers:
+  - url: /api/v1
+tags:
+  - name: Public Catalog
+  - name: Merchant Publication
+paths:
+  /public/v1/products/{productCode}/organizations/{organizationId}/establishments/{establishmentId}/catalog/offers:
+    get:
+      tags: [Public Catalog]
+      operationId: listPublishedCommercialOffers
+      security: []
+      description: Returns only currently published offers after server-side organization, product entitlement, establishment, offer, item, unit and effective-price checks. IDs and filters never authorize access.
+      parameters:
+        - $ref: '#/components/parameters/ProductCode'
+        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '#/components/parameters/EstablishmentId'
+        - name: channelCode
+          in: query
+          required: false
+          schema: { type: string, maxLength: 48 }
+          description: Optional display filter; never an authorization claim.
+        - name: cursor
+          in: query
+          required: false
+          schema: { type: string, maxLength: 1024 }
+          description: Opaque keyset cursor scoped to this contract, product, organization and establishment.
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+      responses:
+        '200':
+          description: Sanitized page of current public offers.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PublicOfferPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /public/v1/products/{productCode}/organizations/{organizationId}/establishments/{establishmentId}/catalog/offers/{offerId}:
+    get:
+      tags: [Public Catalog]
+      operationId: getPublishedCommercialOffer
+      security: []
+      description: Returns the same allowlisted fields as a public list item; unpublished or ineligible resources are indistinguishable from missing resources.
+      parameters:
+        - $ref: '#/components/parameters/ProductCode'
+        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '#/components/parameters/EstablishmentId'
+        - $ref: '#/components/parameters/OfferId'
+      responses:
+        '200':
+          description: Sanitized public offer.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PublicOffer' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /organizations/{organizationId}/catalog/offers/{offerId}/publications/{establishmentId}:
+    put:
+      tags: [Merchant Publication]
+      operationId: publishCommercialOfferForEstablishment
+      security:
+        - bearerAuth: []
+      description: Publishes an existing offer for one establishment after re-resolving tenant/product and checking STAFF membership, product-scoped permission and entitlement. This operation does not choose price, tenant or product from client claims.
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '#/components/parameters/OfferId'
+        - $ref: '#/components/parameters/EstablishmentId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PublishOfferRequest' }
+      responses:
+        '200':
+          description: Existing publication confirmed or new publication created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PublicationResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [Merchant Publication]
+      operationId: unpublishCommercialOfferForEstablishment
+      security:
+        - bearerAuth: []
+      description: Revokes publication immediately and idempotently after the same server-side STAFF, tenant, product and establishment checks.
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '#/components/parameters/OfferId'
+        - $ref: '#/components/parameters/EstablishmentId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '204': { description: Publication is absent or no longer visible. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    ProductCode:
+      name: productCode
+      in: path
+      required: true
+      schema: { type: string, pattern: '^[A-Z][A-Z0-9_]{1,63}$' }
+    OrganizationId:
+      name: organizationId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    EstablishmentId:
+      name: establishmentId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    OfferId:
+      name: offerId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: { type: string, minLength: 1, maxLength: 200 }
+  schemas:
+    PublicOffer:
+      type: object
+      additionalProperties: false
+      required: [publicationId, offerId, displayName, sellUnitCode, price, publishedAt]
+      properties:
+        publicationId: { type: string, format: uuid }
+        offerId: { type: string, format: uuid, description: Identifier only; never an authorization capability. }
+        displayName: { type: string, minLength: 1, maxLength: 160 }
+        sellUnitCode: { type: string, maxLength: 32 }
+        price:
+          type: object
+          additionalProperties: false
+          required: [amount, currencyCode, priceUnitCode, version]
+          properties:
+            amount: { type: string, pattern: '^(0|[1-9][0-9]{0,15})(\.[0-9]{1,8})?$' }
+            currencyCode: { type: string, pattern: '^[A-Z]{3}$' }
+            priceUnitCode: { type: string, maxLength: 32 }
+            version: { type: integer, minimum: 1 }
+        publishedAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    PublicOfferPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          maxItems: 50
+          items: { $ref: '#/components/schemas/PublicOffer' }
+        nextCursor: { type: [string, 'null'], maxLength: 1024 }
+    PublishOfferRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedOfferVersion]
+      properties:
+        expectedOfferVersion: { type: integer, minimum: 1 }
+    PublicationResult:
+      type: object
+      additionalProperties: false
+      required: [publicationId, organizationId, productCode, offerId, establishmentId, status, publishedAt]
+      properties:
+        publicationId: { type: string, format: uuid }
+        organizationId: { type: string, format: uuid }
+        productCode: { type: string }
+        offerId: { type: string, format: uuid }
+        establishmentId: { type: string, format: uuid }
+        status: { type: string, enum: [PUBLISHED] }
+        publishedAt: { type: string, format: date-time }
+  responses:
+    BadRequest:
+      description: Invalid parameter, cursor or request.
+    Unauthorized:
+      description: Authentication is required.
+    Forbidden:
+      description: Authenticated principal is not authorized for this operation.
+    NotFound:
+      description: Resource is absent or not publicly visible in the requested scope.
+    Conflict:
+      description: Idempotency conflict or stale offer version.
+    TooManyRequests:
+      description: Request throttling may be supplied by a verified shared gateway policy; no runtime limiter is implied by this proposal.
