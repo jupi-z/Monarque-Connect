@@ -1,6 +1,6 @@
 # C7 — Public & Merchant API Facade Contract
 
-**Status: C7.2 implementation in progress.** The C7.1 boundary was merged in PR #218 (`912d1fc891eda99b3c0eb370bd99d0b75fe36ccc`). C7.2 adds explicit publication and public read operations; final runtime claims remain subject to E2E and CI evidence. The machine-readable contract is [`contracts/phase10a5-c7-proposed.openapi.yaml`](../contracts/phase10a5-c7-proposed.openapi.yaml), and implemented operations are mirrored in [`openapi/openapi.yaml`](../openapi/openapi.yaml).
+**Status: C7.2 implemented and merged; C7.3 contract audit in progress.** The C7.1 boundary was merged in PR #218 (`912d1fc891eda99b3c0eb370bd99d0b75fe36ccc`). C7.2 was delivered by PR #219 at merge commit `cd6d6efe4e55fdefd08ce03797db2af8516a8811`; PR CI [run 44147225822](https://github.com/jupi-z/Monarque-Connect/actions/runs/44147225822) and post-merge CI [run 44149424773](https://github.com/jupi-z/Monarque-Connect/actions/runs/44149424773) passed. Public catalog operations are in [`contracts/phase10a5-c7-proposed.openapi.yaml`](../contracts/phase10a5-c7-proposed.openapi.yaml) and the canonical [`openapi/openapi.yaml`](../openapi/openapi.yaml). The authenticated merchant allowlist is derived from that canonical source into [`contracts/phase10a5-c7-merchant.openapi.yaml`](../contracts/phase10a5-c7-merchant.openapi.yaml) using [`contracts/phase10a5-c7-merchant.operations.json`](../contracts/phase10a5-c7-merchant.operations.json).
 
 ## 1. Code audit and ownership
 
@@ -24,6 +24,14 @@ The relevant existing runtime routes use the global `/api/v1` prefix. Catalog an
 - The candidate contract is explicitly `proposed-not-runtime`. It becomes a runtime claim only after the matching endpoint, tests and OpenAPI changes are merged and post-merge CI is green.
 - Breaking changes require a new public contract version. Additive response fields are allowed only when schemas remain tolerant; existing legacy operations and response shapes are not changed by C7.
 - All errors use the existing `application/problem+json` Problem Details filter. Anonymous endpoints do not reveal whether a hidden organization, establishment, product, offer, price or publication exists; inaccessible records resolve as `404`.
+
+### Merchant contract allowlist
+
+The standalone Merchant API contract is version `1.0.0` and contains 62 explicitly allowlisted operations sourced from the canonical OpenAPI document. Its allowlist covers catalog and price administration, Pricing quotes, Sales quotes/orders/invoices and invoice payments, Cash accounts/movements, POS terminals/sessions/sale/refund/receipt operations, and Documents. It excludes anonymous routes, Network discovery, Billing SaaS, platform administration, and all other Core operations.
+
+The contract generator copies the selected operations and only their transitive OpenAPI component dependencies. CI checks that the generated file matches the canonical source and allowlist. Bearer authentication is required at the contract root; per-operation permission/module extensions are retained where the canonical contract defines them. Runtime authorization remains enforced by each existing Core service. No endpoint aliases or second transaction routes are introduced.
+
+The C7.3 OpenAPI audit found that the canonical POS confirmation operation referenced `#/components/responses/Unprocessable`, which was not defined. The canonical OpenAPI now defines this existing `422 application/problem+json` response; this is a documentation repair and does not change runtime behavior.
 
 ## 3. Public catalog publication contract
 
@@ -94,8 +102,8 @@ Migrations must pass empty-database and supported historical-upgrade proofs. If 
 | Lot | Acceptance |
 |---|---|
 | C7.1 | Current code/authorization inventory and this versioned contract reviewed; proposed OpenAPI validates; no migration. |
-| C7.2 | Additive explicit publication, anonymous read projection, active product/tenant/establishment/price checks, sanitization, rate-limit deployment limitation and HTTP E2E. |
-| C7.3 | Existing staff/merchant API allowlist reconciled with runtime OpenAPI; only justified extensions are added; no duplicate financial operations. |
+| C7.2 | **Implemented and merged** by PR #219 at `cd6d6efe4e55fdefd08ce03797db2af8516a8811`; PR and post-merge CI passed. Anonymous public catalog, explicit establishment-scoped publication, authorization, audit/Outbox and HTTP E2E delivered. |
+| C7.3 | **In progress**: generate and validate a 62-operation merchant allowlist from canonical OpenAPI; reconcile staff route families, security metadata and source-reference integrity; no duplicate financial operations. |
 | C7.4 | BOLA/IDOR, cross-product, suspension, publication invalidation, cursor/limits, concurrency and C0–C6 regressions pass in GitHub-hosted CI; exact merge SHA has successful post-merge CI; evidence and roadmap synced. |
 
 Slots, reservations, public buyer identity/checkout, PSP payment, fiscal issuance, Monarque Auth, runtime AI, a distributed public rate limiter and production deployment remain `NOT_AVAILABLE`, `NOT_CONFIGURED` or externally gated; none is implied by the contract.

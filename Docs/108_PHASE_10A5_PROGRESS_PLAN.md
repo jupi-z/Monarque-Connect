@@ -1,5 +1,9 @@
 # Phase 10A.5 — suivi et progression (modèle)
 
+## État courant C7 — 17/11/2026
+
+C0–C6 sont techniquement clôturés; les preuves C6 portent sur `main@599d31d15d57355fecc45c5b352c4b98b15f4e88`, CI post-fusion #43870092138, issue #212 fermée. C7.1 (PR #218) est fusionné. C7.2 (PR #219) est fusionné sur `main@cd6d6efe4e55fdefd08ce03797db2af8516a8811`; CI PR #44147225822 et post-fusion #44149424773 réussies. C7.3 — contrat Merchant généré par allowlist à partir de l’OpenAPI canonique — est en cours. C7.4 sécurité/adversarial et clôture restent `PLANNED`; C8 n’est pas commencé.
+
 ## Mise à jour de clôture C6 — 16/11/2026
 
 C6.1–C6.3 et la clôture documentaire sont intégrés sur `main@599d31d15d57355fecc45c5b352c4b98b15f4e88`; CI post-fusion #43870092138 verte et issue #212 fermée. Les preuves sont dans [Docs/140](140_C6_CLOSURE_EVIDENCE.md). C6 est `DONE`; runtime IA non configuré. C7 est autorisé et commence par C7.1; le contrat est dans [Docs/141](141_C7_PUBLIC_MERCHANT_API_CONTRACT.md). C8 reste hors périmètre.

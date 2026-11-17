@@ -5,6 +5,7 @@ const documents = [
   { path: '../openapi/openapi.yaml', proposed: false },
   { path: '../contracts/phase10a5-c3-proposed.openapi.yaml', proposed: true },
   { path: '../contracts/phase10a5-c7-proposed.openapi.yaml', proposed: true },
+  { path: '../contracts/phase10a5-c7-merchant.openapi.yaml', proposed: false },
 ];
 
 for (const document of documents) {
