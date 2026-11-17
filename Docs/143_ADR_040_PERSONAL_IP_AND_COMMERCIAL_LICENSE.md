@@ -1,12 +1,12 @@
 # ADR-040 — Titularité personnelle déclarée et licence commerciale distincte
 
 **Décision documentaire du créateur : 18/11/2026**
-**État :** décision et déclarations du créateur enregistrées; identité/capacité et titre juridique **NON VÉRIFIÉS PAR CONSEIL**.
+**État :** décisions et déclarations du créateur enregistrées; statuts du 19/05/2026 fournis et dispositions pertinentes lues; aucune authentification indépendante ni validation juridique de la titularité ou du contrat n’est affirmée.
 **Périmètre :** Monarque Connect, son code original, ses documents et créations associées, dans la mesure des droits effectivement détenus et hors droits tiers.
 
 ## 1. Décision
 
-Le créateur, **Ameno Kizele Mwine**, déclare être l’unique développeur humain de Monarque Connect, avoir utilisé des agents IA comme outils sous son contrôle, n’avoir signé aucun acte de cession et n’avoir transféré aucun droit à MonarQue Group S.A.S. Il déclare vouloir conserver personnellement tous les droits qu’il détient sur les créations originales. Son identité et sa capacité juridique doivent être vérifiées par conseil avant signature; cette mention n’est pas cette vérification.
+Le créateur, **Ameno Kizele Mwine**, déclare être l’unique développeur humain de Monarque Connect, de nationalité congolaise (RDC) et établi à Lubumbashi, avoir utilisé des outils IA sous son contrôle, n’avoir signé aucun acte de cession et n’avoir transféré aucun droit à MonarQue Group S.A.S. Il déclare qu’aucune commande, prestation, contribution, acquisition, financement ou apport de la société n’a concerné Monarque Connect et que le produit n’a pas été développé pour son compte. Il entend conserver personnellement les droits qu’il détient sur ses créations originales. Ces faits restent attribués à sa déclaration; le document statutaire consulté ne constitue pas à lui seul une preuve exhaustive de titularité.
 
 Monarque Group est désigné comme société exploitante et bénéficiaire envisagé d’une **licence exclusive d’exploitation commerciale limitée au périmètre qui sera défini dans un contrat séparé**. La société n’est pas présentée ici comme titulaire des droits d’auteur. Aucun droit commercial n’est actuellement accordé par cet ADR, le dépôt, une notice ou le projet de contrat.
 
@@ -16,21 +16,23 @@ Les anciennes mentions d’attribution à Monarque Group dans `LICENSE`, `CONTRI
 
 | Partie / élément | Statut documentaire | Limite |
 |---|---|---|
-| Créateur humain | Ameno Kizele Mwine; titularité personnelle déclarée des droits qu’il détient | Nom communiqué par le créateur; pièces d’identité, nationalité, capacité et chaîne de titre à vérifier hors Git par conseil. Nationalité non déduite de la résidence. |
-| MonarQue Group S.A.S. | Exploitant et licencié envisagé | La dénomination, forme, RCCM, siège et dirigeants sont déclarés par le créateur et partiellement publiés sur son site. Extrait officiel, identifiant national contradictoire, statuts, capital, pouvoirs, approbations et fiscalité restent à vérifier. Aucun droit n’est accordé avant contrat signé. |
+| Créateur humain | Ameno Kizele Mwine; nationalité et résidence déclarées; titularité personnelle déclarée sur les seuls droits qu’il détient | Déclarations confirmées par le créateur le 18/11/2026. Aucune pièce d’identité n’est dans Git. Aucune certification indépendante de l’identité, de la capacité ou du titre n’est affirmée. |
+| MonarQue Group S.A.S. | Société exploitante et licencié exclusif envisagé | Le créateur confirme que les statuts notariés du 19/05/2026 fournis sont les statuts actuels non modifiés. Les éléments statutaires pertinents sont résumés en §3. Cette lecture n’authentifie pas l’acte ni le registre. Aucun droit n’est accordé avant contrat signé. |
 | Composants tiers | Titulaires et licences propres aux auteurs/éditeurs concernés | Exclusion de toute revendication de titularité; obligations à respecter selon le SBOM, les notices amont et les artefacts réellement distribués. |
 | Contributions futures | Auteur et titulaire selon l’accord écrit applicable | Aucune cession ou licence implicite par dépôt, review, merge ou accès GitHub. Accord préalable obligatoire. |
 | Outils d’IA | Outils de développement selon la déclaration du créateur | Leur usage ne transfère pas à Monarque Group les droits du créateur; les conditions fournisseurs et le statut juridique des sorties doivent être examinés séparément. |
 
-## 3. Identité et preuve
+## 3. Déclarations et constats documentaires
 
-La notice `LICENSE` utilise le nom **Ameno Kizele Mwine** conformément à son autorisation expresse pour le dépôt privé et les documents juridiques. Cela constate sa déclaration et n’atteste pas que son identité, sa capacité ou les droits soient déjà vérifiés. La nationalité reste à confirmer à partir des pièces officielles et n’est pas déduite du lieu de résidence déclaré (Lubumbashi, Haut-Katanga, RDC). L’adresse privée complète reste hors dépôt.
+La notice `LICENSE` utilise le nom **Ameno Kizele Mwine** conformément à son autorisation expresse pour le dépôt privé et les documents juridiques. Le créateur confirme sa nationalité congolaise (RDC) et son établissement à Lubumbashi. Ce sont ses déclarations; elles ne sont pas présentées comme une vérification d’identité ou de capacité. L’adresse privée complète, les numéros d’identité, les signatures et la répartition nominative du capital restent hors dépôt.
 
-La déclaration relative au travail et à l’absence de cession est confirmée par le créateur. Les éventuels engagements d’emploi, de prestation, de financement, de commande, de confidentialité ou d’autres droits n’ont pas été exclus par audit externe et doivent être examinés.
+Le créateur déclare qu’aucune commande, prestation, contribution, acquisition, financement, apport ou cession de Monarque Connect à la société n’a eu lieu, et que le projet n’a pas été développé pour son compte. Il déclare également qu’aucun engagement de travail, prestation, financement ou autre accord de la société n’a contribué à sa création. Ces déclarations ne sont pas transformées en constat indépendant par le dépôt.
 
-La page [Mentions légales MonarQue Group](https://monarquegrp.com/fr/mentions-legales/) indique la dénomination, la SAS, le RCCM `CD/KWZ/RCCM/26-B-00523`, une adresse de siège et les noms du Président et du Directeur général. C’est une déclaration publiée par la société, pas un extrait officiel vérifié par l’agent. L’identifiant national présenté par la page courante diffère d’une valeur figurant dans un résultat/état antérieur; aucun des deux n’est repris dans les parties au contrat avant vérification officielle. Le siège contractuel demeure un champ à remplir depuis l’extrait officiel.
+Le PDF des statuts notariés du 19/05/2026, fourni par le créateur, a été lu visuellement aux pages pertinentes. Le créateur confirme qu’il s’agit des statuts actuels, sans modification. L’article 7 décrit des apports en nature matériels (équipement informatique et mobilier) et ne nomme pas Monarque Connect ni des droits logiciels. L’article 32 traite des actifs créés, acquis, financés ou exploités pour le compte de la société et prévoit un acte écrit pour les actifs personnels concernés. Le créateur déclare que Monarque Connect n’a fait l’objet d’aucun de ces actes pour le compte de la société. Le document fourni et cette déclaration ne constituent pas une authentification indépendante du notaire ou du registre.
 
-Le dossier privé au conseil doit contenir la chaîne de titre et la revue d’identité; aucun justificatif d’identité, adresse personnelle complète ou tableau de capital n’est conservé dans ce dépôt.
+Les statuts indiquent MonarQue Group S.A.S., un siège à Kolwezi, le RCCM `CD/KWZ/RCCM/26-B-00523`, ainsi que le Président et le Directeur général. Le siège complet est reproduit dans Docs/144 à partir du document fourni. Les numéros personnels, adresses privées et signatures sont exclus. La société confirme dans ces statuts un capital; aucun tableau nominatif de répartition n’est publié dans Git. Une éventuelle différence historique d’identifiant national n’est pas nécessaire à la clôture documentaire de cette PR et n’est pas tranchée ici.
+
+Le contrat futur devra identifier précisément les œuvres concédées et traiter explicitement l’article 32 sans reconnaître de transfert antérieur. Aucune cession inverse, aucun apport fictif et aucun acte de régularisation d’un transfert inexistant ne sont préparés. Les approbations sociales ne sont réservées qu’aux formalités effectivement exigées par les statuts et le droit applicable au moment de conclure le contrat.
 
 Le nom d’auteur « Ameno Kizele », les identifiants Git `jupi-z` et leur association visible dans certaines adresses GitHub ne valent pas vérification d’une identité civile. Voir la matrice de preuves et ses limites dans [Docs/145](145_IP_RIGHTS_AND_CREATION_EVIDENCE.md).
 
@@ -52,11 +54,11 @@ Les sources juridiques identifiées et les limites de l’examen sont détaillé
 - `LICENSE` porte le nom civil déclaré par le créateur avec mention explicite de vérification juridique en attente; elle n’est pas un contrat et ne concède aucune licence open source.
 - `package.json` marque le paquet comme `UNLICENSED`; le lockfile et le SBOM le vérifient.
 - `CONTRIBUTING.md` exige un accord écrit individualisé avant toute contribution externe.
-- Les anciennes affirmations d’attribution à Monarque Group sont remplacées par la déclaration du créateur et ses limites.
+- Les anciennes affirmations d’attribution à Monarque Group sont remplacées par les déclarations du créateur et les limites des constats documentaires; l’historique Git est préservé.
 - Le rapport [Docs/145](145_IP_RIGHTS_AND_CREATION_EVIDENCE.md) distingue les preuves Git/GitHub, les déclarations du créateur et les constats publics non certifiés.
 - La procédure et les modèles de gouvernance sont préparés dans [Docs/147](147_LEGAL_GOVERNANCE_REVIEW_DRAFT.md) et [Docs/148](148_DRAFT_SAS_RELATED_PARTY_APPROVAL_PACK.md); ni rapports définitifs ni décisions sociales ne sont réputés adoptés.
 - Le rapport [Docs/146](146_THIRD_PARTY_COMPONENTS_AND_SBOM.md) et le [SBOM CycloneDX](../sbom/npm-dependencies.cdx.json) isolent les composants tiers et leurs notices.
 
 ## 7. Réexamen
 
-Réexaminer cet ADR dès que l’identité civile est documentée, qu’un conseil valide le titre et le droit applicable, que la société exploitante et ses pouvoirs sont vérifiés, qu’un accord est signé, ou qu’une contribution tierce nouvelle est envisagée. Toute révision de l’intention d’exploitation doit être approuvée expressément par le créateur et reflétée dans un instrument signé distinct.
+Réexaminer cet ADR lors de la négociation ou de la signature du contrat, si l’analyse juridique conclut à une approbation sociale obligatoire, si une contribution tierce nouvelle est envisagée, ou si le périmètre des droits change. La présente PR documentaire ne conclut pas le contrat, ne concède aucun droit et n’exige pas d’autre vérification pour sa clôture.

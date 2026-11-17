@@ -1,91 +1,51 @@
-# Dossier préparatoire — approbation de convention avec partie intéressée
+# Canevas conditionnel — convention avec partie intéressée
 
-> **DRAFT — À COMPLÉTER ET VALIDER PAR CONSEIL OHADA/RDC**
-> **AUCUNE CONVOCATION, DÉCISION, APPROBATION OU SIGNATURE N’A EU LIEU DU FAIT DE CE MODÈLE.** Aucun nom de bénéficiaire d’intérêt indirect, détail du capital ou lien familial n’est publié ici; joindre toute annexe confidentielle par canal sécurisé au conseil.
+> **DRAFT — LEGAL REVIEW REQUIRED**
+> Document préparatoire uniquement. Il ne convoque, n’autorise, n’approuve ni ne signe aucune convention. La licence commerciale projetée reste non signée et sans effet.
 
-## A. Fiche de contrôle avant rédaction définitive
+## 1. Base documentaire et déclarations
 
-- [ ] Texte officiel AUSCGIE applicable et version consolidée confirmés.
-- [ ] Statuts certifiés à jour examinés, y compris clauses de décisions collectives, convocation, quorum, majorité et représentation.
-- [ ] RCCM/identification nationale/siège et existence actuelle de MonarQue Group S.A.S. confirmés par pièces officielles; écart d’identification résolu.
-- [ ] Registre des associés et répartition exacte à la date de la décision examinés hors Git.
-- [ ] Tous les intérêts directs ou indirects, interpositions, fonctions de dirigeants et liens de contrôle recensés par conseil.
-- [ ] Personnes exclues du vote et actions non comptées déterminées conformément au texte et aux statuts.
-- [ ] Existence/nomination du commissaire aux comptes vérifiée; critères légaux de nomination obligatoire analysés sur chiffres et structure.
-- [ ] Personne légalement chargée du rapport identifiée; conflit si le président concédant doit le présenter résolu par voie légalement admissible.
-- [ ] Organe compétent pour décider déterminé. Ne pas présumer l’assemblée si les statuts prévoient une autre modalité, sous réserve des dispositions impératives.
-- [ ] Conditions économiques évaluées au regard de l’intérêt social et documentées.
-- [ ] Signataire de la société distinct du concédant désigné et pouvoir statutaire/délégation spéciale vérifié.
-- [ ] Projet de licence et annexes A–H finalisés; aucun blanc essentiel.
-- [ ] Avis fiscal/comptable, conflit d’intérêts, obligations de transparence et conservation du rapport traités.
+Le créateur confirme que les statuts notariés de MonarQue Group S.A.S. datés du 19 mai 2026 sont les statuts actuels et n’ont pas été modifiés. Il déclare être le seul développeur humain de Monarque Connect, que le logiciel n’a fait l’objet d’aucune commande, prestation, contribution, acquisition, financement, apport ou cession de la société et qu’il n’a pas été développé pour le compte de celle-ci.
 
-## B. Projet de rapport sur la convention — modèle neutre
+Le document statutaire a été consulté pour ses articles 7–8, 27–32, 34 et 40. L’article 7 énumère des apports matériels et ne nomme pas Monarque Connect. L’article 32 concerne les actifs développés, acquis, financés ou exploités pour le compte de la société et prévoit un traitement écrit des actifs personnels. Le présent canevas ne reconnaît aucun transfert passé et ne constitue pas une régularisation. Le PDF, les pages rendues, pièces d’identité, adresses privées, signatures, registre nominatif et détails de capital restent hors GitHub.
 
-**Société :** `[dénomination/formes/RCCM tels que vérifiés]`
-**Date de clôture / période :** `[à compléter]`
-**Auteur légal du rapport :** `[commissaire aux comptes ou personne déterminée par conseil conformément au texte applicable]`
-**Convention :** projet de licence exclusive d’exploitation commerciale du produit Monarque Connect entre la société et Ameno Kizele Mwine, partie intéressée à titre personnel et qualités sociales à confirmer.
+Ces éléments distinguent les déclarations du créateur du texte observé dans le document fourni. La lecture n’authentifie pas indépendamment l’acte notarié ou les registres et ne constitue pas un avis juridique.
 
-1. Personnes concernées, fonctions, intérêts directs/indirects et fondement de la qualification : `[annexe confidentielle si nécessaire]`.
-2. Objet, œuvres précisément concernées, actes concédés, durée, territoire, exclusivité, réserves et éventuelles sous-licences : `[renvoi au projet et annexes]`.
-3. Conditions financières : assiette, exclusions, taux, minimum éventuel, devise, fiscalité, audit et échéances : `[ne pas laisser de champ ouvert à la décision]`.
-4. Effets pour la société : droits reçus, coûts supportés, dépendances, réversibilité, maintenance distincte, restrictions et risques : `[analyse]`.
-5. Motifs d’intérêt pour la société, alternatives examinées et éléments de comparaison économique : `[preuves / avis indépendant]`.
-6. Conséquences au cours de l’exercice et engagements futurs : `[chiffrage vérifiable]`.
-7. Licences tierces, droits réservés, marques et dépendances : `[analyse]`.
-8. Recommandation et pièces mises à disposition des associés : `[conclusion du rapporteur habilité]`.
+## 2. Procédure légale à examiner au moment du contrat
 
-Le rapporteur et le conseil doivent déterminer si ce modèle satisfait exactement au contenu, au délai et à la procédure légaux. Il ne vaut pas rapport légal tant qu’il n’est pas établi et signé par la personne habilitée.
+L’article 853-14 de l’AUSCGIE prévoit un rapport aux associés pour les conventions conclues directement ou indirectement entre la SAS et son président, un dirigeant, un associé disposant de plus de 10 % des droits de vote, ou certaines sociétés contrôlantes. Les personnes intéressées ne prennent pas part au vote et leurs actions ne sont pas prises en compte pour le quorum et la majorité. En l’absence de commissaire aux comptes, le texte désigne le président pour présenter le rapport. L’article 853-15 prévoit une exception pour les opérations courantes conclues à des conditions normales; son applicabilité à une licence exclusive de Monarque Connect n’est pas présumée.
 
-## C. Projet de résolution — non adopté
+Le créateur est le concédant envisagé et le président statutaire déclaré : l’intérêt direct est donc à analyser au regard de l’article 853-14. Le conseil devra confronter ces textes aux statuts, à la convention finale et à la situation réelle à la date de conclusion, y compris les intérêts directs ou indirects pertinents. Aucun associé ou dirigeant n’est déclaré automatiquement incapable de voter ou de représenter la société en dehors des règles effectivement applicables.
 
-> Après examen du rapport établi par `[rapporteur habilité]`, de la convention projetée, des statuts et des intérêts identifiés par conseil, les associés décident `[APPROUVER / REFUSER / AJOURNER]` la convention dans la version datée `[date]`, sous les conditions suivantes : `[conditions exhaustives]`.
+L’article 34 des statuts et les articles 27–31, notamment les règles de décision et de majorité, doivent être appliqués avec les dispositions impératives pertinentes. L’article 40 et l’article 853-13 doivent être pris en compte pour établir si un commissaire aux comptes est nommé ou légalement obligatoire. Le canevas ne présume ni une exemption, ni un rapporteur, ni un organe, ni un quorum, ni une majorité déterminés.
 
-Avant inscription au procès-verbal :
+## 3. Modèle de rapport — à utiliser seulement si requis
 
-- conseil certifie l’organe compétent et le respect de l’information préalable;
-- le président de séance constate les personnes qui ne participent pas au vote et les actions exclues, selon l’avis juridique et les statuts;
-- quorum et majorité sont calculés hors les actions légalement exclues et leur détail apparaît dans une feuille de dépouillement conservée au dossier social;
-- les abstentions, votes et éventuels pouvoirs sont consignés correctement;
-- la version complète de la convention approuvée est annexée et identifiée par date/hash;
-- toute modification substantielle après décision est soumise à nouvelle revue et, si requis, nouvelle approbation.
+**Société :** MonarQue Group S.A.S.
 
-## D. Feuille de calcul de séance — à conserver confidentielle
+**Convention :** projet de licence exclusive d’exploitation commerciale de Monarque Connect avec Ameno Kizele Mwine.
+**Rapporteur légalement compétent :** `[à déterminer selon l’article 853-14, la situation du commissaire aux comptes et l’avis du conseil]`.
 
-| Donnée | Valeur établie par les pièces officielles |
-|---|---|
-| Total des droits de vote à la date considérée | `[à compléter]` |
-| Actions détenues par personnes que le conseil qualifie d’intéressées et exclues | `[annexe confidentielle]` |
-| Base de calcul après exclusions légales | `[à compléter et faire vérifier]` |
-| Présents/représentés éligibles | `[à compléter]` |
-| Quorum prévu par statuts/texte | `[référence et calcul]` |
-| Majorité applicable | `[référence et calcul]` |
-| Résultat du vote | `[à compléter]` |
+Le rapport final, s’il est requis, devra exposer au minimum selon les exigences applicables : les personnes concernées et les intérêts pertinents; les droits précisément concédés et réservés; la durée et le territoire; les conditions financières arrêtées; les effets, risques et engagements pour la société; et les éléments permettant aux associés de statuer. Le conseil déterminera le contenu, les délais et la procédure exacts. Ce modèle vierge n’est pas le rapport prévu par l’AUSCGIE.
 
-Ne pas remplir à partir des seules déclarations verbales ou de la seule répartition de capital fournie hors dépôt. Vérifier registre et pouvoirs à jour.
+## 4. Modèle de décision — à établir seulement si requis
 
-## E. Pouvoirs et représentation à la signature
+> Après examen du rapport légalement requis et de la version identifiée du projet de convention, `[organe/associés compétents selon statuts et droit applicable]` décide `[approuver / refuser / ajourner]` la convention datée `[date]`, dans le périmètre et aux conditions financières arrêtées dans les documents annexés.
 
-Résolution ou délégation spéciale à préparer seulement si le conseil conclut qu’elle est requise :
+Avant toute décision, le conseil devra établir l’organe compétent, les règles d’information, le traitement des voix des personnes intéressées, le quorum et la majorité applicables, ainsi que le rôle du rapporteur. Les feuilles de présence, calculs nominatifs, votes et procès-verbaux seront conservés dans le dossier social confidentiel, jamais dans ce dépôt.
 
-`[Organe compétent]` autorise `[représentant distinct du concédant, identité et fonction vérifiées]` à signer pour MonarQue Group S.A.S. la convention identifiée `[date/hash]`, sans pouvoir de modifier les paramètres essentiels `[liste]`. Cette autorisation ne prend effet qu’après approbation requise et ne délègue pas de droits personnels appartenant au concédant.
+## 5. Représentation et signature
 
-Vérifier statuts, nomination, délégation, conflits d’intérêts, exigences de représentation et éventuelle nécessité d’un mandataire spécial. La qualité de directeur général ou une décision informelle ne suffit pas à prouver le pouvoir.
+La convention définitive devra être signée pour la société par une personne dont le pouvoir résulte des statuts ou d’une délégation valable. Le créateur a demandé une signature sociale distincte de sa signature personnelle; l’identité et la capacité du représentant seront établies lors de la conclusion. Ce canevas ne nomme ni ne mandate une personne. Le conseil déterminera si une décision ou délégation spéciale est requise.
 
-## F. Pièces à joindre au dossier social sécurisé
+## 6. Champs contractuels restant à arrêter
 
-1. Statuts à jour, RCCM et documents d’identification officiels de la société.
-2. Registre des associés et preuve des pouvoirs à la date de la décision.
-3. Avis juridique sur les intérêts, rapporteur, organe compétent, quorum/majorité et signature.
-4. Rapport légal de convention réglementée et justificatif de communication dans les délais.
-5. Projet final Docs/144 et annexes A–H, identifiés par version et hash.
-6. Analyse économique, comparaison des alternatives, budget, revenus prévisionnels et avis fiscal/comptable.
-7. SBOM et avis tiers utiles à la décision.
-8. Décision sociale signée, feuille de présence, procurations et procès-verbal.
-9. Contrat signé par le Concédant et le représentant autorisé distinct.
+Les éléments suivants relèvent de la négociation et de la version finale, pas de la clôture de cette PR documentaire :
 
-Les pièces d’identité, le registre nominatif et les annexes sensibles restent dans un espace juridique sécurisé, pas dans Git.
+- Taux de redevance, minimum garanti éventuel, devise, facturation et échéances.
+- Périmètre des versions et œuvres, exceptions génériques et composants partagés (Annexes A–B).
+- Conditions de sous-licence, améliorations futures, maintenance et sécurité.
+- Traitement fiscal/comptable, audit, responsabilité, résiliation et transition des clients.
+- Vérification par conseil de l’application des articles 853-14/853-15, de l’article 34 des statuts, des règles de vote et de l’autorité de signature.
 
-## G. Issues bloquantes
-
-La décision et la signature doivent être suspendues si le conseil ne peut pas établir l’auteur du rapport, l’organe compétent, l’exclusion de votes, le calcul de quorum/majorité, la capacité du représentant ou l’intérêt social; si les pièces officielles sont contradictoires; si la rémunération essentielle n’est pas définie; ou si les droits objet de licence ne sont pas suffisamment identifiés.
+La PR n’exige pas de contrôle documentaire additionnel pour être clôturée. Cela ne dispense pas des actes, approbations ou formalités qui seraient impératifs pour conclure le contrat. Aucun droit d’exploitation n’existe avant les approbations applicables et la signature effective.
