@@ -1,7 +1,8 @@
 # C7 — Public & Merchant API Façade — Closure Evidence
 
-**État vérifié : 17 novembre 2026**  
-**Verdict technique : DONE** sur `main@50a6d1db38350af8f25b9a007aec3f0a452d4660`.  
+**État vérifié : 17 novembre 2026**
+
+**Verdict technique : DONE** sur `main@50a6d1db38350af8f25b9a007aec3f0a452d4660`.
 **CI post-fusion exacte :** [Backend CI #44163396469](https://github.com/jupi-z/Monarque-Connect/actions/runs/44163396469) — succès sur le SHA ci-dessus.
 
 Ce rapport clôt le périmètre technique C7. Il ne déclare pas les gates de commercialisation, d’identité externe ou d’exploitation publique satisfaits. C8 n’est pas commencé.
