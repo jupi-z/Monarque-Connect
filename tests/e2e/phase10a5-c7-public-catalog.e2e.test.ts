@@ -122,6 +122,8 @@ describe('C7 public catalog publication HTTP boundary', () => {
     const server = serverOf(app);
     const tenant = await createTenant(server, prisma, 'c7-public-cursor');
     const siteId = await primaryEstablishment(prisma, tenant.organizationId);
+    const otherTenant = await createTenant(server, prisma, 'c7-public-cursor-other');
+    const otherSiteId = await primaryEstablishment(prisma, otherTenant.organizationId);
     const offers = await Promise.all([createPricedOffer(server, tenant, 'Cursor offer 1'), createPricedOffer(server, tenant, 'Cursor offer 2')]);
     const base = `${ROOT}/organizations/${tenant.organizationId}/catalog/offers`;
     const key = `c7-public-same-command-${randomUUID()}`;
@@ -152,7 +154,7 @@ describe('C7 public catalog publication HTTP boundary', () => {
     if (!nextItem || !firstItem) throw new Error('Expected one item on each cursor page');
     expect(nextItem.offerId).not.toBe(firstItem.offerId);
     await request(server).get(path).query({ limit: 51 }).expect(400);
-    await request(server).get(`${ROOT}/public/v1/products/MONARQUE_CONNECT/organizations/${randomUUID()}/establishments/${siteId}/catalog/offers`)
+    await request(server).get(`${ROOT}/public/v1/products/MONARQUE_CONNECT/organizations/${otherTenant.organizationId}/establishments/${otherSiteId}/catalog/offers`)
       .query({ cursor: firstPage.nextCursor }).expect(400);
   });
 });
