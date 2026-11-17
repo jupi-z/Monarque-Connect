@@ -13,6 +13,9 @@ import { seedReferenceData } from '../../prisma/seed.js';
 
 const generateKeyPairAsync = promisify(generateKeyPair);
 const ROOT = '/api/v1';
+type PublicPricePayload = { amount: string; currencyCode: string; priceUnitCode: string; version: number };
+type PublicOfferPayload = { publicationId: string; offerId: string; displayName: string; sellUnitCode: string; prices: PublicPricePayload[]; publishedAt: string; updatedAt: string };
+type PublicOfferPagePayload = { items: PublicOfferPayload[]; nextCursor: string | null };
 
 describe('C7 public catalog publication HTTP boundary', () => {
   let app: INestApplication;
@@ -52,22 +55,24 @@ describe('C7 public catalog publication HTTP boundary', () => {
     const publicPath = (organizationId: string, establishmentId: string) => `${ROOT}/public/v1/products/MONARQUE_CONNECT/organizations/${organizationId}/establishments/${establishmentId}/catalog/offers`;
 
     await request(server).get(publicPath(ownerA.organizationId, siteA)).expect(200).expect({ items: [], nextCursor: null });
-    const published = await request(server).put(`${ROOT}/organizations/${ownerA.organizationId}/catalog/offers/${offerA.id}/publications/${siteA}`)
+    const published = bodyOf<{ publicationId: string; organizationId: string; productCode: string; offerId: string; establishmentId: string; status: string }>(await request(server).put(`${ROOT}/organizations/${ownerA.organizationId}/catalog/offers/${offerA.id}/publications/${siteA}`)
       .set('Authorization', `Bearer ${ownerA.token}`).set('Idempotency-Key', `c7-public-publish-${randomUUID()}`)
-      .send({ expectedOfferVersion: offerA.version }).expect(200);
-    expect(published.body).toMatchObject({ organizationId: ownerA.organizationId, productCode: 'MONARQUE_CONNECT', offerId: offerA.id, establishmentId: siteA, status: 'PUBLISHED' });
-    await expect(prisma.auditEvent.count({ where: { organizationId: ownerA.organizationId, targetType: 'PublicCatalogPublication', targetId: published.body.publicationId, action: 'CATALOG_OFFER_PUBLICATION_CHANGED' } })).resolves.toBe(1);
-    await expect(prisma.outboxEvent.count({ where: { organizationId: ownerA.organizationId, aggregateType: 'PublicCatalogPublication', aggregateId: published.body.publicationId, eventType: 'catalog.offer_publication.changed' } })).resolves.toBe(1);
+      .send({ expectedOfferVersion: offerA.version }).expect(200));
+    expect(published).toMatchObject({ organizationId: ownerA.organizationId, productCode: 'MONARQUE_CONNECT', offerId: offerA.id, establishmentId: siteA, status: 'PUBLISHED' });
+    await expect(prisma.auditEvent.count({ where: { organizationId: ownerA.organizationId, targetType: 'PublicCatalogPublication', targetId: published.publicationId, action: 'CATALOG_OFFER_PUBLICATION_CHANGED' } })).resolves.toBe(1);
+    await expect(prisma.outboxEvent.count({ where: { organizationId: ownerA.organizationId, aggregateType: 'PublicCatalogPublication', aggregateId: published.publicationId, eventType: 'catalog.offer_publication.changed' } })).resolves.toBe(1);
 
-    const page = await request(server).get(publicPath(ownerA.organizationId, siteA)).expect(200);
-    expect(page.body.items).toHaveLength(1);
-    const item = page.body.items[0] as Record<string, unknown>;
+    const page = bodyOf<PublicOfferPagePayload>(await request(server).get(publicPath(ownerA.organizationId, siteA)).expect(200));
+    expect(page.items).toHaveLength(1);
+    const item = page.items.at(0);
+    if (!item) throw new Error('Expected one published offer in the first page');
     expect(Object.keys(item).sort()).toEqual(['displayName', 'offerId', 'prices', 'publicationId', 'publishedAt', 'sellUnitCode', 'updatedAt'].sort());
     expect(item).toMatchObject({ offerId: offerA.id, displayName: 'Public offer A', sellUnitCode: 'KG' });
     expect(item.prices).toEqual([{ amount: '20.00000000', currencyCode: 'USD', priceUnitCode: 'KG', version: 1 }]);
     for (const forbidden of ['organizationId', 'description', 'variant', 'stock', 'quantity', 'party', 'customer', 'invoice', 'payment', 'cash', 'taxCategoryCode']) expect(item).not.toHaveProperty(forbidden);
 
-    await request(server).get(`${publicPath(ownerA.organizationId, siteA)}/${offerA.id}`).expect(200).expect(({ body }) => expect(body).toEqual(item));
+    const detail = bodyOf<PublicOfferPayload>(await request(server).get(`${publicPath(ownerA.organizationId, siteA)}/${offerA.id}`).expect(200));
+    expect(detail).toEqual(item);
     await expect(prisma.publicCatalogPublication.create({ data: {
       id: randomUUID(), organizationId: ownerA.organizationId, productCode: 'MONARQUE_CONNECT', offerId: offerB.id,
       establishmentId: siteA, publishedByUserId: ownerA.ownerId,
@@ -108,8 +113,9 @@ describe('C7 public catalog publication HTTP boundary', () => {
       .send({ expectedOfferVersion: offer.version }).expect(200);
     await request(server).delete(route).set('Authorization', `Bearer ${tenant.token}`).set('Idempotency-Key', `c7-unpublish-${randomUUID()}`).expect(204);
     await request(server).get(`${ROOT}/public/v1/products/MONARQUE_CONNECT/organizations/${tenant.organizationId}/establishments/${siteId}/catalog/offers/${offer.id}`).expect(404);
-    await expect(prisma.publicCatalogPublication.findFirstOrThrow({ where: { organizationId: tenant.organizationId, offerId: offer.id } }))
-      .resolves.toMatchObject({ status: 'UNPUBLISHED', unpublishedAt: expect.any(Date), version: 2 });
+    const unpublished = await prisma.publicCatalogPublication.findFirstOrThrow({ where: { organizationId: tenant.organizationId, offerId: offer.id } });
+    expect(unpublished).toMatchObject({ status: 'UNPUBLISHED', version: 2 });
+    expect(unpublished.unpublishedAt).toBeInstanceOf(Date);
   });
 
   it('replays exact publication commands, rejects divergent reuse and enforces scoped keyset cursors', async () => {
@@ -119,27 +125,33 @@ describe('C7 public catalog publication HTTP boundary', () => {
     const offers = await Promise.all([createPricedOffer(server, tenant, 'Cursor offer 1'), createPricedOffer(server, tenant, 'Cursor offer 2')]);
     const base = `${ROOT}/organizations/${tenant.organizationId}/catalog/offers`;
     const key = `c7-public-same-command-${randomUUID()}`;
-    const route = `${base}/${offers[0]!.id}/publications/${siteId}`;
-    const submit = () => request(server).put(route).set('Authorization', `Bearer ${tenant.token}`).set('Idempotency-Key', key).send({ expectedOfferVersion: offers[0]!.version });
+    const firstOffer = offers[0];
+    const secondOffer = offers[1];
+    const route = `${base}/${firstOffer.id}/publications/${siteId}`;
+    const submit = () => request(server).put(route).set('Authorization', `Bearer ${tenant.token}`).set('Idempotency-Key', key).send({ expectedOfferVersion: firstOffer.version });
     const [left, right] = await Promise.all([submit(), submit()]);
     expect([left.status, right.status].sort()).toEqual([200, 200]);
     expect(left.body.publicationId).toBe(right.body.publicationId);
-    const otherOfferRoute = `${base}/${offers[1]!.id}/publications/${siteId}`;
+    const otherOfferRoute = `${base}/${secondOffer.id}/publications/${siteId}`;
     await request(server).put(otherOfferRoute).set('Authorization', `Bearer ${tenant.token}`).set('Idempotency-Key', key)
-      .send({ expectedOfferVersion: offers[1]!.version }).expect(409);
-    await request(server).put(route).set('Authorization', `Bearer ${tenant.token}`).set('Idempotency-Key', key).send({ expectedOfferVersion: offers[0]!.version + 1 }).expect(409);
-    await request(server).put(route).set('Authorization', `Bearer ${tenant.token}`).set('Idempotency-Key', `c7-publish-cursor-${randomUUID()}`).send({ expectedOfferVersion: offers[1]!.version }).expect(200);
+      .send({ expectedOfferVersion: secondOffer.version }).expect(409);
+    await request(server).put(route).set('Authorization', `Bearer ${tenant.token}`).set('Idempotency-Key', key).send({ expectedOfferVersion: firstOffer.version + 1 }).expect(409);
+    await request(server).put(otherOfferRoute).set('Authorization', `Bearer ${tenant.token}`).set('Idempotency-Key', `c7-publish-cursor-${randomUUID()}`).send({ expectedOfferVersion: secondOffer.version }).expect(200);
 
     const path = `${ROOT}/public/v1/products/MONARQUE_CONNECT/organizations/${tenant.organizationId}/establishments/${siteId}/catalog/offers`;
-    const firstPage = await request(server).get(path).query({ limit: 1 }).expect(200);
-    expect(firstPage.body.items).toHaveLength(1);
-    expect(firstPage.body.nextCursor).toEqual(expect.any(String));
-    const next = await request(server).get(path).query({ limit: 1, cursor: firstPage.body.nextCursor }).expect(200);
-    expect(next.body.items).toHaveLength(1);
-    expect(next.body.items[0].offerId).not.toBe(firstPage.body.items[0].offerId);
+    const firstPage = bodyOf<PublicOfferPagePayload>(await request(server).get(path).query({ limit: 1 }).expect(200));
+    expect(firstPage.items).toHaveLength(1);
+    expect(firstPage.nextCursor).toEqual(expect.any(String));
+    if (typeof firstPage.nextCursor !== 'string') throw new Error('Expected the first page to have a next cursor');
+    const next = bodyOf<PublicOfferPagePayload>(await request(server).get(path).query({ limit: 1, cursor: firstPage.nextCursor }).expect(200));
+    expect(next.items).toHaveLength(1);
+    const nextItem = next.items.at(0);
+    const firstItem = firstPage.items.at(0);
+    if (!nextItem || !firstItem) throw new Error('Expected one item on each cursor page');
+    expect(nextItem.offerId).not.toBe(firstItem.offerId);
     await request(server).get(path).query({ limit: 51 }).expect(400);
     await request(server).get(`${ROOT}/public/v1/products/MONARQUE_CONNECT/organizations/${randomUUID()}/establishments/${siteId}/catalog/offers`)
-      .query({ cursor: firstPage.body.nextCursor }).expect(400);
+      .query({ cursor: firstPage.nextCursor }).expect(400);
   });
 });
 
