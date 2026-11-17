@@ -2,7 +2,7 @@
 
 ## Repository
 
-Privé selon la décision du propriétaire confirmée le 14/11/2026. La visibilité doit rester privée; elle ne remplace ni ne modifie la notice propriétaire de `LICENSE`. Aucune licence open source ne doit être ajoutée sans autorisation explicite. La notice propriétaire existante demeure « draft for legal review ».
+Privé selon la décision du créateur confirmée le 14/11/2026; cette mission ne modifie pas la visibilité. La confidentialité du dépôt ne détermine pas la titularité des droits. La notice `LICENSE` rapporte la déclaration de **Ameno Kizele Mwine**, dont l’identité et la capacité restent à vérifier par conseil; elle n’accorde aucune licence open source. Voir [Docs/143](143_ADR_040_PERSONAL_IP_AND_COMMERCIAL_LICENSE.md). Le projet de licence avec MonarQue Group S.A.S. [Docs/144](144_DRAFT_EXCLUSIVE_COMMERCIAL_EXPLOITATION_LICENSE.md) est non signé et sans effet avant complétion, approbations et signatures.
 
 ## Main — politique de travail et état serveur
 
@@ -33,7 +33,7 @@ Le check requis ne doit pas être renommé sans mettre à jour la règle. Les ch
 
 ## Collaboration
 
-À la vérification du 14/11/2026, le dépôt ne recensait que son propriétaire comme collaborateur. Toute nouvelle contribution externe doit être explicitement autorisée et limitée à une branche/PR. L'accès au dépôt ne vaut pas transfert de propriété intellectuelle ni droit de réutilisation.
+L’accès GitHub est une autorisation technique révocable, pas une cession de droits ni une licence de réutilisation. L’historique opérationnel d’accès de `@Gabby344` est distinct de la titularité; l’audit GitHub du `main` de référence n’a trouvé aucun commit ni PR attribué à ce compte. Le créateur déclare qu’aucun apport humain tiers n’a été réalisé et qu’aucun contrat de cession n’a été signé; cette déclaration n’a pas été vérifiée hors du dépôt. Toute contribution future exige l’accord écrit défini dans [CONTRIBUTING.md](../CONTRIBUTING.md) avant intégration.
 
 ## Issues
 

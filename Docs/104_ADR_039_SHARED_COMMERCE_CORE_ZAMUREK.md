@@ -1,5 +1,7 @@
 # ADR-039 — Monarque Connect, socle commercial partagé ; ZAMUREK, produit vertical
 
+**Clarification de vocabulaire :** « propriétaire » dans cet ADR décrit la source de vérité ou la frontière technique du Core, pas le titulaire des droits d’auteur. Le créateur déclare conserver personnellement les droits qu’il détient; Monarque Group est l’exploitant commercial prévu, sous réserve d’une licence distincte signée. Voir [ADR-040](143_ADR_040_PERSONAL_IP_AND_COMMERCIAL_LICENSE.md).
+
 **Statut : ACCEPTÉ PAR LE PROPRIÉTAIRE — 27/10/2026.** Les décisions D-01 à D-10 sont arrêtées pour C0 et les lots concernés. C0 et C1 sont clôturés avec preuves dans [Docs/117](117_C1_EXECUTION_STATUS.md) et [Docs/118](118_C1_CLOSURE_EVIDENCE.md). Cette clôture ne signifie pas que les capacités C2–C8 ou les phases ultérieures sont implémentées ou autorisées. Les capacités non livrées restent soumises à leurs propres gates.
 
 **Arbitrage de sûreté complétant ADR-039 :** [Docs/114 — invariants des frontières](114_PHASE_10A5_BOUNDARY_INVARIANTS.md), décisions B-00→B-09, est **normatif avant migration**. En particulier : authentification future Monarque Auth/OIDC sans perte d'identité métier, souscriptions par produit, permissions POS distinctes, Invoice canonique pour le règlement V1, transactions atomiques, stockage réel et gates commerciaux séparés.
