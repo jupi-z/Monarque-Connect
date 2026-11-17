@@ -131,7 +131,9 @@ describe('C7 public catalog publication HTTP boundary', () => {
     const submit = () => request(server).put(route).set('Authorization', `Bearer ${tenant.token}`).set('Idempotency-Key', key).send({ expectedOfferVersion: firstOffer.version });
     const [left, right] = await Promise.all([submit(), submit()]);
     expect([left.status, right.status].sort()).toEqual([200, 200]);
-    expect(left.body.publicationId).toBe(right.body.publicationId);
+    const leftBody = bodyOf<{ publicationId: string }>(left);
+    const rightBody = bodyOf<{ publicationId: string }>(right);
+    expect(leftBody.publicationId).toBe(rightBody.publicationId);
     const otherOfferRoute = `${base}/${secondOffer.id}/publications/${siteId}`;
     await request(server).put(otherOfferRoute).set('Authorization', `Bearer ${tenant.token}`).set('Idempotency-Key', key)
       .send({ expectedOfferVersion: secondOffer.version }).expect(409);
