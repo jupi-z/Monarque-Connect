@@ -1,6 +1,10 @@
 # 21 — Roadmap d'exécution v1.2
 
-**État vérifié le 17/11/2026 :** C6 est clôturé sur `main@599d31d15d57355fecc45c5b352c4b98b15f4e88`; CI post-fusion #43870092138 verte et issue #212 fermée. Les preuves figurent dans [Docs/140](140_C6_CLOSURE_EVIDENCE.md). C7 est autorisé et démarre par le contrat [Docs/141](141_C7_PUBLIC_MERCHANT_API_CONTRACT.md); le runtime IA reste `NOT_CONFIGURED`. C8 et 10B–12 ne sont pas commencés.
+**État vérifié le 17/11/2026 :** C6 est clôturé (preuve de clôture sur `main@599d31d15d57355fecc45c5b352c4b98b15f4e88`, CI post-fusion #43870092138, issue #212 fermée). C7.1–C7.4 sont techniquement clôturés sur `main@50a6d1db38350af8f25b9a007aec3f0a452d4660`; preuves PR/post-fusion dans [Docs/142](142_C7_CLOSURE_EVIDENCE.md) et contrat dans [Docs/141](141_C7_PUBLIC_MERCHANT_API_CONTRACT.md). Le runtime IA reste `NOT_CONFIGURED`. C8 est la prochaine phase et n’est pas commencée; 10B–12 ne sont pas commencées.
+
+### C7 — façade API publique et marchande — clôture technique
+
+La façade de catalogue public et le contrat Merchant filtré sont livrés sans dupliquer les routes staff ni les moteurs transactionnels. Les opérations publiques exigent une publication explicite et sont revalidées selon le tenant, produit, établissement, prix et état d’abonnement. Voir les preuves vérifiées de PR/CI dans [Docs/142](142_C7_CLOSURE_EVIDENCE.md). Les acheteurs authentifiés, réservations/créneaux, limitation distribuée des requêtes, PSP, fiscalisation officielle et exposition de production restent non livrés ou gated.
 
 ## C5 — état de reprise vérifié après clôture C4
 

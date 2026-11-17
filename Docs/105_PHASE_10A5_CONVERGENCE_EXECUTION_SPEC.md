@@ -1,6 +1,6 @@
 # Phase 10A.5 — Convergence Monarque Connect × ZAMUREK
 
-**Mise à jour vérifiée le 17/11/2026 :** C6 reste clôturé (preuve de clôture sur `main@599d31d15d57355fecc45c5b352c4b98b15f4e88`, CI post-fusion #43870092138; issue #212 fermée). Depuis, C7.1 a été fusionné par PR #218, C7.2 par PR #219 (`main@cd6d6efe4e55fdefd08ce03797db2af8516a8811`) et C7.3 par PR #220 (`main@0a6dc759fdc1b0c0e901be2f2bfbf84efcb1e6b4`); les CI PR et post-fusion des deux dernières PR sont vertes. C7.4 — tests adversariaux et clôture — est en cours. C6 n’inclut pas de runtime IA. Voir [Docs/140](140_C6_CLOSURE_EVIDENCE.md) et [Docs/141](141_C7_PUBLIC_MERCHANT_API_CONTRACT.md).
+**Mise à jour vérifiée le 17/11/2026 :** C6 reste clôturé (preuve de clôture sur `main@599d31d15d57355fecc45c5b352c4b98b15f4e88`, CI post-fusion #43870092138; issue #212 fermée). C7.1–C7.4 sont maintenant fusionnés sur `main@50a6d1db38350af8f25b9a007aec3f0a452d4660`; toutes les CI PR et post-fusion correspondantes sont vertes. Le rapport [Docs/142](142_C7_CLOSURE_EVIDENCE.md) distingue les capacités livrées et les gates externes encore ouverts; le contrat est dans [Docs/141](141_C7_PUBLIC_MERCHANT_API_CONTRACT.md). C6 n’inclut pas de runtime IA. C8 n’est pas commencé.
 
 ## Addendum C6 — état intermédiaire vérifié le 16/11/2026 (remplacé par l’addendum de clôture ci-dessus)
 
