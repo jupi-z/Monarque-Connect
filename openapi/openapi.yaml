@@ -4591,6 +4591,11 @@ components:
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
+    Unprocessable:
+      description: Request is structurally valid but violates a domain constraint
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
     Unauthorized:
       description: Authentication required or invalid
       content:

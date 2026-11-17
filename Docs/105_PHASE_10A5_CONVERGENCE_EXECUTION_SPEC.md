@@ -1,6 +1,6 @@
 # Phase 10A.5 — Convergence Monarque Connect × ZAMUREK
 
-**État vérifié le 17/11/2026 :** C6 est fermé sur `main@599d31d15d57355fecc45c5b352c4b98b15f4e88`, CI post-fusion #43870092138 verte; issue #212 fermée. C7 est autorisé et C7.1 (contrat) est en préparation dans cette branche. C6 n’inclut pas de runtime IA. Voir [Docs/140](140_C6_CLOSURE_EVIDENCE.md) et [Docs/141](141_C7_PUBLIC_MERCHANT_API_CONTRACT.md).
+**Mise à jour vérifiée le 17/11/2026 :** C6 reste clôturé (preuve de clôture sur `main@599d31d15d57355fecc45c5b352c4b98b15f4e88`, CI post-fusion #43870092138; issue #212 fermée). Depuis, C7.1 a été fusionné par PR #218, puis C7.2 par PR #219 dans `main@cd6d6efe4e55fdefd08ce03797db2af8516a8811`; la CI de PR #219 #44147225822 et la CI post-fusion #44149424773 sont vertes. C7.3 — contrat Merchant filtré depuis l’OpenAPI canonique — est en cours; C7.4 reste à réaliser. C6 n’inclut pas de runtime IA. Voir [Docs/140](140_C6_CLOSURE_EVIDENCE.md) et [Docs/141](141_C7_PUBLIC_MERCHANT_API_CONTRACT.md).
 
 ## Addendum C6 — état intermédiaire vérifié le 16/11/2026 (remplacé par l’addendum de clôture ci-dessus)
 

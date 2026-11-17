@@ -1,0 +1,4509 @@
+openapi: 3.1.0
+info:
+  title: Monarque Connect Merchant API
+  version: 1.0.0
+  description: Allowlisted authenticated staff operations derived from the canonical Core OpenAPI document. The Core remains the sole owner of business authorization and transactions.
+  x-contract-status: implemented-subset
+  x-source-openapi-version: 0.2.0
+servers:
+  - url: /api/v1
+security:
+  - bearerAuth: []
+tags:
+  - name: Catalog
+  - name: Pricing
+  - name: Quotes
+  - name: Orders
+  - name: Invoices
+  - name: Payments
+  - name: Cash
+  - name: POS
+  - name: Projects
+paths:
+  /organizations/{organizationId}/catalog/offers:
+    get:
+      tags:
+        - Catalog
+      operationId: listCommercialOffers
+      x-required-principal: STAFF
+      x-required-permissions:
+        - catalog:read
+      x-product-entitlement-required: true
+      parameters:
+        - name: productCode
+          in: query
+          required: true
+          schema:
+            type: string
+            pattern: ^[A-Z][A-Z0-9_]{1,63}$
+        - $ref: "#/components/parameters/EstablishmentFilterId"
+        - name: channelCode
+          in: query
+          required: false
+          schema:
+            type: string
+            pattern: ^[A-Za-z][A-Za-z0-9_]{0,47}$
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Active offers visible in the authorized tenant, product and establishment scope.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommercialOfferPage"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags:
+        - Catalog
+      operationId: createCommercialOffer
+      x-required-principal: STAFF
+      x-required-permissions:
+        - catalog:write
+      x-product-entitlement-required: true
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCommercialOffer"
+      responses:
+        "201":
+          description: Commercial offer created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommercialOffer"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+  /organizations/{organizationId}/catalog/offers/{offerId}:
+    patch:
+      tags:
+        - Catalog
+      operationId: updateCommercialOffer
+      x-required-principal: STAFF
+      x-required-permissions:
+        - catalog:write
+      x-product-entitlement-required: true
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCommercialOffer"
+      responses:
+        "200":
+          description: Offer metadata or status updated with optimistic concurrency.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommercialOffer"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - name: offerId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /organizations/{organizationId}/catalog/offers/{offerId}/tax-classification:
+    put:
+      tags:
+        - Catalog
+      operationId: classifyCommercialOfferTax
+      x-required-principal: STAFF
+      x-required-roles:
+        - OWNER
+        - ADMIN
+      x-required-permissions:
+        - pricing:tax:manage
+      x-product-entitlement-required: true
+      x-tenant-scoped-resource: CommercialOffer
+      x-establishment-scope-derived-from-resource: true
+      description: Sets or clears an explicit technical tax category on a tenant offer. No classification is inferred from item data and no legal status is implied.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClassifyCommercialOfferTax"
+      responses:
+        "200":
+          description: Offer tax classification changed or exactly replayed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommercialOffer"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - name: offerId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /organizations/{organizationId}/catalog/offers/{offerId}/price-versions:
+    post:
+      tags:
+        - Catalog
+      operationId: publishCommercialPriceVersion
+      x-required-principal: STAFF
+      x-required-roles:
+        - OWNER
+        - ADMIN
+      x-required-permissions:
+        - pricing:price:publish
+      x-product-entitlement-required: true
+      x-tenant-scoped-resource: CommercialOffer
+      x-establishment-scope-derived-from-resource: true
+      description: Product and optional establishment scope are derived from the tenant-scoped offer; past effective times are rejected and published versions are immutable.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCommercialPriceVersion"
+      responses:
+        "201":
+          description: Immutable commercial price version published.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommercialPriceVersion"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - name: offerId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /organizations/{organizationId}/pricing/quotes:
+    post:
+      tags:
+        - Pricing
+      operationId: createPricingQuote
+      x-runtime-status: implemented
+      x-required-principal: STAFF
+      x-required-permissions:
+        - pricing:quote:create
+      x-product-entitlement-required: true
+      description: Resolves a commercial price server-side and persists an immutable quote snapshot. It creates no Sales, Billing, Inventory, Cash, or payment records.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePricingQuote"
+      responses:
+        "201":
+          description: Persisted commercial quote snapshot created or exactly replayed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PricingQuoteSnapshot"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+  /organizations/{organizationId}/pricing/quotes/{quoteId}:
+    get:
+      tags:
+        - Pricing
+      operationId: getPricingQuote
+      x-runtime-status: implemented
+      x-required-principal: STAFF
+      x-required-permissions:
+        - pricing:quote:read
+      x-product-entitlement-required: true
+      description: Returns the original immutable snapshot with its current validity marker.
+      parameters:
+        - $ref: "#/components/parameters/ProductCode"
+      responses:
+        "200":
+          description: Original quote snapshot and current validity.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PricingQuoteSnapshot"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - name: quoteId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /organizations/{organizationId}/pricing/quotes/{quoteId}/revoke:
+    post:
+      tags:
+        - Pricing
+      operationId: revokePricingQuote
+      x-runtime-status: implemented
+      x-required-principal: STAFF
+      x-required-roles:
+        - OWNER
+        - ADMIN
+      x-required-permissions:
+        - pricing:quote:revoke
+      x-product-entitlement-required: true
+      description: Appends an audited revocation record without changing the immutable quote snapshot; idempotent retries return the revoked quote state.
+      parameters:
+        - $ref: "#/components/parameters/ProductCode"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RevokePricingQuote"
+      responses:
+        "201":
+          description: Original immutable quote snapshot with validity REVOKED.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PricingQuoteSnapshot"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - name: quoteId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /organizations/{organizationId}/quotes:
+    get:
+      tags:
+        - Quotes
+      operationId: listQuotes
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Quotes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuotePage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    post:
+      tags:
+        - Quotes
+      operationId: createQuote
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateQuoteRequest"
+      responses:
+        "201":
+          description: Quote created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Quote"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+  /organizations/{organizationId}/quotes/{quoteId}:
+    get:
+      tags:
+        - Quotes
+      operationId: getQuote
+      responses:
+        "200":
+          description: Quote
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Quote"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    patch:
+      tags:
+        - Quotes
+      operationId: updateQuote
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateQuoteRequest"
+      responses:
+        "200":
+          description: Draft quote updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Quote"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - name: quoteId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /organizations/{organizationId}/quotes/{quoteId}/send:
+    post:
+      tags:
+        - Quotes
+      operationId: sendQuote
+      responses:
+        "200":
+          description: Quote sent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Quote"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - name: quoteId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: "#/components/parameters/IdempotencyKey"
+  /organizations/{organizationId}/quotes/{quoteId}/accept:
+    post:
+      tags:
+        - Quotes
+      operationId: acceptQuote
+      responses:
+        "200":
+          description: Quote accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Quote"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - name: quoteId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: "#/components/parameters/IdempotencyKey"
+  /organizations/{organizationId}/quotes/{quoteId}/reject:
+    post:
+      tags:
+        - Quotes
+      operationId: rejectQuote
+      responses:
+        "200":
+          description: Quote rejected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Quote"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - name: quoteId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: "#/components/parameters/IdempotencyKey"
+  /organizations/{organizationId}/quotes/{quoteId}/cancel:
+    post:
+      tags:
+        - Quotes
+      operationId: cancelQuote
+      responses:
+        "200":
+          description: Quote cancelled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Quote"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - name: quoteId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: "#/components/parameters/IdempotencyKey"
+  /organizations/{organizationId}/quotes/{quoteId}/convert-to-order:
+    post:
+      tags:
+        - Quotes
+        - Orders
+      operationId: convertQuoteToOrder
+      responses:
+        "201":
+          description: Order created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SalesOrder"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - name: quoteId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: "#/components/parameters/IdempotencyKey"
+  /organizations/{organizationId}/orders:
+    get:
+      tags:
+        - Orders
+      operationId: listOrders
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Orders
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SalesOrderPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    post:
+      tags:
+        - Orders
+      operationId: createOrder
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateSalesOrderRequest"
+      responses:
+        "201":
+          description: Order created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SalesOrder"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+  /organizations/{organizationId}/orders/{orderId}:
+    get:
+      tags:
+        - Orders
+      operationId: getOrder
+      responses:
+        "200":
+          description: Sales order
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SalesOrder"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    patch:
+      tags:
+        - Orders
+      operationId: updateOrder
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateSalesOrderRequest"
+      responses:
+        "200":
+          description: Draft order updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SalesOrder"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - name: orderId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /organizations/{organizationId}/orders/{orderId}/confirm:
+    post:
+      tags:
+        - Orders
+      operationId: confirmOrder
+      responses:
+        "200":
+          description: Order confirmed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SalesOrder"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - name: orderId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: "#/components/parameters/IdempotencyKey"
+  /organizations/{organizationId}/orders/{orderId}/cancel:
+    post:
+      tags:
+        - Orders
+      operationId: cancelOrder
+      responses:
+        "200":
+          description: Order cancelled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SalesOrder"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - name: orderId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: "#/components/parameters/IdempotencyKey"
+  /organizations/{organizationId}/orders/{orderId}/convert-to-invoice:
+    post:
+      tags:
+        - Orders
+        - Invoices
+      operationId: convertOrderToInvoice
+      responses:
+        "201":
+          description: Invoice created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invoice"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - name: orderId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: "#/components/parameters/IdempotencyKey"
+  /organizations/{organizationId}/invoices:
+    get:
+      tags:
+        - Invoices
+      operationId: listInvoices
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Invoices
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvoicePage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+  /organizations/{organizationId}/invoices/{invoiceId}:
+    get:
+      tags:
+        - Invoices
+      operationId: getInvoice
+      responses:
+        "200":
+          description: Invoice
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invoice"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    patch:
+      tags:
+        - Invoices
+      operationId: updateInvoice
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateInvoiceRequest"
+      responses:
+        "200":
+          description: Draft invoice updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invoice"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - name: invoiceId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /organizations/{organizationId}/invoices/{invoiceId}/issue:
+    post:
+      tags:
+        - Invoices
+      operationId: issueInvoice
+      responses:
+        "200":
+          description: Invoice issued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invoice"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - name: invoiceId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: "#/components/parameters/IdempotencyKey"
+  /organizations/{organizationId}/invoices/{invoiceId}/void:
+    post:
+      tags:
+        - Invoices
+      operationId: voidInvoice
+      responses:
+        "200":
+          description: Invoice voided
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invoice"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - name: invoiceId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: "#/components/parameters/IdempotencyKey"
+  /organizations/{organizationId}/invoices/{invoiceId}/payments:
+    get:
+      tags:
+        - Payments
+      operationId: listInvoicePayments
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Invoice payments
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentRecordPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    post:
+      tags:
+        - Payments
+      operationId: recordPayment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePaymentRecordRequest"
+      responses:
+        "201":
+          description: Payment recorded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentRecord"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - name: invoiceId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: "#/components/parameters/IdempotencyKey"
+  /organizations/{organizationId}/cash-accounts:
+    get:
+      tags:
+        - Cash
+      operationId: listCashAccounts
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Cash account page
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CashAccountPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    post:
+      tags:
+        - Cash
+      operationId: createCashAccount
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCashAccountRequest"
+      responses:
+        "201":
+          description: Cash account created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CashAccount"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+  /organizations/{organizationId}/cash-accounts/{cashAccountId}:
+    get:
+      tags:
+        - Cash
+      operationId: getCashAccount
+      responses:
+        "200":
+          description: Cash account
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CashAccount"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    patch:
+      tags:
+        - Cash
+      operationId: updateCashAccount
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCashAccountRequest"
+      responses:
+        "200":
+          description: Cash account updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CashAccount"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - name: cashAccountId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /organizations/{organizationId}/cash-accounts/{cashAccountId}/deactivate:
+    post:
+      tags:
+        - Cash
+      operationId: deactivateCashAccount
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangeCashAccountStatusRequest"
+      responses:
+        "200":
+          description: Cash account deactivated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CashAccount"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - name: cashAccountId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /organizations/{organizationId}/cash-accounts/{cashAccountId}/reactivate:
+    post:
+      tags:
+        - Cash
+      operationId: reactivateCashAccount
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangeCashAccountStatusRequest"
+      responses:
+        "200":
+          description: Cash account reactivated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CashAccount"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - name: cashAccountId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /organizations/{organizationId}/cash-movements:
+    get:
+      tags:
+        - Cash
+      operationId: listCashMovements
+      parameters:
+        - $ref: "#/components/parameters/CashAccountFilterId"
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Append-only cash movement page
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CashMovementPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    post:
+      tags:
+        - Cash
+      operationId: createCashMovement
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCashMovementRequest"
+      responses:
+        "201":
+          description: Append-only cash movement recorded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CashMovement"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+  /organizations/{organizationId}/cash-movements/{movementId}/correct:
+    post:
+      tags:
+        - Cash
+      operationId: correctCashMovement
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CorrectCashMovementRequest"
+      responses:
+        "200":
+          description: Compensating cash movement recorded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CashMovement"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - name: movementId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /organizations/{organizationId}/pos/terminals:
+    get:
+      tags:
+        - POS
+      operationId: listPosTerminals
+      x-runtime-status: implemented
+      x-required-permission: pos:session:read
+      parameters:
+        - name: establishmentId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/ProductCode"
+      responses:
+        "200":
+          description: Authorized POS terminals
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PosTerminalPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags:
+        - POS
+      operationId: createPosTerminal
+      x-runtime-status: implemented
+      x-required-permission: pos:terminal:manage
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePosTerminal"
+      responses:
+        "201":
+          description: Terminal registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PosTerminal"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+  /organizations/{organizationId}/pos/terminals/{terminalId}:
+    get:
+      tags:
+        - POS
+      operationId: getPosTerminal
+      x-runtime-status: implemented
+      x-required-permission: pos:session:read
+      responses:
+        "200":
+          description: Authorized POS terminal
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PosTerminal"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - name: terminalId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /organizations/{organizationId}/pos/terminals/{terminalId}/activate:
+    post:
+      tags:
+        - POS
+      operationId: activatePosTerminal
+      x-runtime-status: implemented
+      x-required-permission: pos:terminal:manage
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PosTerminalStatusCommand"
+      responses:
+        "200":
+          description: Terminal activated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PosTerminal"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - name: terminalId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /organizations/{organizationId}/pos/terminals/{terminalId}/deactivate:
+    post:
+      tags:
+        - POS
+      operationId: deactivatePosTerminal
+      x-runtime-status: implemented
+      x-required-permission: pos:terminal:manage
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PosTerminalStatusCommand"
+      responses:
+        "200":
+          description: Terminal deactivated when no session is open
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PosTerminal"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - name: terminalId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /organizations/{organizationId}/pos/sessions:
+    get:
+      tags:
+        - POS
+      operationId: listPosCashSessions
+      x-runtime-status: implemented
+      x-required-permission: pos:session:read
+      parameters:
+        - name: establishmentId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/ProductCode"
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - OPEN
+              - CLOSED
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Authorized sessions in the establishment
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PosCashSessionPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags:
+        - POS
+      operationId: openPosCashSession
+      x-runtime-status: implemented
+      x-required-permission: pos:session:open
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OpenPosCashSession"
+      responses:
+        "201":
+          description: Cash session opened without a cash ledger write
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PosCashSession"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+  /organizations/{organizationId}/pos/sales/confirm:
+    post:
+      tags:
+        - POS
+      operationId: confirmPosSale
+      x-runtime-status: implemented
+      x-required-permissions:
+        - pos:sale:create
+        - pos:tender:cash
+      x-required-module: CASH
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConfirmPosSale"
+      responses:
+        "200":
+          description: Strict idempotent replay after current authorization checks
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PosSaleResult"
+        "201":
+          description: Cash POS sale and canonical ledgers committed atomically
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PosSaleResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+  /organizations/{organizationId}/pos/sales/{posSaleId}/refund:
+    post:
+      tags:
+        - POS
+      operationId: refundPosSale
+      x-runtime-status: implemented
+      x-required-permissions:
+        - pos:refund:request
+        - pos:refund:approve
+      x-required-module: CASH
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefundPosSale"
+      responses:
+        "200":
+          description: Authorized exact idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PosRefundResult"
+        "201":
+          description: Full cash refund and compensating ledgers committed atomically
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PosRefundResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - name: posSaleId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /organizations/{organizationId}/pos/sales/{posSaleId}/receipt:
+    post:
+      tags:
+        - Documents
+        - POS
+      operationId: renderPosSaleReceipt
+      x-runtime-status: implemented
+      x-required-permissions:
+        - documents:write
+        - documents:read
+        - pos:reports:read
+      x-required-modules:
+        - DOCUMENTS
+        - CASH
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CommercialDocumentRenderRequest"
+      responses:
+        "200":
+          description: Authorized idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommercialDocumentRenderResult"
+        "201":
+          description: Receipt rendered and verified
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommercialDocumentRenderResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - name: posSaleId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /organizations/{organizationId}/pos/refunds/{posRefundId}/receipt:
+    post:
+      tags:
+        - Documents
+        - POS
+      operationId: renderPosRefundReceipt
+      x-runtime-status: implemented
+      x-required-permissions:
+        - documents:write
+        - documents:read
+        - pos:reports:read
+      x-required-modules:
+        - DOCUMENTS
+        - CASH
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CommercialDocumentRenderRequest"
+      responses:
+        "200":
+          description: Authorized idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommercialDocumentRenderResult"
+        "201":
+          description: Refund receipt rendered and verified
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommercialDocumentRenderResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - name: posRefundId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /organizations/{organizationId}/pos/sessions/{cashSessionId}/close:
+    post:
+      tags:
+        - POS
+      operationId: closePosCashSession
+      x-runtime-status: implemented
+      x-required-permission: pos:session:close
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClosePosCashSession"
+      responses:
+        "200":
+          description: Session closed with a ledger-derived expected amount and recorded counted variance
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PosCashSession"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - name: cashSessionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /organizations/{organizationId}/pos/sessions/{cashSessionId}:
+    get:
+      tags:
+        - POS
+      operationId: getPosCashSession
+      x-runtime-status: implemented
+      x-required-permission: pos:session:read
+      responses:
+        "200":
+          description: Authorized POS cash session
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PosCashSession"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - name: cashSessionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /organizations/{organizationId}/documents:
+    get:
+      tags:
+        - Projects
+      operationId: listDocuments
+      parameters:
+        - name: establishmentId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: targetType
+          in: query
+          schema:
+            $ref: "#/components/schemas/DocumentLinkTargetType"
+        - name: targetId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/DocumentStatus"
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Paginated document metadata
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DocumentPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+  /organizations/{organizationId}/documents/uploads:
+    post:
+      tags:
+        - Projects
+      operationId: startDocumentUpload
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StartDocumentUploadRequest"
+      responses:
+        "201":
+          description: Upload session started
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DocumentUploadSession"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+  /organizations/{organizationId}/documents/{documentId}:
+    get:
+      tags:
+        - Projects
+      operationId: getDocument
+      responses:
+        "200":
+          description: Document metadata and links
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Document"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - name: documentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /organizations/{organizationId}/documents/{documentId}/complete:
+    post:
+      tags:
+        - Projects
+      operationId: completeDocumentUpload
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CompleteDocumentUploadRequest"
+      responses:
+        "200":
+          description: Document available
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Document"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - name: documentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /organizations/{organizationId}/documents/{documentId}/content:
+    get:
+      tags:
+        - Projects
+      operationId: readDocumentContent
+      responses:
+        "200":
+          description: Binary content
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - name: documentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /organizations/{organizationId}/documents/{documentId}/upload:
+    put:
+      tags:
+        - Projects
+      operationId: uploadDocumentContent
+      parameters:
+        - name: X-Upload-Token
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "200":
+          description: Binary upload receipt; the document remains pending until completion is verified
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - byteSize
+                  - checksumSha256
+                properties:
+                  byteSize:
+                    type: string
+                    pattern: ^[1-9][0-9]*$
+                  checksumSha256:
+                    type: string
+                    pattern: ^[a-f0-9]{64}$
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - name: documentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /organizations/{organizationId}/documents/{documentId}/links:
+    post:
+      tags:
+        - Projects
+      operationId: linkDocument
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateDocumentLinkRequest"
+      responses:
+        "201":
+          description: Document link created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DocumentLink"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - name: documentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /organizations/{organizationId}/documents/{documentId}/links/{linkId}:
+    delete:
+      tags:
+        - Projects
+      operationId: unlinkDocument
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "204":
+          description: Document link removed
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - name: documentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: linkId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /organizations/{organizationId}/documents/{documentId}/revoke:
+    post:
+      tags:
+        - Projects
+      operationId: revokeDocument
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RevokeDocumentRequest"
+      responses:
+        "200":
+          description: Document revoked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Document"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - name: documentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+components:
+  parameters:
+    EstablishmentFilterId:
+      name: establishmentId
+      in: query
+      required: false
+      schema:
+        type: string
+        format: uuid
+    Cursor:
+      name: cursor
+      in: query
+      schema:
+        type: string
+    Limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        minLength: 16
+        maxLength: 200
+    OrganizationId:
+      name: organizationId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ProductCode:
+      name: productCode
+      in: query
+      required: true
+      schema:
+        type: string
+        pattern: ^[A-Z][A-Z0-9_]{1,63}$
+      description: Untrusted selector; the server validates it against the controlled product registry and actor entitlement.
+    CashAccountFilterId:
+      name: cashAccountId
+      in: query
+      required: false
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    CommercialOfferPage:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+        - nextCursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CommercialOffer"
+        nextCursor:
+          type:
+            - string
+            - "null"
+    CreateCommercialOffer:
+      type: object
+      additionalProperties: false
+      required:
+        - productCode
+        - itemId
+        - sellUnitCode
+      properties:
+        productCode:
+          type: string
+          pattern: ^[A-Z][A-Z0-9_]{1,63}$
+        itemId:
+          type: string
+          format: uuid
+        variantId:
+          type:
+            - string
+            - "null"
+          format: uuid
+        establishmentId:
+          type:
+            - string
+            - "null"
+          format: uuid
+        channelCode:
+          type:
+            - string
+            - "null"
+          pattern: ^[A-Za-z][A-Za-z0-9_]{0,47}$
+          maxLength: 48
+        sellUnitCode:
+          type: string
+          pattern: ^[A-Za-z][A-Za-z0-9_]{0,31}$
+          maxLength: 32
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 160
+    CommercialOffer:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - organizationId
+        - productCode
+        - itemId
+        - variantId
+        - establishmentId
+        - channelCode
+        - sellUnitCode
+        - displayName
+        - taxCategoryCode
+        - status
+        - version
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        organizationId:
+          type: string
+          format: uuid
+        productCode:
+          type: string
+          pattern: ^[A-Z][A-Z0-9_]{1,63}$
+        itemId:
+          type: string
+          format: uuid
+        variantId:
+          type:
+            - string
+            - "null"
+          format: uuid
+        establishmentId:
+          type:
+            - string
+            - "null"
+          format: uuid
+        channelCode:
+          type:
+            - string
+            - "null"
+          pattern: ^[A-Z][A-Z0-9_]{0,47}$
+          maxLength: 48
+        sellUnitCode:
+          type: string
+          pattern: ^[A-Z][A-Z0-9_]{0,31}$
+          maxLength: 32
+        displayName:
+          type:
+            - string
+            - "null"
+          maxLength: 160
+        taxCategoryCode:
+          type:
+            - string
+            - "null"
+          pattern: ^[A-Z][A-Z0-9._-]{0,63}$
+          maxLength: 64
+          description: Explicit tenant technical classification; not inferred and not a legal certification.
+        status:
+          type: string
+          enum:
+            - ACTIVE
+            - INACTIVE
+        version:
+          type: integer
+          minimum: 1
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    UpdateCommercialOffer:
+      type: object
+      additionalProperties: false
+      required:
+        - expectedVersion
+      minProperties: 2
+      properties:
+        expectedVersion:
+          type: integer
+          minimum: 1
+        establishmentId:
+          type:
+            - string
+            - "null"
+          format: uuid
+        channelCode:
+          type:
+            - string
+            - "null"
+          pattern: ^[A-Za-z][A-Za-z0-9_]{0,47}$
+          maxLength: 48
+        displayName:
+          type:
+            - string
+            - "null"
+          maxLength: 160
+        status:
+          type: string
+          enum:
+            - ACTIVE
+            - INACTIVE
+    ClassifyCommercialOfferTax:
+      type: object
+      additionalProperties: false
+      required:
+        - expectedVersion
+        - taxCategoryCode
+      properties:
+        expectedVersion:
+          type: integer
+          minimum: 1
+        taxCategoryCode:
+          type:
+            - string
+            - "null"
+          maxLength: 64
+          pattern: ^[A-Z][A-Z0-9._-]{0,63}$
+          description: Use null only to clear the explicit classification.
+    CreateCommercialPriceVersion:
+      type: object
+      additionalProperties: false
+      required:
+        - amount
+        - currencyCode
+        - priceUnitCode
+      properties:
+        amount:
+          $ref: "#/components/schemas/PositiveCommercialPriceAmount"
+        currencyCode:
+          type: string
+          pattern: ^[A-Z]{3}$
+        priceUnitCode:
+          type: string
+          pattern: ^[A-Za-z][A-Za-z0-9_]{0,31}$
+        effectiveFrom:
+          type: string
+          format: date-time
+          description: Server time when omitted; client-provided past values are rejected.
+        expectedLatestVersionId:
+          type: string
+          format: uuid
+    CommercialPriceVersion:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - offerId
+        - amount
+        - currencyCode
+        - priceUnitCode
+        - effectiveFrom
+        - version
+      properties:
+        id:
+          type: string
+          format: uuid
+        offerId:
+          type: string
+          format: uuid
+        amount:
+          $ref: "#/components/schemas/PositiveCommercialPriceAmount"
+        currencyCode:
+          type: string
+          pattern: ^[A-Z]{3}$
+        priceUnitCode:
+          type: string
+        effectiveFrom:
+          type: string
+          format: date-time
+        version:
+          type: integer
+          minimum: 1
+    CreatePricingQuote:
+      type: object
+      additionalProperties: false
+      required:
+        - productCode
+        - offerId
+        - quantity
+        - unitCode
+      properties:
+        productCode:
+          type: string
+          pattern: ^[A-Z][A-Z0-9_]{1,63}$
+        offerId:
+          type: string
+          format: uuid
+        variantId:
+          type: string
+          format: uuid
+        quantity:
+          $ref: "#/components/schemas/PositiveQuantityString"
+        unitCode:
+          type: string
+          pattern: ^[A-Z][A-Z0-9_]{0,31}$
+        targetCurrency:
+          type: string
+          pattern: ^[A-Z]{3}$
+        establishmentId:
+          type: string
+          format: uuid
+        channelCode:
+          type: string
+          minLength: 1
+          maxLength: 48
+          pattern: ^[A-Za-z][A-Za-z0-9_]{0,47}$
+    PricingQuoteSnapshot:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - snapshotVersion
+        - calculationVersion
+        - createdAt
+        - expiresAt
+        - organizationId
+        - productCode
+        - establishmentId
+        - channelCode
+        - offerId
+        - variantId
+        - priceVersionId
+        - pricingPolicyVersionId
+        - inputHash
+        - quantityOriginal
+        - quantityNormalized
+        - unitPrice
+        - subtotal
+        - netAmount
+        - discountAmount
+        - discounts
+        - taxLines
+        - taxPolicyVersionIds
+        - sourceTotal
+        - sourceCurrency
+        - targetTotal
+        - targetCurrency
+        - roundingPolicyVersion
+        - taxCalculationCurrency
+        - fx
+        - validity
+      properties:
+        id:
+          type: string
+          format: uuid
+        snapshotVersion:
+          type: integer
+          minimum: 1
+          description: Version 1 is historical; version 2 adds valuation and tax context; version 3 adds versioned commercial discount snapshots.
+        calculationVersion:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        valuationAt:
+          type: string
+          format: date-time
+          description: Present for snapshot version 2 and later; omitted by immutable historical version 1 snapshots.
+        expiresAt:
+          type: string
+          format: date-time
+        organizationId:
+          type: string
+          format: uuid
+        productCode:
+          type: string
+          pattern: ^[A-Z][A-Z0-9_]{1,63}$
+        establishmentId:
+          type:
+            - string
+            - "null"
+          format: uuid
+        channelCode:
+          type:
+            - string
+            - "null"
+        offerId:
+          type: string
+          format: uuid
+        variantId:
+          type:
+            - string
+            - "null"
+          format: uuid
+        priceVersionId:
+          type: string
+          format: uuid
+        pricingPolicyVersionId:
+          type: string
+          format: uuid
+        inputHash:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+        quantityOriginal:
+          type: object
+          additionalProperties: false
+          required:
+            - amount
+            - unitCode
+          properties:
+            amount:
+              $ref: "#/components/schemas/PositiveQuantityString"
+            unitCode:
+              type: string
+        quantityNormalized:
+          type: object
+          additionalProperties: false
+          required:
+            - amount
+            - baseUnitCode
+            - conversionNumerator
+            - conversionDenominator
+            - unitRegistryVersion
+          properties:
+            amount:
+              $ref: "#/components/schemas/PositiveQuantityString"
+            baseUnitCode:
+              type: string
+            conversionNumerator:
+              type: string
+              pattern: ^[1-9][0-9]{0,17}$
+            conversionDenominator:
+              type: string
+              pattern: ^[1-9][0-9]{0,17}$
+            unitRegistryVersion:
+              type: string
+        unitPrice:
+          type: object
+          additionalProperties: false
+          required:
+            - amount
+            - currencyCode
+            - unitCode
+          properties:
+            amount:
+              $ref: "#/components/schemas/PositivePriceAmountString"
+            currencyCode:
+              type: string
+              pattern: ^[A-Z]{3}$
+            unitCode:
+              type: string
+        subtotal:
+          $ref: "#/components/schemas/NonNegativeAmountString"
+        netAmount:
+          $ref: "#/components/schemas/NonNegativeAmountString"
+        discountAmount:
+          $ref: "#/components/schemas/NonNegativeAmountString"
+        discounts:
+          type: array
+          items:
+            $ref: "#/components/schemas/DiscountLineSnapshot"
+          description: Empty in historical snapshots; version 3 entries reference immutable tenant/product-scoped discount rule versions.
+        taxCategoryCode:
+          type:
+            - string
+            - "null"
+          pattern: ^[A-Z][A-Z0-9._-]{0,63}$
+          description: Present for snapshot version 2 and later; omitted by immutable historical version 1 snapshots.
+        taxContext:
+          anyOf:
+            - $ref: "#/components/schemas/PricingTaxContextSnapshot"
+            - type: "null"
+          description: Present for snapshot version 2 and later; omitted by immutable historical version 1 snapshots.
+        taxLines:
+          type: array
+          items:
+            $ref: "#/components/schemas/TaxLineSnapshot"
+        taxPolicyVersionIds:
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+            format: uuid
+        sourceTotal:
+          anyOf:
+            - $ref: "#/components/schemas/NonNegativeAmountString"
+            - type: "null"
+        sourceCurrency:
+          type: string
+          pattern: ^[A-Z]{3}$
+        targetTotal:
+          $ref: "#/components/schemas/NonNegativeAmountString"
+        targetCurrency:
+          type: string
+          pattern: ^[A-Z]{3}$
+        roundingPolicyVersion:
+          type: string
+        taxCalculationCurrency:
+          type: string
+          enum:
+            - SOURCE
+            - TARGET
+        fx:
+          anyOf:
+            - $ref: "#/components/schemas/FxSnapshot"
+            - type: "null"
+        validity:
+          type: string
+          enum:
+            - VALID
+            - EXPIRED
+            - REVOKED
+        revokedAt:
+          type: string
+          format: date-time
+          description: Present only when the quote has an append-only revocation record.
+        revocationReasonCode:
+          type: string
+          enum:
+            - CUSTOMER_REQUEST
+            - PRICE_CONFIGURATION_ERROR
+            - QUOTE_CREATED_IN_ERROR
+            - SECURITY_REVIEW
+            - OTHER
+          description: Present only when revoked.
+    RevokePricingQuote:
+      type: object
+      additionalProperties: false
+      required:
+        - reasonCode
+      properties:
+        reasonCode:
+          type: string
+          enum:
+            - CUSTOMER_REQUEST
+            - PRICE_CONFIGURATION_ERROR
+            - QUOTE_CREATED_IN_ERROR
+            - SECURITY_REVIEW
+            - OTHER
+    QuotePage:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+        - nextCursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Quote"
+        nextCursor:
+          type:
+            - string
+            - "null"
+    CreateQuoteRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - establishmentId
+        - partyId
+        - validUntil
+        - currency
+        - lines
+      properties:
+        establishmentId:
+          type: string
+          format: uuid
+        partyId:
+          type: string
+          format: uuid
+        validUntil:
+          type: string
+          format: date
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+        lines:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/CreateSalesLineRequest"
+    Quote:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - organizationId
+        - establishmentId
+        - number
+        - partyId
+        - status
+        - currency
+        - validUntil
+        - lines
+        - totalNet
+        - totalTax
+        - totalGross
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        organizationId:
+          type: string
+          format: uuid
+        establishmentId:
+          type: string
+          format: uuid
+        number:
+          type: string
+          pattern: ^Q-[0-9]{4}-[0-9]{6}$
+        partyId:
+          type: string
+          format: uuid
+        status:
+          $ref: "#/components/schemas/QuoteStatus"
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+        validUntil:
+          type: string
+          format: date
+        lines:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/QuoteLine"
+        totalNet:
+          $ref: "#/components/schemas/SalesDecimal"
+        totalTax:
+          $ref: "#/components/schemas/SalesDecimal"
+        totalGross:
+          $ref: "#/components/schemas/SalesDecimal"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    UpdateQuoteRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        validUntil:
+          type: string
+          format: date
+        lines:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/CreateSalesLineRequest"
+    SalesOrder:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - organizationId
+        - establishmentId
+        - number
+        - partyId
+        - status
+        - currency
+        - lines
+        - totalNet
+        - totalTax
+        - totalGross
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        organizationId:
+          type: string
+          format: uuid
+        establishmentId:
+          type: string
+          format: uuid
+        number:
+          type: string
+          pattern: ^SO-[0-9]{4}-[0-9]{6}$
+        sourceQuoteId:
+          type:
+            - string
+            - "null"
+          format: uuid
+        partyId:
+          type: string
+          format: uuid
+        status:
+          $ref: "#/components/schemas/SalesOrderStatus"
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+        lines:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/SalesOrderLine"
+        totalNet:
+          $ref: "#/components/schemas/SalesDecimal"
+        totalTax:
+          $ref: "#/components/schemas/SalesDecimal"
+        totalGross:
+          $ref: "#/components/schemas/SalesDecimal"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    SalesOrderPage:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+        - nextCursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/SalesOrder"
+        nextCursor:
+          type:
+            - string
+            - "null"
+    CreateSalesOrderRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - establishmentId
+        - partyId
+        - currency
+        - lines
+      properties:
+        establishmentId:
+          type: string
+          format: uuid
+        partyId:
+          type: string
+          format: uuid
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+        lines:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/CreateSalesLineRequest"
+    UpdateSalesOrderRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        lines:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/CreateSalesLineRequest"
+    Invoice:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - organizationId
+        - establishmentId
+        - number
+        - partyId
+        - status
+        - currency
+        - lines
+        - totalNet
+        - totalTax
+        - totalGross
+        - paidAmount
+        - outstandingAmount
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        organizationId:
+          type: string
+          format: uuid
+        establishmentId:
+          type: string
+          format: uuid
+        number:
+          type: string
+          pattern: ^INV-[0-9]{4}-[0-9]{6}$
+        sourceOrderId:
+          type:
+            - string
+            - "null"
+          format: uuid
+        partyId:
+          type: string
+          format: uuid
+        status:
+          $ref: "#/components/schemas/InvoiceStatus"
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+        issuedAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+        dueAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+        lines:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/InvoiceLine"
+        totalNet:
+          $ref: "#/components/schemas/SalesDecimal"
+        totalTax:
+          $ref: "#/components/schemas/SalesDecimal"
+        totalGross:
+          $ref: "#/components/schemas/SalesDecimal"
+        paidAmount:
+          $ref: "#/components/schemas/SalesDecimal"
+        outstandingAmount:
+          $ref: "#/components/schemas/SalesDecimal"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    InvoicePage:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+        - nextCursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Invoice"
+        nextCursor:
+          type:
+            - string
+            - "null"
+    UpdateInvoiceRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      description: Only editable while the invoice is DRAFT.
+      properties:
+        dueAt:
+          type: string
+          format: date
+        lines:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/CreateSalesLineRequest"
+    PaymentRecordPage:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+        - nextCursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PaymentRecord"
+        nextCursor:
+          type:
+            - string
+            - "null"
+    CreatePaymentRecordRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - amount
+        - currency
+        - methodCode
+        - paidAt
+      properties:
+        amount:
+          $ref: "#/components/schemas/SalesDecimal"
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+        methodCode:
+          type: string
+          minLength: 1
+          maxLength: 40
+        reference:
+          type: string
+          maxLength: 160
+        paidAt:
+          type: string
+          format: date-time
+    PaymentRecord:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - organizationId
+        - establishmentId
+        - invoiceId
+        - amount
+        - currency
+        - methodCode
+        - paidAt
+        - status
+        - recordedBy
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        organizationId:
+          type: string
+          format: uuid
+        establishmentId:
+          type: string
+          format: uuid
+        invoiceId:
+          type: string
+          format: uuid
+        amount:
+          $ref: "#/components/schemas/SalesDecimal"
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+        methodCode:
+          type: string
+          minLength: 1
+          maxLength: 40
+        reference:
+          type:
+            - string
+            - "null"
+          maxLength: 160
+        paidAt:
+          type: string
+          format: date-time
+        status:
+          $ref: "#/components/schemas/PaymentRecordStatus"
+        recordedBy:
+          type: string
+          format: uuid
+        reversalOfId:
+          type:
+            - string
+            - "null"
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+    CashAccountPage:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+        - nextCursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CashAccount"
+        nextCursor:
+          type:
+            - string
+            - "null"
+    CreateCashAccountRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - establishmentId
+        - code
+        - name
+        - currency
+      properties:
+        establishmentId:
+          type: string
+          format: uuid
+        code:
+          type: string
+          pattern: ^[A-Z0-9][A-Z0-9_-]{1,31}$
+        name:
+          type: string
+          minLength: 1
+          maxLength: 160
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+    CashAccount:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - organizationId
+        - establishmentId
+        - code
+        - name
+        - currency
+        - status
+        - balance
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        organizationId:
+          type: string
+          format: uuid
+        establishmentId:
+          type: string
+          format: uuid
+        code:
+          type: string
+          pattern: ^[A-Z0-9][A-Z0-9_-]{1,31}$
+        name:
+          type: string
+          minLength: 1
+          maxLength: 160
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+        status:
+          $ref: "#/components/schemas/CashAccountStatus"
+        balance:
+          $ref: "#/components/schemas/OperationsDecimal"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    UpdateCashAccountRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 160
+    ChangeCashAccountStatusRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - reason
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 2000
+    CashMovementPage:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+        - nextCursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CashMovement"
+        nextCursor:
+          type:
+            - string
+            - "null"
+    CreateCashMovementRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - establishmentId
+        - cashAccountId
+        - direction
+        - amount
+        - occurredAt
+        - reason
+      properties:
+        establishmentId:
+          type: string
+          format: uuid
+        cashAccountId:
+          type: string
+          format: uuid
+        direction:
+          $ref: "#/components/schemas/CashMovementDirection"
+        amount:
+          $ref: "#/components/schemas/OperationsPositiveDecimal"
+        occurredAt:
+          type: string
+          format: date-time
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        sourceType:
+          type: string
+          enum:
+            - PAYMENT_RECORD
+            - EXPENSE
+        sourceId:
+          type: string
+          format: uuid
+    CashMovement:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - organizationId
+        - establishmentId
+        - cashAccountId
+        - direction
+        - amount
+        - currency
+        - occurredAt
+        - reason
+        - createdBy
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        organizationId:
+          type: string
+          format: uuid
+        establishmentId:
+          type: string
+          format: uuid
+        cashAccountId:
+          type: string
+          format: uuid
+        direction:
+          $ref: "#/components/schemas/CashMovementDirection"
+        amount:
+          $ref: "#/components/schemas/OperationsPositiveDecimal"
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+        occurredAt:
+          type: string
+          format: date-time
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        sourceType:
+          type:
+            - string
+            - "null"
+          enum:
+            - PAYMENT_RECORD
+            - EXPENSE
+            - TRANSFER
+            - CORRECTION
+            - null
+        sourceId:
+          type:
+            - string
+            - "null"
+          format: uuid
+        correctedMovementId:
+          type:
+            - string
+            - "null"
+          format: uuid
+        createdBy:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+    CorrectCashMovementRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - reason
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 2000
+    PosTerminalPage:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PosTerminal"
+    CreatePosTerminal:
+      type: object
+      additionalProperties: false
+      required:
+        - productCode
+        - establishmentId
+        - code
+        - name
+      properties:
+        productCode:
+          type: string
+          pattern: ^[A-Z][A-Z0-9_]{1,63}$
+        establishmentId:
+          type: string
+          format: uuid
+        code:
+          type: string
+          pattern: ^[A-Z0-9][A-Z0-9_-]{1,63}$
+        name:
+          type: string
+          minLength: 1
+          maxLength: 160
+    PosTerminal:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - organizationId
+        - establishmentId
+        - productCode
+        - code
+        - name
+        - status
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        organizationId:
+          type: string
+          format: uuid
+        establishmentId:
+          type: string
+          format: uuid
+        productCode:
+          type: string
+          pattern: ^[A-Z][A-Z0-9_]{1,63}$
+        code:
+          type: string
+          minLength: 2
+          maxLength: 64
+          pattern: ^[A-Z0-9][A-Z0-9_-]{1,63}$
+        name:
+          type: string
+          minLength: 1
+          maxLength: 160
+        status:
+          type: string
+          enum:
+            - ACTIVE
+            - INACTIVE
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    PosTerminalStatusCommand:
+      type: object
+      additionalProperties: false
+      description: Empty JSON command body; lifecycle intent is carried by the route and Idempotency-Key.
+    PosCashSessionPage:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PosCashSession"
+    OpenPosCashSession:
+      type: object
+      additionalProperties: false
+      required:
+        - productCode
+        - establishmentId
+        - terminalId
+        - cashAccountId
+        - openingCount
+      properties:
+        productCode:
+          type: string
+          pattern: ^[A-Z][A-Z0-9_]{1,63}$
+        establishmentId:
+          type: string
+          format: uuid
+        terminalId:
+          type: string
+          format: uuid
+        cashAccountId:
+          type: string
+          format: uuid
+        openingCount:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,14})(\\.[0-9]{1,4})?$
+    PosCashSession:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - organizationId
+        - productCode
+        - establishmentId
+        - terminalId
+        - cashAccountId
+        - operatorUserId
+        - currency
+        - status
+        - openedAt
+        - closedAt
+        - openingCount
+        - expectedAmount
+        - countedAmount
+        - varianceAmount
+        - closingReasonCode
+        - closingNote
+        - closedByUserId
+      properties:
+        id:
+          type: string
+          format: uuid
+        organizationId:
+          type: string
+          format: uuid
+        productCode:
+          type: string
+          pattern: ^[A-Z][A-Z0-9_]{1,63}$
+        establishmentId:
+          type: string
+          format: uuid
+        terminalId:
+          type: string
+          format: uuid
+        cashAccountId:
+          type: string
+          format: uuid
+        operatorUserId:
+          type: string
+          format: uuid
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+        status:
+          type: string
+          enum:
+            - OPEN
+            - CLOSED
+        openedAt:
+          type: string
+          format: date-time
+        closedAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+        openingCount:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,14})(\\.[0-9]{1,4})?$
+        expectedAmount:
+          type:
+            - string
+            - "null"
+          pattern: ^-?(0|[1-9][0-9]{0,14})(\\.[0-9]{1,4})?$
+        countedAmount:
+          type:
+            - string
+            - "null"
+          pattern: ^(0|[1-9][0-9]{0,14})(\\.[0-9]{1,4})?$
+        varianceAmount:
+          type:
+            - string
+            - "null"
+          pattern: ^-?(0|[1-9][0-9]{0,14})(\\.[0-9]{1,4})?$
+        closingReasonCode:
+          type:
+            - string
+            - "null"
+          enum:
+            - BALANCED
+            - CASH_VARIANCE
+            - OPERATOR_HANDOFF
+            - OTHER
+            - null
+        closingNote:
+          type:
+            - string
+            - "null"
+          maxLength: 500
+        closedByUserId:
+          type:
+            - string
+            - "null"
+          format: uuid
+    ConfirmPosSale:
+      type: object
+      additionalProperties: false
+      required:
+        - productCode
+        - establishmentId
+        - terminalId
+        - cashSessionId
+        - lines
+        - tender
+      properties:
+        productCode:
+          type: string
+          enum:
+            - MONARQUE_CONNECT
+            - ZAMUREK
+        establishmentId:
+          type: string
+          format: uuid
+        terminalId:
+          type: string
+          format: uuid
+        cashSessionId:
+          type: string
+          format: uuid
+        partyId:
+          type:
+            - string
+            - "null"
+          format: uuid
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/ConfirmPosSaleLine"
+        tender:
+          $ref: "#/components/schemas/CashTender"
+    PosSaleResult:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - status
+        - organizationId
+        - establishmentId
+        - productCode
+        - terminalId
+        - cashSessionId
+        - salesOrderId
+        - salesOrderNumber
+        - invoiceId
+        - invoiceNumber
+        - paymentRecordId
+        - cashMovementId
+        - posSaleLineIds
+        - currency
+        - amountNet
+        - amountTax
+        - amountDue
+        - amountTendered
+        - amountApplied
+        - changeDue
+        - confirmedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+            - CONFIRMED
+        organizationId:
+          type: string
+          format: uuid
+        establishmentId:
+          type: string
+          format: uuid
+        productCode:
+          type: string
+          enum:
+            - MONARQUE_CONNECT
+            - ZAMUREK
+        terminalId:
+          type: string
+          format: uuid
+        cashSessionId:
+          type: string
+          format: uuid
+        salesOrderId:
+          type: string
+          format: uuid
+        salesOrderNumber:
+          type: string
+        invoiceId:
+          type: string
+          format: uuid
+        invoiceNumber:
+          type: string
+        paymentRecordId:
+          type: string
+          format: uuid
+        cashMovementId:
+          type: string
+          format: uuid
+        posSaleLineIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+        amountNet:
+          type: string
+        amountTax:
+          type: string
+        amountDue:
+          type: string
+        amountTendered:
+          type: string
+        amountApplied:
+          type: string
+        changeDue:
+          type: string
+        confirmedAt:
+          type: string
+          format: date-time
+    RefundPosSale:
+      type: object
+      additionalProperties: false
+      required:
+        - cashSessionId
+        - reason
+        - restockSaleLineIds
+      description: V1 refunds the entire original cash sale. Partial refunds and non-cash POS reversals are not supported.
+      properties:
+        cashSessionId:
+          type: string
+          format: uuid
+          description: New authorized open session; the original session is never reopened.
+        reason:
+          type: string
+          minLength: 3
+          maxLength: 500
+        restockSaleLineIds:
+          type: array
+          uniqueItems: true
+          maxItems: 100
+          items:
+            type: string
+            format: uuid
+          description: Explicit stock-tracked sale lines to restock; omitted stock lines are recorded as not restocked.
+    PosRefundResult:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - status
+        - posSaleId
+        - invoiceId
+        - cashSessionId
+        - reversalPaymentRecordId
+        - cashMovementId
+        - amount
+        - currency
+        - reason
+        - refundedAt
+        - lines
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+            - REFUNDED
+        posSaleId:
+          type: string
+          format: uuid
+        invoiceId:
+          type: string
+          format: uuid
+        cashSessionId:
+          type: string
+          format: uuid
+        reversalPaymentRecordId:
+          type: string
+          format: uuid
+        cashMovementId:
+          type: string
+          format: uuid
+        amount:
+          type: string
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+        reason:
+          type: string
+        refundedAt:
+          type: string
+          format: date-time
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/PosRefundLineResult"
+    CommercialDocumentRenderRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - format
+      properties:
+        format:
+          type: string
+          enum:
+            - A4
+            - THERMAL_58
+            - THERMAL_80
+        locale:
+          type: string
+          enum:
+            - fr-CD
+            - fr-FR
+            - en-US
+          default: fr-CD
+    CommercialDocumentRenderResult:
+      type: object
+      additionalProperties: false
+      required:
+        - document
+        - replayed
+      properties:
+        replayed:
+          type: boolean
+        document:
+          type: object
+          additionalProperties: false
+          required:
+            - id
+            - organizationId
+            - establishmentId
+            - originalFilename
+            - mediaType
+            - byteSize
+            - checksumSha256
+            - status
+            - classification
+            - createdAt
+          properties:
+            id:
+              type: string
+              format: uuid
+            organizationId:
+              type: string
+              format: uuid
+            establishmentId:
+              type: string
+              format: uuid
+            originalFilename:
+              type: string
+              minLength: 1
+              maxLength: 255
+            mediaType:
+              type: string
+              const: application/pdf
+            byteSize:
+              type: string
+              pattern: ^[1-9][0-9]*$
+            checksumSha256:
+              type: string
+              pattern: ^[a-f0-9]{64}$
+            status:
+              type: string
+              const: AVAILABLE
+            classification:
+              type: string
+              const: CONFIDENTIAL
+            createdAt:
+              type: string
+              format: date-time
+    ClosePosCashSession:
+      type: object
+      additionalProperties: false
+      required:
+        - countedAmount
+      properties:
+        countedAmount:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,14})(\\.[0-9]{1,4})?$
+        reasonCode:
+          type: string
+          enum:
+            - BALANCED
+            - CASH_VARIANCE
+            - OPERATOR_HANDOFF
+            - OTHER
+          description: A non-zero variance requires CASH_VARIANCE and a non-empty note.
+        note:
+          type: string
+          maxLength: 500
+          description: Persisted with the closed session; required when variance is non-zero.
+    DocumentLinkTargetType:
+      type: string
+      enum:
+        - PROJECT
+        - TASK
+        - OPPORTUNITY
+        - PARTY
+        - QUOTE
+        - SALES_ORDER
+        - INVOICE
+        - PAYMENT_RECORD
+        - SUPPLIER_RFQ
+        - PURCHASE_ORDER
+        - GOODS_RECEIPT
+        - EXPENSE
+        - POS_SALE
+        - POS_REFUND
+    DocumentStatus:
+      type: string
+      enum:
+        - PENDING_UPLOAD
+        - AVAILABLE
+        - QUARANTINED
+        - REVOKED
+    DocumentPage:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+        - nextCursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Document"
+        nextCursor:
+          type:
+            - string
+            - "null"
+    StartDocumentUploadRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - establishmentId
+        - originalFilename
+        - mediaType
+        - byteSize
+        - classification
+      properties:
+        establishmentId:
+          type: string
+          format: uuid
+        originalFilename:
+          type: string
+          minLength: 1
+          maxLength: 255
+        mediaType:
+          type: string
+          minLength: 1
+          maxLength: 160
+        byteSize:
+          type: integer
+          minimum: 1
+          format: int64
+        classification:
+          $ref: "#/components/schemas/DocumentClassification"
+        links:
+          type: array
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/CreateDocumentLinkRequest"
+    DocumentUploadSession:
+      type: object
+      additionalProperties: false
+      required:
+        - document
+        - uploadToken
+        - expiresAt
+      properties:
+        document:
+          $ref: "#/components/schemas/Document"
+        uploadToken:
+          type: string
+          minLength: 1
+        expiresAt:
+          type: string
+          format: date-time
+    Document:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - organizationId
+        - originalFilename
+        - mediaType
+        - byteSize
+        - status
+        - classification
+        - uploadedByUserId
+        - links
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        organizationId:
+          type: string
+          format: uuid
+        establishmentId:
+          type:
+            - string
+            - "null"
+          format: uuid
+        originalFilename:
+          type: string
+          minLength: 1
+          maxLength: 255
+        mediaType:
+          type: string
+          minLength: 1
+          maxLength: 160
+        byteSize:
+          type: integer
+          minimum: 0
+          format: int64
+        checksumSha256:
+          type:
+            - string
+            - "null"
+          pattern: ^[A-Fa-f0-9]{64}$
+        status:
+          $ref: "#/components/schemas/DocumentStatus"
+        classification:
+          $ref: "#/components/schemas/DocumentClassification"
+        uploadedByUserId:
+          type: string
+          format: uuid
+        links:
+          type: array
+          items:
+            $ref: "#/components/schemas/DocumentLink"
+        revokedAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+        revocationReason:
+          type:
+            - string
+            - "null"
+          maxLength: 2000
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    CompleteDocumentUploadRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - checksumSha256
+        - byteSize
+      properties:
+        checksumSha256:
+          type: string
+          pattern: ^[A-Fa-f0-9]{64}$
+        byteSize:
+          type: integer
+          minimum: 1
+          format: int64
+    CreateDocumentLinkRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - targetType
+        - targetId
+      properties:
+        targetType:
+          $ref: "#/components/schemas/DocumentLinkTargetType"
+        targetId:
+          type: string
+          format: uuid
+    DocumentLink:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - organizationId
+        - documentId
+        - targetType
+        - targetId
+        - createdByUserId
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        organizationId:
+          type: string
+          format: uuid
+        documentId:
+          type: string
+          format: uuid
+        targetType:
+          $ref: "#/components/schemas/DocumentLinkTargetType"
+        targetId:
+          type: string
+          format: uuid
+        createdByUserId:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+    RevokeDocumentRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - reason
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 2000
+    Problem:
+      type: object
+      required:
+        - type
+        - title
+        - status
+        - requestId
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        requestId:
+          type: string
+        code:
+          type: string
+    PositiveCommercialPriceAmount:
+      type: string
+      maxLength: 25
+      pattern: ^(?=.*[1-9])(?:0|[1-9][0-9]{0,15})(?:\.[0-9]{1,8})?$
+    PositiveQuantityString:
+      type: string
+      maxLength: 25
+      pattern: ^(?=.*[1-9])(?:0|[1-9][0-9]{0,11})(?:\.[0-9]{1,12})?$
+    PositivePriceAmountString:
+      type: string
+      maxLength: 25
+      pattern: ^(?=.*[1-9])(?:0|[1-9][0-9]{0,15})(?:\.[0-9]{1,8})?$
+    NonNegativeAmountString:
+      type: string
+      maxLength: 66
+      pattern: ^(?:0|[1-9][0-9]{0,46})(?:\.[0-9]{1,18})?$
+    DiscountLineSnapshot:
+      type: object
+      additionalProperties: false
+      required:
+        - ruleVersionId
+        - ruleCode
+        - version
+        - rate
+        - amount
+        - currencyCode
+      properties:
+        ruleVersionId:
+          type: string
+          format: uuid
+        ruleCode:
+          type: string
+          pattern: ^[A-Z][A-Z0-9_]{0,63}$
+        version:
+          type: integer
+          minimum: 1
+        rate:
+          type: string
+          maxLength: 22
+          pattern: ^(?:0|[1-9]\d?|100)\.\d{18}$
+        amount:
+          $ref: "#/components/schemas/NonNegativeAmountString"
+        currencyCode:
+          type: string
+          pattern: ^[A-Z]{3}$
+    PricingTaxContextSnapshot:
+      type: object
+      additionalProperties: false
+      required:
+        - versionId
+        - version
+        - establishmentId
+        - jurisdictionCode
+        - effectiveFrom
+      properties:
+        versionId:
+          type: string
+          format: uuid
+        version:
+          type: integer
+          minimum: 1
+        establishmentId:
+          type:
+            - string
+            - "null"
+          format: uuid
+        jurisdictionCode:
+          type: string
+          pattern: ^[A-Z0-9][A-Z0-9._:-]{1,63}$
+        effectiveFrom:
+          type: string
+          format: date-time
+    TaxLineSnapshot:
+      type: object
+      additionalProperties: false
+      required:
+        - policyVersionId
+        - code
+        - version
+        - calculationCurrency
+        - rate
+        - taxableBase
+        - amount
+        - currencyCode
+      properties:
+        policyVersionId:
+          type: string
+          format: uuid
+        code:
+          type: string
+          pattern: ^[A-Z][A-Z0-9_]{0,63}$
+        version:
+          type: integer
+          minimum: 1
+        calculationCurrency:
+          type: string
+          enum:
+            - SOURCE
+            - TARGET
+        rate:
+          $ref: "#/components/schemas/NonNegativeRateString"
+        taxableBase:
+          $ref: "#/components/schemas/NonNegativeAmountString"
+        amount:
+          $ref: "#/components/schemas/NonNegativeAmountString"
+        currencyCode:
+          type: string
+          pattern: ^[A-Z]{3}$
+    FxSnapshot:
+      type: object
+      additionalProperties: false
+      required:
+        - rateId
+        - baseCurrency
+        - quoteCurrency
+        - appliedRate
+        - direction
+        - sourceCode
+        - sourceReference
+        - observedAt
+        - validFrom
+        - validUntil
+      properties:
+        rateId:
+          type: string
+          format: uuid
+        baseCurrency:
+          type: string
+          pattern: ^[A-Z]{3}$
+        quoteCurrency:
+          type: string
+          pattern: ^[A-Z]{3}$
+        appliedRate:
+          $ref: "#/components/schemas/PositiveFxRateString"
+        direction:
+          type: string
+          enum:
+            - DIRECT
+            - RECIPROCAL
+        sourceCode:
+          type: string
+        sourceReference:
+          type: string
+        observedAt:
+          type: string
+          format: date-time
+        validFrom:
+          type: string
+          format: date-time
+        validUntil:
+          type: string
+          format: date-time
+    CreateSalesLineRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - descriptionSnapshot
+        - unitSnapshot
+        - quantity
+        - unitPrice
+        - taxMode
+      properties:
+        itemId:
+          type: string
+          format: uuid
+        descriptionSnapshot:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        unitSnapshot:
+          type: string
+          minLength: 1
+          maxLength: 32
+        quantity:
+          $ref: "#/components/schemas/SalesQuantity"
+        unitPrice:
+          $ref: "#/components/schemas/SalesDecimal"
+        discountAmount:
+          $ref: "#/components/schemas/SalesDecimal"
+        taxMode:
+          $ref: "#/components/schemas/SalesTaxMode"
+        taxCodeSnapshot:
+          type: string
+          maxLength: 80
+        taxRate:
+          $ref: "#/components/schemas/SalesDecimal"
+    QuoteStatus:
+      type: string
+      enum:
+        - DRAFT
+        - SENT
+        - ACCEPTED
+        - REJECTED
+        - EXPIRED
+        - CANCELLED
+    QuoteLine:
+      allOf:
+        - $ref: "#/components/schemas/SalesDocumentLine"
+    SalesDecimal:
+      type: string
+      pattern: ^-?[0-9]+(?:\.[0-9]{1,4})?$
+      description: Decimal amount serialized as a string with up to four fractional digits.
+    SalesOrderStatus:
+      type: string
+      enum:
+        - DRAFT
+        - CONFIRMED
+        - FULFILLED
+        - CANCELLED
+    SalesOrderLine:
+      allOf:
+        - $ref: "#/components/schemas/SalesDocumentLine"
+    InvoiceStatus:
+      type: string
+      enum:
+        - DRAFT
+        - ISSUED
+        - PARTIALLY_PAID
+        - PAID
+        - VOID
+    InvoiceLine:
+      allOf:
+        - $ref: "#/components/schemas/SalesDocumentLine"
+    PaymentRecordStatus:
+      type: string
+      enum:
+        - RECORDED
+        - REVERSED
+    CashAccountStatus:
+      type: string
+      enum:
+        - ACTIVE
+        - INACTIVE
+    OperationsDecimal:
+      type: string
+      description: Server-calculated decimal amount with numeric(19,4) precision.
+      pattern: ^-?(?:0|[1-9][0-9]{0,14})(?:\.[0-9]{1,4})?$
+    CashMovementDirection:
+      type: string
+      enum:
+        - IN
+        - OUT
+    OperationsPositiveDecimal:
+      type: string
+      description: Strictly positive server-calculated amount with numeric(19,4) precision.
+      pattern: ^(?:[1-9][0-9]{0,14}(?:\.[0-9]{1,4})?|0\.(?=[0-9]*[1-9])[0-9]{1,4})$
+    ConfirmPosSaleLine:
+      type: object
+      additionalProperties: false
+      required:
+        - pricingQuoteId
+      properties:
+        pricingQuoteId:
+          type: string
+          format: uuid
+        warehouseId:
+          type: string
+          format: uuid
+          description: Required when the quoted Item is inventory tracked.
+    CashTender:
+      type: object
+      additionalProperties: false
+      required:
+        - cashAccountId
+        - amountTendered
+      properties:
+        cashAccountId:
+          type: string
+          format: uuid
+        amountTendered:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,14})(\.[0-9]{1,4})?$
+    PosRefundLineResult:
+      type: object
+      additionalProperties: false
+      required:
+        - posSaleLineId
+        - disposition
+        - quantity
+        - inventoryMovementId
+      properties:
+        posSaleLineId:
+          type: string
+          format: uuid
+        disposition:
+          type: string
+          enum:
+            - NOT_APPLICABLE
+            - NOT_RESTOCKED
+            - RESTOCKED
+        quantity:
+          type: string
+        inventoryMovementId:
+          type:
+            - string
+            - "null"
+          format: uuid
+    DocumentClassification:
+      type: string
+      enum:
+        - INTERNAL
+        - CONFIDENTIAL
+        - RESTRICTED
+    NonNegativeRateString:
+      type: string
+      maxLength: 25
+      pattern: ^(?:0|[1-9][0-9]{0,5})(?:\.[0-9]{1,18})?$
+    PositiveFxRateString:
+      type: string
+      maxLength: 25
+      pattern: ^(?=.*[1-9])(?:0|[1-9][0-9]{0,5})(?:\.[0-9]{1,18})?$
+    SalesQuantity:
+      type: string
+      pattern: ^[0-9]+(?:\.[0-9]{1,6})?$
+      description: Non-negative quantity serialized as a string with up to six fractional digits.
+    SalesTaxMode:
+      type: string
+      enum:
+        - EXCLUSIVE
+        - INCLUSIVE
+        - EXEMPT
+        - NOT_APPLICABLE
+    SalesDocumentLine:
+      type: object
+      additionalProperties: false
+      required:
+        - lineIndex
+        - descriptionSnapshot
+        - unitSnapshot
+        - quantity
+        - unitPrice
+        - discountAmount
+        - taxMode
+        - taxAmount
+        - netAmount
+        - grossAmount
+      properties:
+        lineIndex:
+          type: integer
+          minimum: 1
+        itemId:
+          type:
+            - string
+            - "null"
+          format: uuid
+        skuSnapshot:
+          type:
+            - string
+            - "null"
+          maxLength: 80
+        descriptionSnapshot:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        unitSnapshot:
+          type: string
+          minLength: 1
+          maxLength: 32
+        quantity:
+          $ref: "#/components/schemas/SalesQuantity"
+        unitPrice:
+          $ref: "#/components/schemas/SalesDecimal"
+        discountAmount:
+          $ref: "#/components/schemas/SalesDecimal"
+        taxMode:
+          $ref: "#/components/schemas/SalesTaxMode"
+        taxCodeSnapshot:
+          type:
+            - string
+            - "null"
+          maxLength: 80
+        taxRate:
+          $ref: "#/components/schemas/SalesDecimal"
+        taxAmount:
+          $ref: "#/components/schemas/SalesDecimal"
+        netAmount:
+          $ref: "#/components/schemas/SalesDecimal"
+        grossAmount:
+          $ref: "#/components/schemas/SalesDecimal"
+  responses:
+    Unauthorized:
+      description: Authentication required or invalid
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    Forbidden:
+      description: Insufficient permission
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    NotFound:
+      description: Resource not found
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    BadRequest:
+      description: Invalid request
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    Conflict:
+      description: State conflict
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    Unprocessable:
+      description: Request is structurally valid but violates a domain constraint
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    ServiceUnavailable:
+      description: A required internal dependency is temporarily unavailable
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
