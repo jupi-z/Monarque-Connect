@@ -88,6 +88,15 @@ describe('C7 public catalog publication HTTP boundary', () => {
       .send({ expectedOfferVersion: outsiderOffer.version }).expect(404);
     await expect(prisma.publicCatalogPublication.count({ where: { offerId: offerB.id } })).resolves.toBe(0);
     await expect(prisma.publicCatalogPublication.count({ where: { organizationId: ownerA.organizationId, offerId: outsiderOffer.id } })).resolves.toBe(0);
+
+    await request(server).put(`${ROOT}/organizations/${ownerB.organizationId}/catalog/offers/${offerB.id}/publications/${siteB}`)
+      .set('Authorization', `Bearer ${ownerB.token}`).set('Idempotency-Key', `c7-public-publish-b-${randomUUID()}`)
+      .send({ expectedOfferVersion: offerB.version }).expect(200);
+    const ownerBListing = bodyOf<PublicOfferPagePayload>(await request(server).get(publicPath(ownerB.organizationId, siteB)).expect(200));
+    expect(ownerBListing.items.map(({ offerId }) => offerId)).toEqual([offerB.id]);
+    await request(server).get(`${publicPath(ownerB.organizationId, siteB)}/${offerA.id}`).expect(404);
+    const ownerAListing = bodyOf<PublicOfferPagePayload>(await request(server).get(publicPath(ownerA.organizationId, siteA)).expect(200));
+    expect(ownerAListing.items.map(({ offerId }) => offerId)).toEqual([offerA.id]);
   });
 
   it('requires an explicit public name, honors staff permissions, and applies unpublish immediately', async () => {
@@ -156,6 +165,60 @@ describe('C7 public catalog publication HTTP boundary', () => {
     await request(server).get(path).query({ limit: 51 }).expect(400);
     await request(server).get(`${ROOT}/public/v1/products/MONARQUE_CONNECT/organizations/${otherTenant.organizationId}/establishments/${otherSiteId}/catalog/offers`)
       .query({ cursor: firstPage.nextCursor }).expect(400);
+  });
+
+  it('serves two anonymous clients the current projection, consumes no quotas, and hides inactive or suspended scopes immediately', async () => {
+    const server = serverOf(app);
+    const tenant = await createTenant(server, prisma, 'c7-public-invalidation');
+    const siteId = await primaryEstablishment(prisma, tenant.organizationId);
+    const offer = await createPricedOffer(server, tenant, 'Public invalidation offer');
+    const publicationPath = `${ROOT}/organizations/${tenant.organizationId}/catalog/offers/${offer.id}/publications/${siteId}`;
+    const publicPath = `${ROOT}/public/v1/products/MONARQUE_CONNECT/organizations/${tenant.organizationId}/establishments/${siteId}/catalog/offers`;
+    await request(server).put(publicationPath).set('Authorization', `Bearer ${tenant.token}`)
+      .set('Idempotency-Key', `c7-public-invalidation-${randomUUID()}`).send({ expectedOfferVersion: offer.version }).expect(200);
+
+    const anonymousClientA = request.agent(server);
+    const anonymousClientB = request.agent(server);
+    const quotaLedgerBeforeReads = await prisma.quotaLedger.count({ where: { organizationId: tenant.organizationId } });
+    const [readA, readB] = await Promise.all([
+      anonymousClientA.get(publicPath).expect(200),
+      anonymousClientB.get(publicPath).set('X-Zamurek-Channel', 'forged-channel').expect(200),
+    ]);
+    expect(readA.body).toEqual(readB.body);
+    expect(readA.body.items).toHaveLength(1);
+    expect(readA.body.items[0]).toMatchObject({ offerId: offer.id, displayName: 'Public invalidation offer' });
+    expect(Object.keys(readA.body.items[0]).sort()).toEqual(['displayName', 'offerId', 'prices', 'publicationId', 'publishedAt', 'sellUnitCode', 'updatedAt'].sort());
+    expect(await prisma.quotaLedger.count({ where: { organizationId: tenant.organizationId } })).toBe(quotaLedgerBeforeReads);
+
+    await request(server).post(`${ROOT}/organizations/${tenant.organizationId}/catalog/offers/${offer.id}/price-versions`)
+      .set('Authorization', `Bearer ${tenant.token}`).set('Idempotency-Key', `c7-public-price-refresh-${randomUUID()}`)
+      .send({ amount: '25', currencyCode: 'USD', priceUnitCode: 'KG' }).expect(201);
+    const repriced = await anonymousClientB.get(publicPath).expect(200);
+    expect(repriced.body.items[0].prices).toEqual([{ amount: '25.00000000', currencyCode: 'USD', priceUnitCode: 'KG', version: 2 }]);
+
+    try {
+      await prisma.commercialOffer.update({ where: { id: offer.id }, data: { status: 'INACTIVE' } });
+      await anonymousClientA.get(`${publicPath}/${offer.id}`).expect(404);
+    } finally {
+      await prisma.commercialOffer.update({ where: { id: offer.id }, data: { status: 'ACTIVE' } });
+    }
+    await anonymousClientA.get(`${publicPath}/${offer.id}`).expect(200);
+
+    const subscription = await prisma.subscription.findFirstOrThrow({ where: { organizationId: tenant.organizationId, productCode: 'MONARQUE_CONNECT', status: 'ACTIVE' }, select: { id: true, status: true } });
+    try {
+      await prisma.subscription.update({ where: { id: subscription.id }, data: { status: 'SUSPENDED' } });
+      await anonymousClientA.get(publicPath).expect(404);
+    } finally {
+      await prisma.subscription.update({ where: { id: subscription.id }, data: { status: subscription.status } });
+    }
+
+    const organization = await prisma.organization.findUniqueOrThrow({ where: { id: tenant.organizationId }, select: { status: true } });
+    try {
+      await prisma.organization.update({ where: { id: tenant.organizationId }, data: { status: 'SUSPENDED' } });
+      await anonymousClientB.get(publicPath).expect(404);
+    } finally {
+      await prisma.organization.update({ where: { id: tenant.organizationId }, data: { status: organization.status } });
+    }
   });
 });
 

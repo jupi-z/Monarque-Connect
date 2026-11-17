@@ -2,7 +2,7 @@
 
 ## État courant C7 — 17/11/2026
 
-C0–C6 sont techniquement clôturés; les preuves C6 portent sur `main@599d31d15d57355fecc45c5b352c4b98b15f4e88`, CI post-fusion #43870092138, issue #212 fermée. C7.1 (PR #218) est fusionné. C7.2 (PR #219) est fusionné sur `main@cd6d6efe4e55fdefd08ce03797db2af8516a8811`; CI PR #44147225822 et post-fusion #44149424773 réussies. C7.3 — contrat Merchant généré par allowlist à partir de l’OpenAPI canonique — est en cours. C7.4 sécurité/adversarial et clôture restent `PLANNED`; C8 n’est pas commencé.
+C0–C6 sont techniquement clôturés; les preuves C6 portent sur `main@599d31d15d57355fecc45c5b352c4b98b15f4e88`, CI post-fusion #43870092138, issue #212 fermée. C7.1 (PR #218), C7.2 (PR #219) et C7.3 (PR #220) sont fusionnés. C7.2 est sur `main@cd6d6efe4e55fdefd08ce03797db2af8516a8811`, avec CI PR #44147225822 et post-fusion #44149424773 vertes. C7.3 est sur `main@0a6dc759fdc1b0c0e901be2f2bfbf84efcb1e6b4`, avec CI PR #44153940438 et post-fusion #44155988673 vertes. C7.4 durcissement adversarial est en cours; C8 n’est pas commencé.
 
 ## Mise à jour de clôture C6 — 16/11/2026
 

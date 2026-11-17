@@ -101,9 +101,9 @@ Migrations must pass empty-database and supported historical-upgrade proofs. If 
 
 | Lot | Acceptance |
 |---|---|
-| C7.1 | Current code/authorization inventory and this versioned contract reviewed; proposed OpenAPI validates; no migration. |
+| C7.1 | **Implemented and merged** by PR #218 at `912d1fc891eda99b3c0eb370bd99d0b75fe36ccc`; PR CI [run 44130012163](https://github.com/jupi-z/Monarque-Connect/actions/runs/44130012163) and post-merge CI [run 44131611641](https://github.com/jupi-z/Monarque-Connect/actions/runs/44131611641) passed. Contract boundaries and runtime ownership were frozen without a migration. |
 | C7.2 | **Implemented and merged** by PR #219 at `cd6d6efe4e55fdefd08ce03797db2af8516a8811`; PR and post-merge CI passed. Anonymous public catalog, explicit establishment-scoped publication, authorization, audit/Outbox and HTTP E2E delivered. |
-| C7.3 | **In progress**: generate and validate a 62-operation merchant allowlist from canonical OpenAPI; reconcile staff route families, security metadata and source-reference integrity; no duplicate financial operations. |
-| C7.4 | BOLA/IDOR, cross-product, suspension, publication invalidation, cursor/limits, concurrency and C0–C6 regressions pass in GitHub-hosted CI; exact merge SHA has successful post-merge CI; evidence and roadmap synced. |
+| C7.3 | **Implemented and merged** by PR #220 at `0a6dc759fdc1b0c0e901be2f2bfbf84efcb1e6b4`; CI PR [run 44153940438](https://github.com/jupi-z/Monarque-Connect/actions/runs/44153940438) and post-merge [run 44155988673](https://github.com/jupi-z/Monarque-Connect/actions/runs/44155988673) passed. The versioned 62-operation merchant contract is generated from the canonical OpenAPI allowlist; no duplicate runtime routes were added. |
+| C7.4 | **In progress**: GitHub-hosted adversarial coverage for two anonymous clients, read-time price/publication/suspension invalidation, quota non-consumption, BOLA/IDOR, product and tenant isolation, cursor/limits, concurrency and C0–C6 regressions; final evidence and roadmap update pending. |
 
 Slots, reservations, public buyer identity/checkout, PSP payment, fiscal issuance, Monarque Auth, runtime AI, a distributed public rate limiter and production deployment remain `NOT_AVAILABLE`, `NOT_CONFIGURED` or externally gated; none is implied by the contract.
