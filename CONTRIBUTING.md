@@ -2,7 +2,7 @@
 
 ## Droits et contributions
 
-Le créateur déclare conserver personnellement les droits qu’il détient sur ses créations originales. L’identité civile du titulaire reste à compléter et à vérifier dans [Docs/143](Docs/143_ADR_040_PERSONAL_IP_AND_COMMERCIAL_LICENSE.md). Monarque Group est l’exploitant commercial envisagé; aucun droit d’exploitation ne lui est accordé sans contrat distinct signé.
+Le créateur déclaré, **Ameno Kizele Mwine**, indique conserver personnellement les droits qu’il détient sur ses créations originales. Son identité, sa capacité et la chaîne de titre restent à vérifier hors dépôt dans [Docs/143](Docs/143_ADR_040_PERSONAL_IP_AND_COMMERCIAL_LICENSE.md). MonarQue Group S.A.S. est l’exploitant commercial envisagé; aucun droit d’exploitation ne lui est accordé sans contrat distinct complété, valablement approuvé et signé.
 
 L’accès au dépôt, une invitation, une issue, une revue, un commit ou une fusion ne vaut pas cession de droits. Aucune attribution automatique de droits au créateur, à Monarque Group ou à un autre contributeur ne découle de ces actes.
 

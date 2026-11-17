@@ -45,6 +45,7 @@ bom.metadata.properties.push({
 const legacyLicenseSources = new Map([
   ['busboy@1.6.0', 'https://registry.npmjs.org/busboy'],
   ['streamsearch@1.1.0', 'https://registry.npmjs.org/streamsearch'],
+  ['seq-queue@0.0.5', 'https://registry.npmjs.org/seq-queue/-/seq-queue-0.0.5.tgz'],
 ]);
 for (const component of bom.components ?? []) {
   const key = `${component.name}@${component.version}`;
@@ -53,6 +54,14 @@ for (const component of bom.components ?? []) {
   component.licenses = [{ license: { id: 'MIT' } }];
   component.properties ??= [];
   component.properties.push({ name: 'monarque:license-evidence', value: source });
+  if (key === 'seq-queue@0.0.5') {
+    const locked = lock.packages?.['node_modules/seq-queue'];
+    if (!locked?.integrity || locked.integrity !== 'sha512-hr3Wtp/GZIc/6DAGPDcV4/9WoZhjrkXsi5B/07QgX8tsdc6ilr7BFM6PM6rbdAX1kFSDYeZGLipIZZKyQP0O5Q==') {
+      throw new Error('seq-queue@0.0.5 lock integrity differs from the reviewed npm archive');
+    }
+    component.hashes = [{ alg: 'SHA-512', content: Buffer.from(locked.integrity.slice('sha512-'.length), 'base64').toString('hex') }];
+    component.properties.push({ name: 'monarque:license-evidence:archive-integrity', value: locked.integrity });
+  }
 }
 
 const fontPath = 'src/documents/fonts/NotoSans-Variable.ttf';

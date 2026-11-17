@@ -2,7 +2,7 @@
 
 ## Repository
 
-Privé selon la décision du créateur confirmée le 14/11/2026; cette mission ne modifie pas la visibilité. La confidentialité du dépôt ne détermine pas la titularité des droits. La notice `LICENSE` rapporte désormais la déclaration du créateur avec son identité civile à compléter et à vérifier; elle n’accorde aucune licence open source. Voir [Docs/143](143_ADR_040_PERSONAL_IP_AND_COMMERCIAL_LICENSE.md). Le projet de licence commerciale de Monarque Group [Docs/144](144_DRAFT_EXCLUSIVE_COMMERCIAL_EXPLOITATION_LICENSE.md) est non signé et sans effet avant revue et signature.
+Privé selon la décision du créateur confirmée le 14/11/2026; cette mission ne modifie pas la visibilité. La confidentialité du dépôt ne détermine pas la titularité des droits. La notice `LICENSE` rapporte la déclaration de **Ameno Kizele Mwine**, dont l’identité et la capacité restent à vérifier par conseil; elle n’accorde aucune licence open source. Voir [Docs/143](143_ADR_040_PERSONAL_IP_AND_COMMERCIAL_LICENSE.md). Le projet de licence avec MonarQue Group S.A.S. [Docs/144](144_DRAFT_EXCLUSIVE_COMMERCIAL_EXPLOITATION_LICENSE.md) est non signé et sans effet avant complétion, approbations et signatures.
 
 ## Main — politique de travail et état serveur
 

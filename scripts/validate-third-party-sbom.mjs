@@ -42,4 +42,16 @@ const font = bom.components.find((component) => component['bom-ref'] === 'file:s
 if (!font || font.licenses?.[0]?.license?.id !== 'OFL-1.1') {
   throw new Error('SBOM does not contain the bundled Noto Sans font and its OFL-1.1 license');
 }
+const seqQueue = bom.components.find((component) => component.name === 'seq-queue' && component.version === '0.0.5');
+const seqQueueLock = lock.packages?.['node_modules/seq-queue'];
+const seqQueueLicenseSource = seqQueue?.properties?.find((property) => property.name === 'monarque:license-evidence')?.value;
+const seqQueueIntegrity = seqQueue?.properties?.find((property) => property.name === 'monarque:license-evidence:archive-integrity')?.value;
+if (
+  seqQueue?.licenses?.[0]?.license?.id !== 'MIT' ||
+  seqQueueLicenseSource !== 'https://registry.npmjs.org/seq-queue/-/seq-queue-0.0.5.tgz' ||
+  !seqQueueLock?.integrity ||
+  seqQueueIntegrity !== seqQueueLock.integrity
+) {
+  throw new Error('SBOM does not record the reviewed seq-queue@0.0.5 archive/license evidence');
+}
 console.log(`SBOM is current: ${expectedPackages.size} unique locked npm components and the bundled font.`);

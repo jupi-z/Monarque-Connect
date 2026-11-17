@@ -2,10 +2,10 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.5.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:ba89f7ef-9cf1-4163-a8a5-3f1c86d54b43",
+  "serialNumber": "urn:uuid:06b0d44e-db29-4aa0-8750-646950f1a57e",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-11-17T20:53:54.702Z",
+    "timestamp": "2026-11-17T22:09:17.701Z",
     "lifecycles": [
       {
         "phase": "pre-build"
@@ -13630,7 +13630,16 @@
       "version": "0.0.5",
       "scope": "optional",
       "purl": "pkg:npm/seq-queue@0.0.5",
-      "properties": [],
+      "properties": [
+        {
+          "name": "monarque:license-evidence",
+          "value": "https://registry.npmjs.org/seq-queue/-/seq-queue-0.0.5.tgz"
+        },
+        {
+          "name": "monarque:license-evidence:archive-integrity",
+          "value": "sha512-hr3Wtp/GZIc/6DAGPDcV4/9WoZhjrkXsi5B/07QgX8tsdc6ilr7BFM6PM6rbdAX1kFSDYeZGLipIZZKyQP0O5Q=="
+        }
+      ],
       "externalReferences": [
         {
           "type": "distribution",
@@ -13641,6 +13650,13 @@
         {
           "alg": "SHA-512",
           "content": "86bdd6b69fc664873fe830063c3715e3ff56a19863ae45ec8b907fd3b4205fcb6c75cea296bec114ce8f33aadb7405f590548361e6462e2a486592b240fd0ee5"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
         }
       ]
     },
