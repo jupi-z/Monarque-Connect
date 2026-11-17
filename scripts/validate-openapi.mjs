@@ -4,6 +4,7 @@ import { parse } from 'yaml';
 const documents = [
   { path: '../openapi/openapi.yaml', proposed: false },
   { path: '../contracts/phase10a5-c3-proposed.openapi.yaml', proposed: true },
+  { path: '../contracts/phase10a5-c7-proposed.openapi.yaml', proposed: true },
 ];
 
 for (const document of documents) {
@@ -15,7 +16,7 @@ for (const document of documents) {
   if (!spec.info?.title || !spec.info?.version) throw new Error(`${document.path}: info.title and info.version are required`);
   if (!spec.paths || typeof spec.paths !== 'object') throw new Error(`${document.path}: paths are required`);
   if (document.proposed && !['proposed-not-runtime', 'partially-implemented'].includes(spec.info['x-contract-status'])) {
-    throw new Error('The C3 contract must state whether it is proposed or partially implemented');
+    throw new Error(`${document.path}: proposed contracts must state whether they are proposed or partially implemented`);
   }
 
   const operationIds = new Set();

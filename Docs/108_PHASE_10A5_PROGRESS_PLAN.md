@@ -2,7 +2,7 @@
 
 ## Mise à jour de clôture C6 — 16/11/2026
 
-C6.1–C6.3 et la clôture documentaire sont intégrés sur `main@422a301d4cbe51890334680dd8e679680cad7dfb`; CI post-fusion #43867084095 verte. Les preuves sont dans [Docs/140](140_C6_CLOSURE_EVIDENCE.md). C6 est techniquement `DONE`; le runtime IA n’est pas configuré. C7–C8 restent planifiés et hors de l’autorisation de cette mission.
+C6.1–C6.3 et la clôture documentaire sont intégrés sur `main@599d31d15d57355fecc45c5b352c4b98b15f4e88`; CI post-fusion #43870092138 verte et issue #212 fermée. Les preuves sont dans [Docs/140](140_C6_CLOSURE_EVIDENCE.md). C6 est `DONE`; runtime IA non configuré. C7 est autorisé et commence par C7.1; le contrat est dans [Docs/141](141_C7_PUBLIC_MERCHANT_API_CONTRACT.md). C8 reste hors périmètre.
 
 ## Addendum C5 — état vérifié le 16/11/2026
 
