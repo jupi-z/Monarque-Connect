@@ -1,6 +1,6 @@
 # C7 — Public & Merchant API Facade Contract
 
-**Status: C7.1 contract baseline — proposed, not runtime.** Drafted against `main@599d31d15d57355fecc45c5b352c4b98b15f4e88` (C6 complete; Backend CI #43870092138 successful). This document freezes the C7 boundary before schema or runtime changes. The machine-readable candidate is [`contracts/phase10a5-c7-proposed.openapi.yaml`](../contracts/phase10a5-c7-proposed.openapi.yaml).
+**Status: C7.2 implementation in progress.** The C7.1 boundary was merged in PR #218 (`912d1fc891eda99b3c0eb370bd99d0b75fe36ccc`). C7.2 adds explicit publication and public read operations; final runtime claims remain subject to E2E and CI evidence. The machine-readable contract is [`contracts/phase10a5-c7-proposed.openapi.yaml`](../contracts/phase10a5-c7-proposed.openapi.yaml), and implemented operations are mirrored in [`openapi/openapi.yaml`](../openapi/openapi.yaml).
 
 ## 1. Code audit and ownership
 
@@ -29,7 +29,7 @@ The relevant existing runtime routes use the global `/api/v1` prefix. Catalog an
 
 ### Read operations
 
-The public projection supports a paginated list and a detail read scoped by product, organization and establishment. A public result may contain only the publication identifier, offer identifier, public display name, sell-unit code, current source-price amount/currency/unit, and publication/update timestamps. It excludes internal item description, variant attributes, tax category/rules, stock counts, customer/party data, order/invoice/payment/cash data, memberships, internal product entitlements, audit and storage references.
+The public projection supports a paginated list and a detail read scoped by product, organization and establishment. A public result may contain only the publication identifier, offer identifier, explicitly configured public display name, sell-unit code, one current source-price amount/currency/unit/version per active currency, and publication/update timestamps. Offers without a separate public display name are not publishable; the projection never falls back to an internal Item name. It excludes internal item description, variant attributes, tax category/rules, stock counts, customer/party data, order/invoice/payment/cash data, memberships, internal product entitlements, audit and storage references.
 
 The offer UUID is an identifier, never a capability. No checkout, quote acceptance, buyer resource read or transaction is authorized by possession of an offer ID, `organizationId`, `establishmentId`, `productCode`, `channelCode`, query parameter or request header.
 
@@ -62,6 +62,7 @@ Existing POS and Sales endpoints continue to own their existing transaction and 
 
 - List pages are keyset-paginated with opaque cursors bound to endpoint version and stable ordering; public page size defaults to 20 and is capped at 50. Invalid, malformed or cross-scope cursors return `400`.
 - Public filtering is allowlisted (establishment is in the route; optional channel code is a display filter only). No arbitrary Prisma filters, `asOf`, internal status, price selection, or tenant-wide search are accepted.
+- Publication writes require an `Idempotency-Key` of 16–200 characters; replay identity is scoped to organization, authenticated actor and operation. A divergent payload on a reused key returns `409`.
 - The server caps page size and response fields. Merchant writes retain their current idempotency and product entitlement/quota checks.
 - Anonymous request throttling is an explicit deployment gate. No distributed rate limiter is present in the audited application baseline; C7 must not claim per-IP quota enforcement until an effective shared limiter is implemented and tested or a verified gateway policy is supplied. If absent, the API must be documented as not production-ready for unrestricted public exposure.
 - Public listing reads do not consume paid transaction quotas and cannot create PricingQuote or financial rows.

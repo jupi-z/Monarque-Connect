@@ -285,6 +285,7 @@ enum AuditAction {
   CATALOG_OFFER_CREATED
   CATALOG_OFFER_UPDATED
   CATALOG_OFFER_STATUS_CHANGED
+  CATALOG_OFFER_PUBLICATION_CHANGED
   COMMERCIAL_PRICE_VERSION_PUBLISHED
   WAREHOUSE_CREATED
   WAREHOUSE_UPDATED
@@ -795,6 +796,7 @@ model User {
   messagingCommandReceipts          MessagingCommandReceipt[]
   catalogCommandReceipts            CatalogCommandReceipt[]
   publishedCommercialPrices         CommercialPriceVersion[]
+  publicCatalogPublications         PublicCatalogPublication[]
   createdPricingQuotes              PricingQuote[]                       @relation("PricingQuoteCreatedBy")
   ingestedFxRates                   FxRate[]                              @relation("FxRateIngestedBy")
   fxRateIngestionReceipts            FxRateIngestionReceipt[]
@@ -944,6 +946,7 @@ model ProductCatalog {
   commercialDocumentRenders CommercialDocumentRender[]
   commercialDocumentRenderJobs CommercialDocumentRenderJob[]
   outboxEvents OutboxEvent[]
+  publicCatalogPublications PublicCatalogPublication[]
 
   @@map("product_catalog")
 }
@@ -1253,6 +1256,7 @@ model Organization {
   pricingQuotes                      PricingQuote[]
   pricingQuoteRevocations             PricingQuoteRevocation[]
   catalogCommandReceipts            CatalogCommandReceipt[]
+  publicCatalogPublications         PublicCatalogPublication[]
   warehouses                        Warehouse[]
   leads                             Lead[]
   opportunities                     Opportunity[]
@@ -1785,6 +1789,7 @@ model Establishment {
   invitationScopeLinks              InvitationEstablishmentScope[]
   warehouses                        Warehouse[]
   commercialOffers                  CommercialOffer[]
+  publicCatalogPublications         PublicCatalogPublication[]
   pricingQuotes                      PricingQuote[]
   pricingTaxContextVersions          PricingTaxContextVersion[]
   opportunities                     Opportunity[]
@@ -2452,6 +2457,11 @@ enum CommercialOfferStatus {
   INACTIVE
 }
 
+enum PublicCatalogPublicationStatus {
+  PUBLISHED
+  UNPUBLISHED
+}
+
 enum TaxPolicyStatus {
   DRAFT
   ACTIVE
@@ -2485,12 +2495,38 @@ model CommercialOffer {
   sellUnit          MeasureUnit           @relation(fields: [sellUnitCode], references: [code], onDelete: Restrict)
   priceVersions     CommercialPriceVersion[]
   pricingQuotes     PricingQuote[]
+  publicCatalogPublications PublicCatalogPublication[]
 
   @@unique([id, organizationId])
   @@unique([id, organizationId, productCode], map: "commercial_offers_id_organization_product_key")
   @@index([organizationId, productCode, status, createdAt, id])
   @@index([organizationId, establishmentId, productCode, status])
   @@map("commercial_offers")
+}
+
+/// Explicit publication state for a canonical offer at one establishment; it is not a catalog or price source of truth.
+model PublicCatalogPublication {
+  id               String                           @id @db.Uuid
+  organizationId   String                           @map("organization_id") @db.Uuid
+  productCode      String                           @map("product_code") @db.VarChar(64)
+  offerId          String                           @map("offer_id") @db.Uuid
+  establishmentId  String                           @map("establishment_id") @db.Uuid
+  status           PublicCatalogPublicationStatus   @default(PUBLISHED)
+  publishedByUserId String                          @map("published_by_user_id") @db.Uuid
+  publishedAt      DateTime                         @default(now()) @map("published_at") @db.Timestamptz(6)
+  unpublishedAt    DateTime?                        @map("unpublished_at") @db.Timestamptz(6)
+  version          Int                              @default(1)
+  createdAt        DateTime                         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime                         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organization     Organization                     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  product          ProductCatalog                   @relation(fields: [productCode], references: [code], onDelete: Restrict)
+  offer            CommercialOffer                  @relation(fields: [offerId, organizationId, productCode], references: [id, organizationId, productCode], onDelete: Restrict)
+  establishment    Establishment                    @relation(fields: [establishmentId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  publishedBy      User                             @relation(fields: [publishedByUserId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, productCode, offerId, establishmentId], map: "public_catalog_publications_scope_offer_establishment_key")
+  @@index([organizationId, productCode, establishmentId, status, publishedAt, id], map: "public_catalog_publications_public_listing_idx")
+  @@map("public_catalog_publications")
 }
 
 /// Immutable tenant commercial price; deliberately distinct from FairScale PriceVersion.

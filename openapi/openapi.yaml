@@ -16,6 +16,8 @@ tags:
   - { name: Memberships }
   - { name: Parties }
   - { name: Catalog }
+  - { name: Public Catalog }
+  - { name: Merchant Publication }
   - { name: Pricing }
   - { name: CRM }
   - { name: Quotes }
@@ -35,6 +37,86 @@ tags:
   - { name: Platform }
 
 paths:
+  /public/v1/products/{productCode}/organizations/{organizationId}/establishments/{establishmentId}/catalog/offers:
+    get:
+      security: []
+      tags: [Public Catalog]
+      operationId: listPublishedCommercialOffers
+      parameters:
+        - { name: productCode, in: path, required: true, schema: { type: string, pattern: '^[A-Z][A-Z0-9_]{1,63}$' } }
+        - $ref: "#/components/parameters/OrganizationId"
+        - $ref: "#/components/parameters/EstablishmentId"
+        - { name: channelCode, in: query, schema: { type: string, maxLength: 48 }, description: "Display filter only; never an authorization claim." }
+        - { name: cursor, in: query, schema: { type: string, maxLength: 1024 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        "200":
+          description: Published offers with explicitly public names and current source prices.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PublicOfferPage" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+  /public/v1/products/{productCode}/organizations/{organizationId}/establishments/{establishmentId}/catalog/offers/{offerId}:
+    get:
+      security: []
+      tags: [Public Catalog]
+      operationId: getPublishedCommercialOffer
+      parameters:
+        - { name: productCode, in: path, required: true, schema: { type: string, pattern: '^[A-Z][A-Z0-9_]{1,63}$' } }
+        - $ref: "#/components/parameters/OrganizationId"
+        - $ref: "#/components/parameters/EstablishmentId"
+        - { name: offerId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Sanitized public offer.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PublicOffer" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /organizations/{organizationId}/catalog/offers/{offerId}/publications/{establishmentId}:
+    put:
+      tags: [Merchant Publication]
+      operationId: publishCommercialOfferForEstablishment
+      parameters:
+        - $ref: "#/components/parameters/OrganizationId"
+        - { name: offerId, in: path, required: true, schema: { type: string, format: uuid } }
+        - $ref: "#/components/parameters/EstablishmentId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PublishOfferRequest" }
+      responses:
+        "200":
+          description: Publication created or confirmed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PublicationResult" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+    delete:
+      tags: [Merchant Publication]
+      operationId: unpublishCommercialOfferForEstablishment
+      parameters:
+        - $ref: "#/components/parameters/OrganizationId"
+        - { name: offerId, in: path, required: true, schema: { type: string, format: uuid } }
+        - $ref: "#/components/parameters/EstablishmentId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "204": { description: Publication is absent or no longer visible. }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
   /catalog/measure-units:
     get:
       tags: [Catalog]
@@ -4548,6 +4630,57 @@ components:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
   schemas:
+    PublicOffer:
+      type: object
+      additionalProperties: false
+      required: [publicationId, offerId, displayName, sellUnitCode, prices, publishedAt, updatedAt]
+      properties:
+        publicationId: { type: string, format: uuid }
+        offerId: { type: string, format: uuid, description: "Identifier only; never an authorization capability." }
+        displayName: { type: string, minLength: 1, maxLength: 160 }
+        sellUnitCode: { type: string, maxLength: 32 }
+        prices:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            additionalProperties: false
+            required: [amount, currencyCode, priceUnitCode, version]
+            properties:
+              amount: { type: string, pattern: '^(0|[1-9][0-9]{0,15})(\.[0-9]{1,8})?$' }
+              currencyCode: { type: string, pattern: '^[A-Z]{3}$' }
+              priceUnitCode: { type: string, maxLength: 32 }
+              version: { type: integer, minimum: 1 }
+        publishedAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    PublicOfferPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          maxItems: 50
+          items: { $ref: "#/components/schemas/PublicOffer" }
+        nextCursor: { type: [string, 'null'], maxLength: 1024 }
+    PublishOfferRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedOfferVersion]
+      properties:
+        expectedOfferVersion: { type: integer, minimum: 1, maximum: 2147483647 }
+    PublicationResult:
+      type: object
+      additionalProperties: false
+      required: [publicationId, organizationId, productCode, offerId, establishmentId, status, publishedAt]
+      properties:
+        publicationId: { type: string, format: uuid }
+        organizationId: { type: string, format: uuid }
+        productCode: { type: string }
+        offerId: { type: string, format: uuid }
+        establishmentId: { type: string, format: uuid }
+        status: { type: string, enum: [PUBLISHED] }
+        publishedAt: { type: string, format: date-time }
     Problem:
       type: object
       required: [type, title, status, requestId]
