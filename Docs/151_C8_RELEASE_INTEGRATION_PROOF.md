@@ -7,7 +7,7 @@
 **PR d'infrastructure C8 :** [#227](https://github.com/jupi-z/Monarque-Connect/pull/227), head `158a781927f8a8b9aa3a58ba0bb8f9efc354e934`, fusionnée en squash sur `main@49690adfcb67ecd0f8af30de6e43d428e1fb239e`. CI PR [#44221715610](https://github.com/jupi-z/Monarque-Connect/actions/runs/44221715610) réussie en 8m22; CI post-fusion [#44222900569](https://github.com/jupi-z/Monarque-Connect/actions/runs/44222900569) réussie en 10m40 sur le merge SHA.
 
 **Concurrence workflow :** deux validations `workflow_dispatch` simultanées sur le même merge SHA, [#44224262848](https://github.com/jupi-z/Monarque-Connect/actions/runs/44224262848) (7m59) et [#44224272412](https://github.com/jupi-z/Monarque-Connect/actions/runs/44224272412) (8m49), toutes deux réussies.
-**Passation frontend :** [Docs/150](150_C8_BACKEND_TO_FRONTEND_PILOT_HANDOFF.md).  
+**Passation frontend :** [Docs/150](150_C8_BACKEND_TO_FRONTEND_PILOT_HANDOFF.md).
 **Suivi des gates pilotes et release :** [issue #228](https://github.com/jupi-z/Monarque-Connect/issues/228).
 
 C8 ne rouvre pas C0–C7 et n'implémente pas de nouvelle capacité métier. Les statuts ci-dessous distinguent les comportements vérifiés des capacités non livrées et des prérequis d'exploitation.
