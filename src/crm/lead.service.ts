@@ -60,7 +60,7 @@ export class LeadService {
     const context = eventContext?.requestId ? { requestId: eventContext.requestId, correlationId: eventContext.correlationId } : createRequestContext();
     try {
       return await this.prisma.$transaction(async (tx) => {
-        const replay = await this.findCommand(tx, organizationId, principal.userId, key, payloadHash);
+        const replay = await this.findCommand(tx, organizationId, principal.userId, 'CRM_LEAD_CREATE', key, payloadHash);
         if (replay) return this.getForResponse(tx, organizationId, replay.resourceId);
         const id = randomUUID();
         const lead = await tx.lead.create({ data: { id, organizationId, ...(normalized.partyId ? { partyId: normalized.partyId } : {}), ...(normalized.networkInquiryId ? { networkInquiryId: normalized.networkInquiryId } : {}), source: normalized.networkInquiryId ? 'NETWORK_INQUIRY' : 'DIRECT', displayName: normalized.displayName, ...(normalized.email !== undefined ? { email: normalized.email } : {}), ...(normalized.phone !== undefined ? { phone: normalized.phone } : {}), ...(normalized.notes !== undefined ? { notes: normalized.notes } : {}) }, select: this.select });
@@ -69,31 +69,41 @@ export class LeadService {
         return this.serialize(lead);
       });
     } catch (error) {
-      if (this.isUnique(error)) return this.replay(principal, organizationId, key, payloadHash);
+      if (this.isUnique(error)) return this.replay(principal, organizationId, 'CRM_LEAD_CREATE', key, payloadHash);
       throw error;
     }
   }
 
-  async transition(principal: AuthPrincipal, organizationId: string, leadId: string, input: TransitionLeadDto): Promise<unknown> {
+  async transition(principal: AuthPrincipal, organizationId: string, leadId: string, input: TransitionLeadDto, rawKey?: string): Promise<unknown> {
     await this.authorization.requireModule(principal, organizationId, 'CRM', 'crm:write');
+    const key = this.requireKey(rawKey);
+    const payloadHash = this.hash({ operation: 'CRM_LEAD_STATUS', leadId, status: input.status });
     const current = await this.prisma.lead.findFirst({ where: { id: leadId, organizationId }, select: { status: true } });
     if (!current) throw new NotFoundException();
-    if (current.status === input.status) return this.getForResponse(this.prisma, organizationId, leadId);
-    if (!this.isAllowedTransition(current.status, input.status)) throw new BadRequestException(`Lead cannot transition from ${current.status} to ${input.status}`);
     const eventContext = currentEventContext();
     const context = eventContext?.requestId ? { requestId: eventContext.requestId, correlationId: eventContext.correlationId } : createRequestContext();
-    return this.prisma.$transaction(async (tx) => {
-      const changed = await tx.lead.updateMany({ where: { id: leadId, organizationId, status: current.status }, data: { status: input.status } });
-      if (changed.count === 0) {
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const replay = await this.findCommand(tx, organizationId, principal.userId, 'CRM_LEAD_STATUS', key, payloadHash);
+        if (replay) return this.getForResponse(tx, organizationId, replay.resourceId);
         const latest = await tx.lead.findFirst({ where: { id: leadId, organizationId }, select: this.select });
         if (!latest) throw new NotFoundException();
-        if (latest.status === input.status) return this.serialize(latest);
-        throw new ConflictException('Lead was changed concurrently');
-      }
-      const lead = await tx.lead.findFirstOrThrow({ where: { id: leadId, organizationId }, select: this.select });
-      await this.recordMutation(tx, 'LEAD_STATUS_CHANGED', 'crm.lead.status_changed', principal, organizationId, leadId, context, { previousStatus: current.status, status: lead.status });
-      return this.serialize(lead);
-    });
+        if (latest.status === input.status) {
+          await this.createCommand(tx, { organizationId, actorUserId: principal.userId, operation: 'CRM_LEAD_STATUS', key, payloadHash, resourceId: leadId });
+          return this.serialize(latest);
+        }
+        if (!this.isAllowedTransition(latest.status, input.status)) throw new BadRequestException(`Lead cannot transition from ${latest.status} to ${input.status}`);
+        const changed = await tx.lead.updateMany({ where: { id: leadId, organizationId, status: latest.status }, data: { status: input.status } });
+        if (changed.count === 0) throw new ConflictException('Lead was changed concurrently');
+        const lead = await tx.lead.findFirstOrThrow({ where: { id: leadId, organizationId }, select: this.select });
+        await this.createCommand(tx, { organizationId, actorUserId: principal.userId, operation: 'CRM_LEAD_STATUS', key, payloadHash, resourceId: leadId });
+        await this.recordMutation(tx, 'LEAD_STATUS_CHANGED', 'crm.lead.status_changed', principal, organizationId, leadId, context, { previousStatus: latest.status, status: lead.status });
+        return this.serialize(lead);
+      });
+    } catch (error) {
+      if (this.isUnique(error)) return this.replay(principal, organizationId, 'CRM_LEAD_STATUS', key, payloadHash);
+      throw error;
+    }
   }
 
   private async recordMutation(tx: Prisma.TransactionClient, action: AuditAction, eventType: string, principal: AuthPrincipal, organizationId: string, leadId: string, context: { requestId: string; correlationId: string }, payload: Record<string, unknown>): Promise<void> {
@@ -107,8 +117,8 @@ export class LeadService {
     return this.serialize(lead);
   }
 
-  private async findCommand(tx: Prisma.TransactionClient, organizationId: string, actorUserId: string, key: string, payloadHash: string): Promise<{ resourceId: string } | null> {
-    const command = await tx.phase8IdempotencyKey.findUnique({ where: { organizationId_actorUserId_operation_key: { organizationId, actorUserId, operation: 'CRM_LEAD_CREATE', key } }, select: { resourceId: true, payloadHash: true } });
+  private async findCommand(tx: Prisma.TransactionClient, organizationId: string, actorUserId: string, operation: string, key: string, payloadHash: string): Promise<{ resourceId: string } | null> {
+    const command = await tx.phase8IdempotencyKey.findUnique({ where: { organizationId_actorUserId_operation_key: { organizationId, actorUserId, operation, key } }, select: { resourceId: true, payloadHash: true } });
     if (!command) return null;
     if (command.payloadHash !== payloadHash) throw new ConflictException('Idempotency-Key was already used with a different command');
     return command;
@@ -118,8 +128,8 @@ export class LeadService {
     await tx.phase8IdempotencyKey.create({ data: { id: randomUUID(), resourceType: 'Lead', ...input } });
   }
 
-  private async replay(principal: AuthPrincipal, organizationId: string, key: string, payloadHash: string): Promise<unknown> {
-    const command = await this.prisma.phase8IdempotencyKey.findUnique({ where: { organizationId_actorUserId_operation_key: { organizationId, actorUserId: principal.userId, operation: 'CRM_LEAD_CREATE', key } }, select: { resourceId: true, payloadHash: true } });
+  private async replay(principal: AuthPrincipal, organizationId: string, operation: string, key: string, payloadHash: string): Promise<unknown> {
+    const command = await this.prisma.phase8IdempotencyKey.findUnique({ where: { organizationId_actorUserId_operation_key: { organizationId, actorUserId: principal.userId, operation, key } }, select: { resourceId: true, payloadHash: true } });
     if (!command || command.payloadHash !== payloadHash) throw new ConflictException('Idempotency-Key could not be replayed');
     return this.getForResponse(this.prisma, organizationId, command.resourceId);
   }

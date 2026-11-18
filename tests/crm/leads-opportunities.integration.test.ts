@@ -217,10 +217,13 @@ describe('CRM leads and opportunities', () => {
   it('validates lead transitions and makes retries idempotent', async () => {
     const created = await expectCreated(request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/leads`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', crypto.randomUUID()).send({ displayName: 'Qualified prospect' }), 'owner creates transition lead', prisma, organizationId);
     const leadId = bodyOf<{ id: string }>(created).id;
-    await request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/leads/${leadId}/status`).set('Authorization', `Bearer ${ownerToken}`).send({ status: 'QUALIFIED' }).expect(200);
-    const repeated = await request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/leads/${leadId}/status`).set('Authorization', `Bearer ${ownerToken}`).send({ status: 'QUALIFIED' }).expect(200);
+    const transitionRoute = `/api/v1/organizations/${organizationId}/leads/${leadId}/status`;
+    const transitionKey = crypto.randomUUID();
+    await request(serverOf(app)).post(transitionRoute).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', transitionKey).send({ status: 'QUALIFIED' }).expect(200);
+    const repeated = await request(serverOf(app)).post(transitionRoute).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', transitionKey).send({ status: 'QUALIFIED' }).expect(200);
     expect(bodyOf<{ status: string }>(repeated).status).toBe('QUALIFIED');
-    await request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/leads/${leadId}/status`).set('Authorization', `Bearer ${ownerToken}`).send({ status: 'NEW' }).expect(400);
+    await request(serverOf(app)).post(transitionRoute).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', crypto.randomUUID()).send({ status: 'NEW' }).expect(400);
+    await request(serverOf(app)).post(transitionRoute).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', transitionKey).send({ status: 'DISMISSED' }).expect(409);
     await expect(prisma.auditEvent.count({ where: { targetType: 'Lead', targetId: leadId, action: 'LEAD_STATUS_CHANGED' } })).resolves.toBe(1);
     await expect(prisma.outboxEvent.count({ where: { aggregateType: 'Lead', aggregateId: leadId, eventType: 'crm.lead.status_changed' } })).resolves.toBe(1);
   });

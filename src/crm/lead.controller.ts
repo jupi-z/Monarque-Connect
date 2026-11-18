@@ -21,5 +21,5 @@ export class LeadController {
 
   @Post(':leadId/status')
   @HttpCode(200)
-  async transition(@CurrentPrincipal() principal: AuthPrincipal, @Param() params: LeadParams, @Body() input: TransitionLeadDto): Promise<unknown> { return this.leads.transition(principal, params.organizationId, params.leadId, input); }
+  async transition(@CurrentPrincipal() principal: AuthPrincipal, @Param() params: LeadParams, @Headers('idempotency-key') idempotencyKey: string | undefined, @Body() input: TransitionLeadDto): Promise<unknown> { return this.leads.transition(principal, params.organizationId, params.leadId, input, idempotencyKey); }
 }
