@@ -141,6 +141,37 @@ runs:
     - name: Run HTTP E2E suite once on its isolated database
       shell: bash
       run: npm run test:e2e -- --pool=forks --maxWorkers=1 --no-file-parallelism --testTimeout=30000
+    - name: Rehearse isolated PostgreSQL backup and restore with synthetic marker
+      shell: bash
+      run: |
+        set -euo pipefail
+        CONTAINER_NAME="monarque-ci-postgres-${{ inputs.ci-resource-suffix }}"
+        SOURCE_DB="$(node -e 'const url = new URL(process.env.DATABASE_URL); process.stdout.write(url.pathname.slice(1))')"
+        SAFE_SUFFIX="${{ inputs.ci-resource-suffix }}"
+        SAFE_SUFFIX="${SAFE_SUFFIX//-/_}"
+        RESTORE_DB="c8_restore_${SAFE_SUFFIX}"
+        PROBE_SCHEMA="c8_restore_probe_${SAFE_SUFFIX}"
+        ARCHIVE="/tmp/${RESTORE_DB}.dump"
+        MARKER="${{ inputs.ci-resource-suffix }}"
+        cleanup() {
+          docker exec "$CONTAINER_NAME" dropdb -U postgres --if-exists "$RESTORE_DB" >/dev/null 2>&1 || true
+          docker exec "$CONTAINER_NAME" psql -U postgres -d "$SOURCE_DB" -v ON_ERROR_STOP=1 -c "DROP SCHEMA IF EXISTS ${PROBE_SCHEMA} CASCADE" >/dev/null 2>&1 || true
+          rm -f "$ARCHIVE"
+        }
+        trap cleanup EXIT
+        docker exec "$CONTAINER_NAME" psql -U postgres -d "$SOURCE_DB" -v ON_ERROR_STOP=1 \
+          -c "CREATE SCHEMA ${PROBE_SCHEMA}" \
+          -c "CREATE TABLE ${PROBE_SCHEMA}.marker (run_id text PRIMARY KEY)" \
+          -c "INSERT INTO ${PROBE_SCHEMA}.marker (run_id) VALUES ('${MARKER}')"
+        docker exec "$CONTAINER_NAME" pg_dump -U postgres --format=custom --dbname="$SOURCE_DB" > "$ARCHIVE"
+        test -s "$ARCHIVE"
+        docker exec "$CONTAINER_NAME" createdb -U postgres "$RESTORE_DB"
+        docker exec -i "$CONTAINER_NAME" pg_restore -U postgres --dbname="$RESTORE_DB" --no-owner --no-privileges < "$ARCHIVE"
+        RESTORED_MARKER="$(docker exec "$CONTAINER_NAME" psql -U postgres -d "$RESTORE_DB" -At -v ON_ERROR_STOP=1 -c "SELECT run_id FROM ${PROBE_SCHEMA}.marker")"
+        test "$RESTORED_MARKER" = "$MARKER"
+        RESTORED_MIGRATIONS="$(docker exec "$CONTAINER_NAME" psql -U postgres -d "$RESTORE_DB" -At -v ON_ERROR_STOP=1 -c 'SELECT count(*) FROM public._prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL')"
+        test "$RESTORED_MIGRATIONS" -gt 0
+        echo "Synthetic PostgreSQL restore verified: marker=${RESTORED_MARKER}; applied_migrations=${RESTORED_MIGRATIONS}"
     - name: Repeat CRM and Phase 1 regressions ten times in both orders
       if: ${{ inputs.repeat-targeted-stability == 'true' }}
       shell: bash

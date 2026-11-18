@@ -1,6 +1,6 @@
 # Phase 10A.5 — Convergence Monarque Connect × ZAMUREK
 
-**État vérifié le 18/11/2026 :** C0–C7 restent techniquement clôturés; C7 n'est pas rouvert par sa maintenance. `main@68a78926a12ed1da93805519e546d5005faebaaa` confirme la fusion de la PR #223 et sa CI post-fusion [run 44200256688](https://github.com/jupi-z/Monarque-Connect/actions/runs/44200256688) est verte. C7.1–C7.4 et leurs preuves de clôture restent dans [Docs/142](142_C7_CLOSURE_EVIDENCE.md); la maintenance post-C7 cible uniquement le statut documentaire et l'intégrité du curseur public. C8 n'est pas commencé. Les capacités et gates externes non satisfaits restent décrits dans Docs/142.
+**État vérifié le 18/11/2026 :** C0–C7 restent techniquement clôturés; C7 n'est pas rouvert par sa maintenance. `main@ba5bb0ca1e4c1045c1bb33ad3314ca9ad74f2792` confirme la fusion de la PR #223 et sa CI post-fusion [run 44218014903](https://github.com/jupi-z/Monarque-Connect/actions/runs/44218014903) est verte. C7.1–C7.4 et leurs preuves de clôture restent dans [Docs/142](142_C7_CLOSURE_EVIDENCE.md); la maintenance post-C7 cible uniquement le statut documentaire et l'intégrité du curseur public. C8 est ouvert pour release, intégration, compatibilité et preuves; aucune fonctionnalité frontend ou commerciale n'est autorisée par cette ouverture. L'état et les preuves C8 seront ajoutés à Docs/151; les limites externes demeurent explicitement ouvertes.
 
 ## Addendum C6 — état intermédiaire vérifié le 16/11/2026 (remplacé par l’addendum de clôture ci-dessus)
 

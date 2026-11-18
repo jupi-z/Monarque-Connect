@@ -1,8 +1,8 @@
 # Phase 10A.5 — suivi et progression (modèle)
 
-## État courant C7 — 18/11/2026
+## État courant C8 — 18/11/2026
 
-C0–C7 sont techniquement clôturés; C6 est couvert par [Docs/140](140_C6_CLOSURE_EVIDENCE.md), la CI post-fusion #43870092138 et l'issue #212 fermée. C7.1–C7.4 ont été fusionnés par PR #218–#221 sur `main@50a6d1db38350af8f25b9a007aec3f0a452d4660`; leurs CI PR et post-fusion sont vertes, voir [Docs/142](142_C7_CLOSURE_EVIDENCE.md). La maintenance post-C7 est une correction de contrat/intégrité sans réouverture de phase. `main@68a78926a12ed1da93805519e546d5005faebaaa` et sa CI #44200256688 sont vérifiés. C8 reste non commencé.
+C0–C7 sont techniquement clôturés; C6 est couvert par [Docs/140](140_C6_CLOSURE_EVIDENCE.md), la CI post-fusion #43870092138 et l'issue #212 fermée. C7.1–C7.4 ont été fusionnés par PR #218–#221 sur `main@50a6d1db38350af8f25b9a007aec3f0a452d4660`; leurs CI PR et post-fusion sont vertes, voir [Docs/142](142_C7_CLOSURE_EVIDENCE.md). La maintenance post-C7 est une correction de contrat/intégrité sans réouverture de phase. C8 est `IN_PROGRESS` depuis `main@ba5bb0ca1e4c1045c1bb33ad3314ca9ad74f2792`, dont la CI post-fusion #44218014903 est vérifiée. Les résultats C8 et limites de release sont suivis dans [Docs/151](151_C8_RELEASE_INTEGRATION_PROOF.md); la passation backend/frontend est [Docs/150](150_C8_BACKEND_TO_FRONTEND_PILOT_HANDOFF.md). Aucun déploiement ou démarrage du frontend n'est inclus dans cette phase.
 
 ## État historique après clôture C6 et avant livraison C7 — 16/11/2026 (remplacé par l'état courant ci-dessus)
 
