@@ -18,8 +18,20 @@ const BILLING_EXTERNAL_GATES = [
   'complianceVerified',
 ] as const;
 
+function isTrue(value: unknown): boolean {
+  return value === true || (typeof value === 'string' && value.toLowerCase() === 'true');
+}
+
 function validateBillingOperationalConfiguration(input: Record<string, unknown>, nodeEnv: NodeEnvironment): void {
   if (!['staging', 'production'].includes(nodeEnv)) return;
+
+  if (isTrue(input.PILOT_FREE_MODE)) {
+    const provider = typeof input.FAIRSCALE_BILLING_PROVIDER === 'string' ? input.FAIRSCALE_BILLING_PROVIDER.trim() : '';
+    if (isTrue(input.FAIRSCALE_BILLING_LIVE_ENABLED) || (provider && provider.toUpperCase() !== 'DISABLED')) {
+      throw new Error('PILOT_FREE_MODE requires billing to remain disabled');
+    }
+    return;
+  }
 
   const provider = typeof input.FAIRSCALE_BILLING_PROVIDER === 'string' ? input.FAIRSCALE_BILLING_PROVIDER.trim() : '';
   const liveEnabledValue = input.FAIRSCALE_BILLING_LIVE_ENABLED;
@@ -56,6 +68,7 @@ export function validateEnvironment(input: Record<string, unknown>): Record<stri
   }
 
   validateBillingOperationalConfiguration(input, nodeEnv);
+  const pilotFreeMode = isTrue(input.PILOT_FREE_MODE);
 
   const rawPort = input.PORT;
   const port =
@@ -130,7 +143,8 @@ export function validateEnvironment(input: Record<string, unknown>): Record<stri
     DATABASE_URL: databaseUrl,
     CORS_ORIGINS: corsOrigins,
     FAIRSCALE_BILLING_PROVIDER: typeof input.FAIRSCALE_BILLING_PROVIDER === 'string' ? input.FAIRSCALE_BILLING_PROVIDER.trim() : '',
-    FAIRSCALE_BILLING_LIVE_ENABLED: input.FAIRSCALE_BILLING_LIVE_ENABLED === true || (typeof input.FAIRSCALE_BILLING_LIVE_ENABLED === 'string' && input.FAIRSCALE_BILLING_LIVE_ENABLED.toLowerCase() === 'true'),
+    FAIRSCALE_BILLING_LIVE_ENABLED: isTrue(input.FAIRSCALE_BILLING_LIVE_ENABLED),
+    PILOT_FREE_MODE: pilotFreeMode,
     FAIRSCALE_BILLING_OPERATIONAL_EVIDENCE_FILE: typeof input.FAIRSCALE_BILLING_OPERATIONAL_EVIDENCE_FILE === 'string' ? input.FAIRSCALE_BILLING_OPERATIONAL_EVIDENCE_FILE.trim() : '',
     PLATFORM_ADMIN_USER_IDS: platformAdminUserIds,
     PLATFORM_PRICING_FX_INGEST_USER_IDS: platformPricingFxIngestUserIds,

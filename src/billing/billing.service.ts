@@ -9,6 +9,7 @@ import { createDomainEvent } from '../events/domain-event.factory.js';
 import { createRequestContext, currentEventContext } from '../events/event-context.js';
 import { calculateFairScaleQuote, type FairScaleBillingPeriod, type FairScalePlanCode, type FairScalePromotion } from './fairscale-pricing.js';
 import type { CreateBillingCheckoutOrderDto, CreateBillingPaymentAttemptDto, CreateBillingQuoteDto, EstimateBillingCapacityDto } from './billing.dto.js';
+import { assertCommercialBillingEnabled } from './billing-mode.js';
 
 const planCodes = new Set<FairScalePlanCode>(['CONNECT', 'OPERATIONS', 'BUSINESS', 'ENTERPRISE']);
 const LEGACY_PRODUCT_CODE = 'MONARQUE_CONNECT' as const;
@@ -79,6 +80,7 @@ export class BillingService {
   }
 
   async createCheckoutOrder(principal: AuthPrincipal, organizationId: string, input: CreateBillingCheckoutOrderDto, rawIdempotencyKey?: string): Promise<unknown> {
+    assertCommercialBillingEnabled();
     const context = await this.authorization.requireMembership(principal, organizationId);
     this.authorization.assertPermission(context, 'billing:write');
     const idempotencyKey = this.requireIdempotencyKey(rawIdempotencyKey);
@@ -115,6 +117,7 @@ export class BillingService {
   }
 
   async createPaymentAttempt(principal: AuthPrincipal, organizationId: string, checkoutOrderId: string, input: CreateBillingPaymentAttemptDto, rawIdempotencyKey?: string): Promise<unknown> {
+    assertCommercialBillingEnabled();
     const context = await this.authorization.requireMembership(principal, organizationId);
     this.authorization.assertPermission(context, 'billing:write');
     const idempotencyKey = this.requireIdempotencyKey(rawIdempotencyKey);

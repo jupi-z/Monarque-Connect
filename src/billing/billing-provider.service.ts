@@ -7,6 +7,7 @@ import { createDomainEvent } from '../events/domain-event.factory.js';
 import { createRequestContext, currentEventContext, type EventContext } from '../events/event-context.js';
 import type { VerifiedBillingProviderEvent } from './billing-provider.port.js';
 import { addBillingPeriod } from './billing-period.js';
+import { assertCommercialBillingEnabled } from './billing-mode.js';
 
 const LEGACY_PRODUCT_CODE = 'MONARQUE_CONNECT' as const;
 
@@ -15,6 +16,7 @@ export class BillingProviderService {
   constructor(private readonly prisma: PrismaService, private readonly outbox: PrismaOutboxWriter) {}
 
   async receiveWebhook(provider: string, eventId: string, signature: string, payload: Record<string, unknown>): Promise<{ accepted: true; duplicate: boolean }> {
+    assertCommercialBillingEnabled();
     if (provider !== 'TEST' || process.env.NODE_ENV !== 'test') throw new UnauthorizedException('Billing provider is not enabled');
     const event = this.verifyTestWebhook(eventId, signature, payload);
     const context = currentEventContext() ?? createRequestContext();
