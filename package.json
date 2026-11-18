@@ -41,6 +41,7 @@
     "prisma:validate": "prisma validate",
     "billing:preflight": "node scripts/check-billing-operational-readiness.mjs",
     "documents:reconcile-storage": "node scripts/reconcile-document-storage.mjs",
+    "documents:storage:preflight": "node scripts/check-document-storage-readiness.mjs",
     "ci:local": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/ci-local.ps1"
   },
   "dependencies": {

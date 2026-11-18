@@ -74,6 +74,10 @@ La tranche de readiness ajoutée après la baseline expose `X-Request-Id` et `X-
 
 La CI exécute désormais une baseline bornée de 50 workers virtuels pendant 10 secondes sur `/api/v1/health/live`, avec échec si une erreur réseau survient, si le taux HTTP 5xx atteint 1 %, ou si le p95 dépasse 400 ms. Cette mesure vérifie uniquement la disponibilité et le coût minimal de la surface health dans le runner CI; elle ne remplace pas une campagne de charge métier sur staging, ne prouve pas les objectifs p95 des lectures/écritures métier et ne constitue pas une preuve RPO/RTO.
 
+### Tranche C8 — préflight opérationnel du stockage documentaire
+
+La CI exécute aussi un préflight S3-compatible isolé : création temporaire d’un bucket dédié, écriture d’un objet de probe hors préfixe métier, lecture, vérification de la taille, du hash SHA-256 et des métadonnées, puis suppression de l’objet et du bucket. La commande `documents:storage:preflight` peut être exécutée contre un bucket existant en staging/production sans créer de bucket (`DOCUMENT_S3_EPHEMERAL` absent ou `false`); elle ne journalise aucun secret et échoue fermement si la configuration ou le round-trip sont invalides. Ce contrôle prouve l’accessibilité et l’intégrité du chemin configuré, mais pas la durabilité fournisseur, la rétention, les sauvegardes externes ou un RPO/RTO réel.
+
 ### Tranche C8 — drill synthétique de récupération objet
 
 La suite d’intégration S3-compatible couvre désormais un round-trip de récupération : lecture vérifiée et capture des octets, suppression de l’objet, constat d’indisponibilité, restauration de l’objet avec métadonnées SHA-256, puis lecture complète avec vérification de taille, checksum S3 et hash de contenu. Ce drill est exécuté sur le stockage éphémère isolé de la CI. Il prouve le contrat d’intégrité de l’adaptateur et le chemin de restauration synthétique; il ne prouve ni la durabilité d’un bucket de production, ni sa rétention, ni un RPO/RTO réel.
