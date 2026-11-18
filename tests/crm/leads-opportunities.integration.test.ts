@@ -101,18 +101,62 @@ describe('CRM leads and opportunities', () => {
   });
 
   it('creates and lists a tenant lead with atomic audit and outbox records', async () => {
-    const created = await expectCreated(request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/leads`).set('Authorization', `Bearer ${ownerToken}`).send({ displayName: 'Acme prospect', email: 'contact@acme.example', notes: 'First contact' }), 'owner creates lead', prisma, organizationId);
+    const created = await expectCreated(request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/leads`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', crypto.randomUUID()).send({ displayName: 'Acme prospect', email: 'contact@acme.example', notes: 'First contact' }), 'owner creates lead', prisma, organizationId);
     const lead = bodyOf<{ id: string; organizationId: string; status: string; source: string; active: boolean }>(created);
     expect(lead).toMatchObject({ organizationId, status: 'NEW', source: 'DIRECT', active: true });
 
     const listed = await request(serverOf(app)).get(`/api/v1/organizations/${organizationId}/leads?q=Acme`).set('Authorization', `Bearer ${ownerToken}`).expect(200);
     expect(bodyOf<{ items: Array<{ id: string }> }>(listed).items).toEqual([expect.objectContaining({ id: lead.id })]);
+    const detail = await request(serverOf(app)).get(`/api/v1/organizations/${organizationId}/leads/${lead.id}`).set('Authorization', `Bearer ${ownerToken}`).expect(200);
+    expect(bodyOf<{ id: string; displayName: string }>(detail)).toMatchObject({ id: lead.id, displayName: 'Acme prospect' });
     await expect(prisma.auditEvent.findFirst({ where: { targetType: 'Lead', targetId: lead.id, action: 'LEAD_CREATED' } })).resolves.not.toBeNull();
     await expect(prisma.outboxEvent.findFirst({ where: { aggregateType: 'Lead', aggregateId: lead.id, eventType: 'crm.lead.created' } })).resolves.not.toBeNull();
   });
 
+  it('requires a valid idempotency key and rejects blank prospect names', async () => {
+    const existingLeads = await prisma.lead.count({ where: { organizationId } });
+    await request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/leads`).set('Authorization', `Bearer ${ownerToken}`).send({ displayName: 'Missing key' }).expect(400);
+    await request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/leads`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', 'short').send({ displayName: 'Short key' }).expect(400);
+    await request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/leads`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', crypto.randomUUID()).send({ displayName: '   ' }).expect(400);
+    await expect(prisma.lead.count({ where: { organizationId } })).resolves.toBe(existingLeads);
+  });
+
+  it('replays a lead creation once and conflicts when a key is reused for another payload', async () => {
+    const key = crypto.randomUUID();
+    const route = `/api/v1/organizations/${organizationId}/leads`;
+    const existingLeads = await prisma.lead.count({ where: { organizationId } });
+    const first = await request(serverOf(app)).post(route).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', key).send({ displayName: 'Retry safe prospect', email: ' Person@Example.com ' }).expect(201);
+    const replay = await request(serverOf(app)).post(route).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', key).send({ email: 'person@example.com', displayName: 'Retry safe prospect' }).expect(201);
+    const leadId = bodyOf<{ id: string }>(first).id;
+    expect(bodyOf<{ id: string }>(replay).id).toBe(leadId);
+    await request(serverOf(app)).post(route).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', key).send({ displayName: 'Different prospect' }).expect(409);
+    await prisma.organizationModuleActivation.upsert({ where: { organizationId_productCode_moduleCode: { productCode: 'MONARQUE_CONNECT', organizationId, moduleCode: 'CRM' } }, update: { enabled: false }, create: { id: crypto.randomUUID(), organizationId, moduleCode: 'CRM', enabled: false } });
+    await request(serverOf(app)).post(route).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', key).send({ displayName: 'Retry safe prospect', email: 'person@example.com' }).expect(403);
+    await prisma.organizationModuleActivation.upsert({ where: { organizationId_productCode_moduleCode: { productCode: 'MONARQUE_CONNECT', organizationId, moduleCode: 'CRM' } }, update: { enabled: true }, create: { id: crypto.randomUUID(), organizationId, moduleCode: 'CRM', enabled: true } });
+    await expect(prisma.lead.count({ where: { organizationId } })).resolves.toBe(existingLeads + 1);
+    await expect(prisma.auditEvent.count({ where: { organizationId, targetType: 'Lead', targetId: leadId, action: 'LEAD_CREATED' } })).resolves.toBe(1);
+    await expect(prisma.outboxEvent.count({ where: { organizationId, aggregateType: 'Lead', aggregateId: leadId, eventType: 'crm.lead.created' } })).resolves.toBe(1);
+  });
+
+  it('creates only one lead for concurrent requests with the same idempotency key', async () => {
+    const route = `/api/v1/organizations/${organizationId}/leads`;
+    const key = crypto.randomUUID();
+    const existingLeads = await prisma.lead.count({ where: { organizationId } });
+    const responses = await Promise.all([
+      request(serverOf(app)).post(route).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', key).send({ displayName: 'Concurrent prospect' }),
+      request(serverOf(app)).post(route).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', key).send({ displayName: 'Concurrent prospect' }),
+    ]);
+    expect(responses.map((response) => response.status)).toEqual([201, 201]);
+    expect(bodyOf<{ id: string }>(responses[0]!)).toMatchObject({ id: bodyOf<{ id: string }>(responses[1]!).id });
+    const id = bodyOf<{ id: string }>(responses[0]!).id;
+    await expect(prisma.lead.count({ where: { organizationId } })).resolves.toBe(existingLeads + 1);
+    await expect(prisma.auditEvent.count({ where: { organizationId, targetType: 'Lead', targetId: id, action: 'LEAD_CREATED' } })).resolves.toBe(1);
+    await expect(prisma.outboxEvent.count({ where: { organizationId, aggregateType: 'Lead', aggregateId: id, eventType: 'crm.lead.created' } })).resolves.toBe(1);
+  });
+
   it('keeps leads tenant isolated and blocks CRM when the module is disabled', async () => {
     await request(serverOf(app)).get(`/api/v1/organizations/${organizationId}/leads`).set('Authorization', `Bearer ${otherToken}`).expect(403);
+    await request(serverOf(app)).get(`/api/v1/organizations/${organizationId}/leads/${crypto.randomUUID()}`).set('Authorization', `Bearer ${otherToken}`).expect(403);
     await prisma.organizationModuleActivation.upsert({ where: { organizationId_productCode_moduleCode: { productCode: 'MONARQUE_CONNECT', organizationId, moduleCode: 'CRM' } }, update: { enabled: false }, create: { id: crypto.randomUUID(), organizationId, moduleCode: 'CRM', enabled: false } });
     await request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/leads`).set('Authorization', `Bearer ${ownerToken}`).send({ displayName: 'Blocked lead' }).expect(403);
     await prisma.organizationModuleActivation.update({ where: { organizationId_productCode_moduleCode: { productCode: 'MONARQUE_CONNECT', organizationId, moduleCode: 'CRM' } }, data: { enabled: true } });
@@ -131,7 +175,7 @@ describe('CRM leads and opportunities', () => {
   });
 
   it('validates lead transitions and makes retries idempotent', async () => {
-    const created = await expectCreated(request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/leads`).set('Authorization', `Bearer ${ownerToken}`).send({ displayName: 'Qualified prospect' }), 'owner creates transition lead', prisma, organizationId);
+    const created = await expectCreated(request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/leads`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', crypto.randomUUID()).send({ displayName: 'Qualified prospect' }), 'owner creates transition lead', prisma, organizationId);
     const leadId = bodyOf<{ id: string }>(created).id;
     await request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/leads/${leadId}/status`).set('Authorization', `Bearer ${ownerToken}`).send({ status: 'QUALIFIED' }).expect(200);
     const repeated = await request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/leads/${leadId}/status`).set('Authorization', `Bearer ${ownerToken}`).send({ status: 'QUALIFIED' }).expect(200);
