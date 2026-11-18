@@ -2,7 +2,7 @@
 
 ## Mission
 
-Le Control Plane permet à opérateur de plateforme d'exploiter Monarque Connect comme un SaaS industrialisé, sans accès direct à la base pour les opérations normales.
+Le Control Plane permet à l’opérateur de plateforme d'exploiter Monarque Connect comme un SaaS industrialisé, sans accès direct à la base pour les opérations normales.
 
 ## Capacités MVP
 
