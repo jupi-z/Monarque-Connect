@@ -18,6 +18,7 @@ Les apports assistés par IA doivent être signalés lorsque cela est pertinent 
 - Revue obligatoire pour tout changement de sécurité, schéma, API ou architecture.
 - Squash merge recommandé.
 - Aucun push direct sur `main`.
+- Une branche de travail correspond à une tâche et à une PR. Après fusion vérifiée dans `main`, supprimer sa branche distante et son nom local si aucun commit unique, worktree actif ou travail non enregistré ne doit être conservé. Le réglage GitHub `delete_branch_on_merge` automatise la suppression distante après fusion; le mainteneur vérifie le résultat et nettoie les références locales avec `git fetch --prune`. Pour une branche sans PR fusionnée, incertaine ou encore utilisée, conserver la branche et documenter la raison. Ne jamais supprimer `main`, une branche protégée ni un travail unique.
 
 ## Zones
 - Backend/API, DB, sécurité, migrations : owner principal `@jupi-z`.

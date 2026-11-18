@@ -1,6 +1,6 @@
 # Phase 10A.5 — Convergence Monarque Connect × ZAMUREK
 
-**Mise à jour vérifiée le 17/11/2026 :** C6 reste clôturé (preuve de clôture sur `main@599d31d15d57355fecc45c5b352c4b98b15f4e88`, CI post-fusion #43870092138; issue #212 fermée). C7.1–C7.4 sont maintenant fusionnés sur `main@50a6d1db38350af8f25b9a007aec3f0a452d4660`; toutes les CI PR et post-fusion correspondantes sont vertes. Le rapport [Docs/142](142_C7_CLOSURE_EVIDENCE.md) distingue les capacités livrées et les gates externes encore ouverts; le contrat est dans [Docs/141](141_C7_PUBLIC_MERCHANT_API_CONTRACT.md). C6 n’inclut pas de runtime IA. C8 n’est pas commencé.
+**État vérifié le 18/11/2026 :** C0–C7 restent techniquement clôturés; C7 n'est pas rouvert par sa maintenance. `main@68a78926a12ed1da93805519e546d5005faebaaa` confirme la fusion de la PR #223 et sa CI post-fusion [run 44200256688](https://github.com/jupi-z/Monarque-Connect/actions/runs/44200256688) est verte. C7.1–C7.4 et leurs preuves de clôture restent dans [Docs/142](142_C7_CLOSURE_EVIDENCE.md); la maintenance post-C7 cible uniquement le statut documentaire et l'intégrité du curseur public. C8 n'est pas commencé. Les capacités et gates externes non satisfaits restent décrits dans Docs/142.
 
 ## Addendum C6 — état intermédiaire vérifié le 16/11/2026 (remplacé par l’addendum de clôture ci-dessus)
 
@@ -28,7 +28,7 @@ Obtenir **un seul Core transactionnel** intégrable par ZAMUREK, sans rupture de
 
 **C4 et C5** peuvent être livrés après C0–C3; la **clôture finale de 10A.5** exige les critères techniques applicables C0–C8. Les clients/SDK ZAMUREK peuvent démarrer après stabilisation des contrats Core nécessaires; intégration fonctionnelle après livraison des opérations correspondantes; commercialisation après les gates applicables. Le périmètre final V1 ZAMUREK n'est pas réduit. C2 ne développe ni l'application ZAMUREK ni Monarque Auth.
 
-### État d'exécution des lots au 28/10/2026
+### État historique d'exécution des lots au 28/10/2026 — remplacé par les addenda de clôture ultérieurs
 
 | Lot | État | Preuve / portée |
 |---|---|---|

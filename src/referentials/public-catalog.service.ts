@@ -1,5 +1,6 @@
-import { createHash, randomUUID } from 'node:crypto';
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Prisma, type AuditAction, type PublicCatalogPublicationStatus } from '@prisma/client';
 import type { AuthPrincipal, ProductAuthorizationContext } from '../auth/auth.types.js';
 import { PrismaService } from '../database/prisma.service.js';
@@ -23,12 +24,14 @@ export class PublicCatalogService {
     private readonly entitlements: EffectiveEntitlementsService,
     private readonly authorization: AuthorizationService,
     private readonly outbox: PrismaOutboxWriter,
+    private readonly config: ConfigService,
   ) {}
 
   async list(productCode: string, organizationId: string, establishmentId: string, query: PublicCatalogListQuery): Promise<unknown> {
     const product = this.product(productCode);
     const evaluatedAt = new Date();
     await this.assertPublicScope(organizationId, product, evaluatedAt);
+    this.cursorSecret();
     const cursor = query.cursor ? this.decodeCursor(query.cursor, organizationId, product, establishmentId) : undefined;
     const channelCode = query.channelCode?.trim().toUpperCase();
     if (channelCode && !/^[A-Z][A-Z0-9_]{0,47}$/.test(channelCode)) throw new BadRequestException('channelCode is invalid');
@@ -256,14 +259,40 @@ export class PublicCatalogService {
   private product(value: string): ProductCode { if (!isProductCode(value)) throw new NotFoundException('Public catalog not found'); return value; }
   private requireKey(value?: string): string { if (!value?.trim() || value.trim().length < 16 || value.length > 200 || /[\r\n]/.test(value)) throw new BadRequestException('Idempotency-Key is required and invalid'); return value.trim(); }
   private hash(value: unknown): string { return createHash('sha256').update(JSON.stringify(value)).digest('hex'); }
-  private encodeCursor(value: PublicCursor): string { return Buffer.from(JSON.stringify(value), 'utf8').toString('base64url'); }
+  private encodeCursor(value: PublicCursor): string {
+    const payload = Buffer.from(JSON.stringify(value), 'utf8').toString('base64url');
+    const signature = createHmac('sha256', this.cursorSecret()).update(payload).digest('base64url');
+    return `${payload}.${signature}`;
+  }
+
   private decodeCursor(value: string, organizationId: string, productCode: string, establishmentId: string): PublicCursor {
     try {
-      const cursor = JSON.parse(Buffer.from(value, 'base64url').toString('utf8')) as Partial<PublicCursor>;
+      const [payload, encodedSignature, ...extra] = value.split('.');
+      if (!payload || !encodedSignature || extra.length > 0 || !/^[A-Za-z0-9_-]+$/.test(payload) || !/^[A-Za-z0-9_-]{43}$/.test(encodedSignature)) throw new Error('invalid');
+      const suppliedSignature = Buffer.from(encodedSignature, 'base64url');
+      if (suppliedSignature.toString('base64url') !== encodedSignature) throw new Error('invalid');
+      const expectedSignature = createHmac('sha256', this.cursorSecret()).update(payload).digest();
+      if (suppliedSignature.length !== expectedSignature.length || !timingSafeEqual(suppliedSignature, expectedSignature)) throw new Error('invalid');
+      const decodedPayload = Buffer.from(payload, 'base64url');
+      if (decodedPayload.toString('base64url') !== payload) throw new Error('invalid');
+      const cursor = JSON.parse(decodedPayload.toString('utf8')) as Partial<PublicCursor>;
       if (cursor.organizationId !== organizationId || cursor.productCode !== productCode || cursor.establishmentId !== establishmentId
-        || typeof cursor.publishedAt !== 'string' || Number.isNaN(Date.parse(cursor.publishedAt)) || typeof cursor.id !== 'string' || !/^[0-9a-f-]{36}$/i.test(cursor.id)) throw new Error('invalid');
+        || typeof cursor.publishedAt !== 'string' || Number.isNaN(Date.parse(cursor.publishedAt))
+        || new Date(cursor.publishedAt).toISOString() !== cursor.publishedAt
+        || typeof cursor.id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(cursor.id)) throw new Error('invalid');
       return cursor as PublicCursor;
-    } catch { throw new BadRequestException('Cursor is invalid or belongs to another public scope'); }
+    } catch (error) {
+      if (error instanceof ServiceUnavailableException) throw error;
+      throw new BadRequestException('Cursor is invalid or belongs to another public scope');
+    }
+  }
+
+  private cursorSecret(): string {
+    const secret = this.config.get<string>('PUBLIC_CATALOG_CURSOR_SECRET')?.trim();
+    if (!secret || Buffer.byteLength(secret, 'utf8') < 32 || secret.startsWith('CHANGE_ME')) {
+      throw new ServiceUnavailableException('Public catalog pagination is not configured');
+    }
+    return secret;
   }
 
   private readonly publicationSelect = { id: true, organizationId: true, productCode: true, offerId: true, establishmentId: true, status: true, publishedAt: true, unpublishedAt: true, version: true } as const;
