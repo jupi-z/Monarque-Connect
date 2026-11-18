@@ -2,7 +2,7 @@
 
 **Version de travail :** 18/11/2026
 
-**État :** `IN_PROGRESS` — inventaire réalisé sur `main@ba5bb0ca1e4c1045c1bb33ad3314ca9ad74f2792`; validations finales à rattacher après CI C8.
+**État :** `READY_FOR_FRONTEND_IMPLEMENTATION_WITH_LIMITS` — inventaire et validation C8 consignés dans [Docs/151](151_C8_RELEASE_INTEGRATION_PROOF.md). La connexion à des entreprises pilotes réelles reste conditionnée aux gates opérationnels indiqués ci-dessous.
 
 **Référence OpenAPI canonique :** [`openapi/openapi.yaml`](../openapi/openapi.yaml), API `0.2.0`, préfixe `/api/v1`.
 
