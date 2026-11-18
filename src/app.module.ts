@@ -5,6 +5,7 @@ import { validateEnvironment } from './config/environment.js';
 import { HealthController } from './health.controller.js';
 import { EventModule } from './events/event.module.js';
 import { requestContextMiddleware } from './events/request-context.middleware.js';
+import { requestObservabilityMiddleware } from './http/request-observability.middleware.js';
 import { DatabaseModule } from './database/database.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { TenancyModule } from './tenancy/tenancy.module.js';
@@ -55,6 +56,6 @@ import { PosSalesModule } from './pos/pos-sales.module.js';
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {
-    consumer.apply(requestContextMiddleware).forRoutes('*');
+    consumer.apply(requestContextMiddleware, requestObservabilityMiddleware).forRoutes('*');
   }
 }

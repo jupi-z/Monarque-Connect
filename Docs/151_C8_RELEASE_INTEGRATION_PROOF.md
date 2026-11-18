@@ -66,6 +66,10 @@ La base CI et l'essentiel des parcours métier déjà livrés sont stables sur l
 
 ## 5. Risques et suite tracée
 
+### Tranche C8 — corrélation HTTP et observabilité de base
+
+La tranche de readiness ajoutée après la baseline expose `X-Request-Id` et `X-Correlation-Id` sur chaque requête HTTP. Les identifiants UUID entrants valides sont conservés; les valeurs arbitraires sont rejetées et remplacées par des identifiants générés par le backend. Un événement JSON `http.request.completed` est écrit à la fin de chaque requête avec méthode, route, statut, durée et corrélation. Les query strings, corps de requête, en-têtes d'authentification et payloads métier ne sont pas journalisés. Cette instrumentation est un contrat de logs stdout destiné à être collecté par l'environnement d'exécution; elle ne constitue pas encore une métrique persistée, une alerte ou une preuve d'observabilité de production.
+
 Issue [#228](https://github.com/jupi-z/Monarque-Connect/issues/228) suit les écarts techniques et d'exploitation : BUYER/OIDC et commande publique; runtime agent; stockage durable et restauration; observabilité; charge métier; fiscalité, PSP et rapprochement applicables. L'absence de staging et de restauration est suivie comme risque différé accepté pour un pilote limité, et non comme préalable absolu de déploiement. Aucun de ces éléments n'est déclaré techniquement résolu par cette décision.
 
 **Décision C8 :** la validation et la passation sont produites; C8 reste `INCOMPLETE` au sens strict de Docs/107, car G-03, G-05, G-07T, G-09, G-10 et G-14 sont `PARTIAL`. La finalisation de C8 exige soit la livraison/test des critères techniques applicables, soit un arbitrage normatif explicite qui les requalifie sans masquer une fonctionnalité absente. Cette clôture ne démarre aucune phase ultérieure.
