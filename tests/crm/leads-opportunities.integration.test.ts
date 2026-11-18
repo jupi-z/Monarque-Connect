@@ -163,15 +163,55 @@ describe('CRM leads and opportunities', () => {
   });
 
   it('enforces establishment scope when creating and listing opportunities', async () => {
-    const allowed = await expectCreated(request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/opportunities`).set('Authorization', `Bearer ${scopedToken}`).send({ establishmentId: primaryEstablishmentId, name: 'Primary opportunity', expectedValue: '12500.50', currency: 'EUR' }), 'scoped user creates opportunity', prisma, organizationId);
+    const allowed = await expectCreated(request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/opportunities`).set('Authorization', `Bearer ${scopedToken}`).set('Idempotency-Key', crypto.randomUUID()).send({ establishmentId: primaryEstablishmentId, name: 'Primary opportunity', expectedValue: '12500.50', currency: 'EUR' }), 'scoped user creates opportunity', prisma, organizationId);
     const opportunity = bodyOf<{ id: string; organizationId: string; establishmentId: string; status: string; source: string }>(allowed);
     expect(opportunity).toMatchObject({ organizationId, establishmentId: primaryEstablishmentId, status: 'OPEN', source: 'DIRECT' });
     const listed = await request(serverOf(app)).get(`/api/v1/organizations/${organizationId}/opportunities?establishmentId=${primaryEstablishmentId}`).set('Authorization', `Bearer ${scopedToken}`).expect(200);
     expect(bodyOf<{ items: Array<{ id: string }> }>(listed).items).toEqual(expect.arrayContaining([expect.objectContaining({ id: opportunity.id })]));
-    await request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/opportunities`).set('Authorization', `Bearer ${scopedToken}`).send({ establishmentId: secondaryEstablishmentId, name: 'Blocked opportunity' }).expect(403);
+    await request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/opportunities`).set('Authorization', `Bearer ${scopedToken}`).set('Idempotency-Key', crypto.randomUUID()).send({ establishmentId: secondaryEstablishmentId, name: 'Blocked opportunity' }).expect(403);
     await request(serverOf(app)).get(`/api/v1/organizations/${organizationId}/opportunities?establishmentId=${secondaryEstablishmentId}`).set('Authorization', `Bearer ${scopedToken}`).expect(403);
     await expect(prisma.auditEvent.findFirst({ where: { targetType: 'Opportunity', targetId: opportunity.id, action: 'OPPORTUNITY_CREATED', establishmentId: primaryEstablishmentId } })).resolves.not.toBeNull();
     await expect(prisma.outboxEvent.findFirst({ where: { aggregateType: 'Opportunity', aggregateId: opportunity.id, eventType: 'crm.opportunity.created', establishmentId: primaryEstablishmentId } })).resolves.not.toBeNull();
+  });
+
+  it('replays opportunity creation and status commands without duplicating effects', async () => {
+    const route = `/api/v1/organizations/${organizationId}/opportunities`;
+    const key = crypto.randomUUID();
+    const input = { establishmentId: primaryEstablishmentId, name: 'Retry safe opportunity', expectedValue: '10.00', currency: 'EUR' };
+    const first = await request(serverOf(app)).post(route).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', key).send(input).expect(201);
+    const replay = await request(serverOf(app)).post(route).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', key).send({ ...input, name: ' Retry safe opportunity ' }).expect(201);
+    const opportunityId = bodyOf<{ id: string }>(first).id;
+    expect(bodyOf<{ id: string }>(replay).id).toBe(opportunityId);
+    await request(serverOf(app)).post(route).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', key).send({ ...input, name: 'Different opportunity' }).expect(409);
+
+    const transitionRoute = `/api/v1/organizations/${organizationId}/opportunities/${opportunityId}/status`;
+    const transitionKey = crypto.randomUUID();
+    const transitioned = await request(serverOf(app)).post(transitionRoute).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', transitionKey).send({ status: 'WON' }).expect(200);
+    const transitionReplay = await request(serverOf(app)).post(transitionRoute).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', transitionKey).send({ status: 'WON' }).expect(200);
+    expect(bodyOf<{ id: string; status: string }>(transitioned)).toMatchObject({ id: opportunityId, status: 'WON' });
+    expect(bodyOf<{ id: string; status: string }>(transitionReplay)).toMatchObject({ id: opportunityId, status: 'WON' });
+    await request(serverOf(app)).post(transitionRoute).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', transitionKey).send({ status: 'LOST' }).expect(409);
+    await expect(prisma.auditEvent.count({ where: { targetType: 'Opportunity', targetId: opportunityId, action: 'OPPORTUNITY_CREATED' } })).resolves.toBe(1);
+    await expect(prisma.auditEvent.count({ where: { targetType: 'Opportunity', targetId: opportunityId, action: 'OPPORTUNITY_STATUS_CHANGED' } })).resolves.toBe(1);
+    await expect(prisma.outboxEvent.count({ where: { aggregateType: 'Opportunity', aggregateId: opportunityId, eventType: 'crm.opportunity.created' } })).resolves.toBe(1);
+    await expect(prisma.outboxEvent.count({ where: { aggregateType: 'Opportunity', aggregateId: opportunityId, eventType: 'crm.opportunity.status_changed' } })).resolves.toBe(1);
+  });
+
+  it('creates only one opportunity for concurrent requests with the same idempotency key', async () => {
+    const route = `/api/v1/organizations/${organizationId}/opportunities`;
+    const key = crypto.randomUUID();
+    const existing = await prisma.opportunity.count({ where: { organizationId } });
+    const input = { establishmentId: primaryEstablishmentId, name: 'Concurrent opportunity' };
+    const responses = await Promise.all([
+      request(serverOf(app)).post(route).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', key).send(input),
+      request(serverOf(app)).post(route).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', key).send(input),
+    ]);
+    expect(responses.map((response) => response.status)).toEqual([201, 201]);
+    const firstId = bodyOf<{ id: string }>(responses[0]).id;
+    expect(bodyOf<{ id: string }>(responses[1]).id).toBe(firstId);
+    await expect(prisma.opportunity.count({ where: { organizationId } })).resolves.toBe(existing + 1);
+    await expect(prisma.auditEvent.count({ where: { organizationId, targetType: 'Opportunity', targetId: firstId, action: 'OPPORTUNITY_CREATED' } })).resolves.toBe(1);
+    await expect(prisma.outboxEvent.count({ where: { organizationId, aggregateType: 'Opportunity', aggregateId: firstId, eventType: 'crm.opportunity.created' } })).resolves.toBe(1);
   });
 
   it('validates lead transitions and makes retries idempotent', async () => {
@@ -186,11 +226,11 @@ describe('CRM leads and opportunities', () => {
   });
 
   it('allows only one effective concurrent opportunity transition', async () => {
-    const created = await expectCreated(request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/opportunities`).set('Authorization', `Bearer ${ownerToken}`).send({ establishmentId: primaryEstablishmentId, name: 'Race opportunity' }), 'owner creates race opportunity', prisma, organizationId);
+    const created = await expectCreated(request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/opportunities`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', crypto.randomUUID()).send({ establishmentId: primaryEstablishmentId, name: 'Race opportunity' }), 'owner creates race opportunity', prisma, organizationId);
     const opportunityId = bodyOf<{ id: string }>(created).id;
     const responses = await Promise.all([
-      request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/opportunities/${opportunityId}/status`).set('Authorization', `Bearer ${ownerToken}`).send({ status: 'WON' }),
-      request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/opportunities/${opportunityId}/status`).set('Authorization', `Bearer ${ownerToken}`).send({ status: 'LOST' }),
+      request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/opportunities/${opportunityId}/status`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', crypto.randomUUID()).send({ status: 'WON' }),
+      request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/opportunities/${opportunityId}/status`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', crypto.randomUUID()).send({ status: 'LOST' }),
     ]);
     expect(responses.map((response) => response.status).sort((a, b) => a - b)).toEqual([200, 409]);
     await expect(prisma.auditEvent.count({ where: { targetType: 'Opportunity', targetId: opportunityId, action: 'OPPORTUNITY_STATUS_CHANGED' } })).resolves.toBe(1);
