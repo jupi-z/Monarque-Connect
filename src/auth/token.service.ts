@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { readFileSync } from 'node:fs';
 import { importPKCS8, importSPKI, jwtVerify, SignJWT } from 'jose';
 type ImportedKey = Awaited<ReturnType<typeof importPKCS8>>;
 
@@ -26,8 +27,14 @@ export class TokenService {
     if (!Number.isInteger(this.accessTtlSeconds) || this.accessTtlSeconds < 60 || this.accessTtlSeconds > 3600) {
       throw new Error('JWT_ACCESS_TTL_SECONDS must be an integer between 60 and 3600');
     }
-    this.privateKeyPromise = importPKCS8(config.getOrThrow<string>('JWT_PRIVATE_KEY_PEM'), 'RS256');
-    this.publicKeyPromise = importSPKI(config.getOrThrow<string>('JWT_PUBLIC_KEY_PEM'), 'RS256');
+    this.privateKeyPromise = importPKCS8(this.readKey(config, 'JWT_PRIVATE_KEY_PEM', 'JWT_PRIVATE_KEY_FILE'), 'RS256');
+    this.publicKeyPromise = importSPKI(this.readKey(config, 'JWT_PUBLIC_KEY_PEM', 'JWT_PUBLIC_KEY_FILE'), 'RS256');
+  }
+
+  private readKey(config: ConfigService, environmentName: string, fileEnvironmentName: string): string {
+    const filePath = config.get<string>(fileEnvironmentName)?.trim();
+    if (filePath) return readFileSync(filePath, 'utf8');
+    return config.getOrThrow<string>(environmentName);
   }
 
   async signAccessToken(claims: AccessTokenClaims): Promise<string> {

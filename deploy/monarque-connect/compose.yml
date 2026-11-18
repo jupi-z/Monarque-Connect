@@ -37,6 +37,10 @@ services:
     env_file: .env
     environment:
       DOCUMENT_S3_ENDPOINT: http://127.0.0.1:3411
+      JWT_PRIVATE_KEY_FILE: /run/monarque-connect-secrets/jwt-private.pem
+      JWT_PUBLIC_KEY_FILE: /run/monarque-connect-secrets/jwt-public.pem
+    volumes:
+      - /opt/monarque-connect-pilot/secrets:/run/monarque-connect-secrets:ro
     depends_on:
       object-storage-init:
         condition: service_completed_successfully
@@ -51,6 +55,10 @@ services:
     env_file: .env
     environment:
       DOCUMENT_S3_ENDPOINT: http://127.0.0.1:3411
+      JWT_PRIVATE_KEY_FILE: /run/monarque-connect-secrets/jwt-private.pem
+      JWT_PUBLIC_KEY_FILE: /run/monarque-connect-secrets/jwt-public.pem
+    volumes:
+      - /opt/monarque-connect-pilot/secrets:/run/monarque-connect-secrets:ro
     depends_on:
       object-storage-init:
         condition: service_completed_successfully
