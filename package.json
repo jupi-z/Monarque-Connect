@@ -16,6 +16,7 @@
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:e2e": "vitest run --config vitest.e2e.config.ts --hookTimeout=60000",
     "start": "node dist/src/main.js",
+    "test:performance:smoke": "node scripts/http-performance-smoke.mjs",
     "start:dev": "tsx watch src/main.ts",
     "events:worker": "node dist/src/events/event-worker.main.js",
     "prisma:generate": "prisma generate",
