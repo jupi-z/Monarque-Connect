@@ -1,9 +1,12 @@
 # C8 — Passation backend vers frontend pilote
 
-**Version de travail :** 18/11/2026  
-**État :** `IN_PROGRESS` — inventaire réalisé sur `main@ba5bb0ca1e4c1045c1bb33ad3314ca9ad74f2792`; validations finales à rattacher après CI C8.  
-**Référence OpenAPI canonique :** [`openapi/openapi.yaml`](../openapi/openapi.yaml), API `0.2.0`, préfixe `/api/v1`.  
-**Contrat merchant filtré :** [`contracts/phase10a5-c7-merchant.openapi.yaml`](../contracts/phase10a5-c7-merchant.openapi.yaml), version `1.0.0`.  
+**Version de travail :** 18/11/2026
+
+**État :** `IN_PROGRESS` — inventaire réalisé sur `main@ba5bb0ca1e4c1045c1bb33ad3314ca9ad74f2792`; validations finales à rattacher après CI C8.
+
+**Référence OpenAPI canonique :** [`openapi/openapi.yaml`](../openapi/openapi.yaml), API `0.2.0`, préfixe `/api/v1`.
+
+**Contrat merchant filtré :** [`contracts/phase10a5-c7-merchant.openapi.yaml`](../contracts/phase10a5-c7-merchant.openapi.yaml), version `1.0.0`.
 **Preuves C7 conservées :** [Docs/142](142_C7_CLOSURE_EVIDENCE.md).
 
 Ce dossier décrit les interfaces réellement présentes. Il ne constitue ni une spécification de produit complète, ni une preuve de déploiement staging/production.
