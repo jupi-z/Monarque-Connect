@@ -1,6 +1,6 @@
 # C7 — Public & Merchant API Facade Contract
 
-**Status: C7.2 implemented and merged; C7.3 contract audit in progress.** The C7.1 boundary was merged in PR #218 (`912d1fc891eda99b3c0eb370bd99d0b75fe36ccc`). C7.2 was delivered by PR #219 at merge commit `cd6d6efe4e55fdefd08ce03797db2af8516a8811`; PR CI [run 44147225822](https://github.com/jupi-z/Monarque-Connect/actions/runs/44147225822) and post-merge CI [run 44149424773](https://github.com/jupi-z/Monarque-Connect/actions/runs/44149424773) passed. Public catalog operations are in [`contracts/phase10a5-c7-proposed.openapi.yaml`](../contracts/phase10a5-c7-proposed.openapi.yaml) and the canonical [`openapi/openapi.yaml`](../openapi/openapi.yaml). The authenticated merchant allowlist is derived from that canonical source into [`contracts/phase10a5-c7-merchant.openapi.yaml`](../contracts/phase10a5-c7-merchant.openapi.yaml) using [`contracts/phase10a5-c7-merchant.operations.json`](../contracts/phase10a5-c7-merchant.operations.json).
+**Status: C7 DONE.** C7.1–C7.4 are implemented and merged; exact closure evidence remains in [Docs/142](142_C7_CLOSURE_EVIDENCE.md). This contract is maintained for follow-up corrections without reopening C7. Public catalog operations are in [`contracts/phase10a5-c7-proposed.openapi.yaml`](../contracts/phase10a5-c7-proposed.openapi.yaml) and the canonical [`openapi/openapi.yaml`](../openapi/openapi.yaml). The authenticated merchant allowlist is derived from that canonical source into [`contracts/phase10a5-c7-merchant.openapi.yaml`](../contracts/phase10a5-c7-merchant.openapi.yaml) using [`contracts/phase10a5-c7-merchant.operations.json`](../contracts/phase10a5-c7-merchant.operations.json).
 
 ## 1. Code audit and ownership
 
@@ -68,7 +68,7 @@ Existing POS and Sales endpoints continue to own their existing transaction and 
 
 ## 5. Pagination, filtering, quotas and abuse controls
 
-- List pages are keyset-paginated with opaque cursors bound to endpoint version and stable ordering; public page size defaults to 20 and is capped at 50. Invalid, malformed or cross-scope cursors return `400`.
+- List pages are keyset-paginated with opaque HMAC-SHA-256 signed cursors bound to organization, product, establishment and stable ordering; public page size defaults to 20 and is capped at 50. Invalid, modified, malformed or cross-scope cursors return `400`. Configure a dedicated `PUBLIC_CATALOG_CURSOR_SECRET` of at least 32 random bytes; do not reuse JWT, billing or document secrets. Rotating this key invalidates previously issued cursors, which clients must treat as ephemeral pagination state and recover from by restarting at the first page.
 - Public filtering is allowlisted (establishment is in the route; optional channel code is a display filter only). No arbitrary Prisma filters, `asOf`, internal status, price selection, or tenant-wide search are accepted.
 - Publication writes require an `Idempotency-Key` of 16–200 characters; replay identity is scoped to organization, authenticated actor and operation. A divergent payload on a reused key returns `409`.
 - The server caps page size and response fields. Merchant writes retain their current idempotency and product entitlement/quota checks.

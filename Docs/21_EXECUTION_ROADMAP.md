@@ -1,6 +1,6 @@
 # 21 — Roadmap d'exécution v1.2
 
-**État vérifié le 17/11/2026 :** C6 est clôturé (preuve de clôture sur `main@599d31d15d57355fecc45c5b352c4b98b15f4e88`, CI post-fusion #43870092138, issue #212 fermée). C7.1–C7.4 sont techniquement clôturés sur `main@50a6d1db38350af8f25b9a007aec3f0a452d4660`; preuves PR/post-fusion dans [Docs/142](142_C7_CLOSURE_EVIDENCE.md) et contrat dans [Docs/141](141_C7_PUBLIC_MERCHANT_API_CONTRACT.md). Le runtime IA reste `NOT_CONFIGURED`. C8 est la prochaine phase et n’est pas commencée; 10B–12 ne sont pas commencées.
+**État vérifié le 18/11/2026 :** C0–C7 sont techniquement clôturés sur leurs périmètres documentés; la maintenance post-C7 ne rouvre pas C7. La fusion de la PR #223 est sur `main@68a78926a12ed1da93805519e546d5005faebaaa`, CI post-fusion [run 44200256688](https://github.com/jupi-z/Monarque-Connect/actions/runs/44200256688) réussie. Preuves C7 dans [Docs/142](142_C7_CLOSURE_EVIDENCE.md); contrat maintenu dans [Docs/141](141_C7_PUBLIC_MERCHANT_API_CONTRACT.md). Le runtime IA reste `NOT_CONFIGURED`. C8 est la prochaine phase et n’est pas commencée; 10B–12 ne sont pas commencées.
 
 ### C7 — façade API publique et marchande — clôture technique
 

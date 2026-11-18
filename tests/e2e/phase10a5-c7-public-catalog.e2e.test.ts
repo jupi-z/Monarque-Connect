@@ -3,6 +3,7 @@ import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { exportPKCS8, exportSPKI } from 'jose';
 import { Test } from '@nestjs/testing';
+import { ConfigService } from '@nestjs/config';
 import { ValidationPipe, type INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import type { Response } from 'supertest';
@@ -29,6 +30,7 @@ describe('C7 public catalog publication HTTP boundary', () => {
     process.env.JWT_ISSUER = 'monarque-connect-c7-public-e2e';
     process.env.JWT_AUDIENCE = 'monarque-connect-c7-public-api';
     process.env.JWT_KEY_ID = 'c7-public-e2e';
+    process.env.PUBLIC_CATALOG_CURSOR_SECRET = 'c7-public-catalog-cursor-secret-for-tests';
     process.env.JWT_PRIVATE_KEY_PEM = await exportPKCS8(privateKey);
     process.env.JWT_PUBLIC_KEY_PEM = await exportSPKI(publicKey);
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
@@ -162,6 +164,20 @@ describe('C7 public catalog publication HTTP boundary', () => {
     const firstItem = firstPage.items.at(0);
     if (!nextItem || !firstItem) throw new Error('Expected one item on each cursor page');
     expect(nextItem.offerId).not.toBe(firstItem.offerId);
+    const [cursorPayload, cursorSignature] = firstPage.nextCursor.split('.');
+    if (!cursorPayload || !cursorSignature) throw new Error('Expected a signed public cursor');
+    const decodedCursor = JSON.parse(Buffer.from(cursorPayload, 'base64url').toString('utf8')) as { publishedAt: string };
+    decodedCursor.publishedAt = new Date(Date.parse(decodedCursor.publishedAt) + 60_000).toISOString();
+    const forgedCursor = `${Buffer.from(JSON.stringify(decodedCursor), 'utf8').toString('base64url')}.${cursorSignature}`;
+    await request(server).get(path).query({ limit: 1, cursor: forgedCursor }).expect(400);
+    const config = app.get(ConfigService);
+    const signingSecret = config.get<string>('PUBLIC_CATALOG_CURSOR_SECRET');
+    config.set('PUBLIC_CATALOG_CURSOR_SECRET', '');
+    try {
+      await request(server).get(path).query({ limit: 1 }).expect(503);
+    } finally {
+      config.set('PUBLIC_CATALOG_CURSOR_SECRET', signingSecret);
+    }
     await request(server).get(path).query({ limit: 51 }).expect(400);
     await request(server).get(`${ROOT}/public/v1/products/MONARQUE_CONNECT/organizations/${otherTenant.organizationId}/establishments/${otherSiteId}/catalog/offers`)
       .query({ cursor: firstPage.nextCursor }).expect(400);

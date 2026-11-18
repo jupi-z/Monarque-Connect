@@ -1,12 +1,12 @@
 # Phase 10A.5 — suivi et progression (modèle)
 
-## État courant C7 — 17/11/2026
+## État courant C7 — 18/11/2026
 
-C0–C7 sont techniquement clôturés; les preuves C6 portent sur `main@599d31d15d57355fecc45c5b352c4b98b15f4e88`, CI post-fusion #43870092138, issue #212 fermée. C7.1–C7.4 ont été fusionnés par PR #218–#221 sur `main@50a6d1db38350af8f25b9a007aec3f0a452d4660`. Les CI PR et post-fusion sont vertes; détail des commits et runs dans [Docs/142](142_C7_CLOSURE_EVIDENCE.md). C8 est la prochaine phase, pas encore commencée.
+C0–C7 sont techniquement clôturés; C6 est couvert par [Docs/140](140_C6_CLOSURE_EVIDENCE.md), la CI post-fusion #43870092138 et l'issue #212 fermée. C7.1–C7.4 ont été fusionnés par PR #218–#221 sur `main@50a6d1db38350af8f25b9a007aec3f0a452d4660`; leurs CI PR et post-fusion sont vertes, voir [Docs/142](142_C7_CLOSURE_EVIDENCE.md). La maintenance post-C7 est une correction de contrat/intégrité sans réouverture de phase. `main@68a78926a12ed1da93805519e546d5005faebaaa` et sa CI #44200256688 sont vérifiés. C8 reste non commencé.
 
-## Mise à jour de clôture C6 — 16/11/2026
+## État historique après clôture C6 et avant livraison C7 — 16/11/2026 (remplacé par l'état courant ci-dessus)
 
-C6.1–C6.3 et la clôture documentaire sont intégrés sur `main@599d31d15d57355fecc45c5b352c4b98b15f4e88`; CI post-fusion #43870092138 verte et issue #212 fermée. Les preuves sont dans [Docs/140](140_C6_CLOSURE_EVIDENCE.md). C6 est `DONE`; runtime IA non configuré. C7 est autorisé et commence par C7.1; le contrat est dans [Docs/141](141_C7_PUBLIC_MERCHANT_API_CONTRACT.md). C8 reste hors périmètre.
+C6.1–C6.3 et la clôture documentaire sont intégrés sur `main@599d31d15d57355fecc45c5b352c4b98b15f4e88`; CI post-fusion #43870092138 verte et issue #212 fermée. Les preuves sont dans [Docs/140](140_C6_CLOSURE_EVIDENCE.md). À cette date, C6 était `DONE`, le runtime IA non configuré, et C7 venait d'être autorisé; cet état intermédiaire est remplacé par l'état courant ci-dessus. C8 reste non commencé.
 
 ## Addendum C5 — état vérifié le 16/11/2026
 
@@ -16,7 +16,7 @@ C4 CASH V1 est clos (issue #190). C5.1–C5.4 sont `DONE` techniquement : code P
 
 C6 est ouvert sous l’issue [#212](https://github.com/jupi-z/Monarque-Connect/issues/212), à partir du `main` ci-dessus dont la CI post-fusion #43846312062 est verte. Le périmètre de référence est [Docs/139](139_C6_SHARED_AI_EVENTS_CONTRACT.md). C6 fournit d’abord des contrats d’outils, de propositions, de décisions, d’approbations, de gateway et de provenance Event Fabric. Le runtime d’inférence, les fournisseurs IA et l’exécution d’agents restent `NOT_CONFIGURED` et hors C6.
 
-### Mise à jour après livraison C6.1 — 16/11/2026
+### État historique après livraison C6.1/C6.2 — 16/11/2026 (remplacé par l'addendum de clôture C6 ci-dessus)
 
 C6.1 contrats AI/Event Fabric est `DONE` : PR #213, head `5f150ae7fd1e4d59cfa91ff155ab551351715ba7`, fusionnée dans `main@d5f311f7b7ae1b3f269dc2f852599005aca29e42`; CI PR #43851038257 et CI post-fusion #43852735002 réussies. C6.2, provenance produit nullable des événements Outbox, est `DONE` : PR #214, head `ba7a57135f71ee9f77fe5c40e7487ec4f11b1e8a`, merge `d08a0c35285db8d9e834993303d91fb831e023a0`, CI PR #43856265649 et post-fusion #43857634858 réussies. C6.3, intégrité de référence produit au niveau PostgreSQL, est `IN_PROGRESS`; ses preuves restent `NOT_RUN` jusqu’à CI.
 
