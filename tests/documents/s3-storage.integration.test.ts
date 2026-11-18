@@ -76,6 +76,37 @@ describe('C5 durable S3-compatible storage', () => {
     await storage.revoke(upload.storageKey);
   });
 
+  it('round-trips a synthetic object backup through deletion and verified restoration', async () => {
+    const original = Buffer.from('synthetic recovery drill payload');
+    const checksum = createHash('sha256').update(original).digest('hex');
+    const upload = await storage.beginUpload({ documentId: randomUUID(), mediaType: 'application/octet-stream', byteSize: BigInt(original.length) });
+    const receipt = await storage.writeUpload(upload.storageKey, upload.uploadToken, Readable.from(original));
+    await storage.completeUpload(upload.storageKey, receipt.checksumSha256, receipt.byteSize);
+
+    const backupStream = await storage.readStream(upload.storageKey, { byteSize: BigInt(original.length), checksumSha256: checksum });
+    const backupChunks: Uint8Array[] = [];
+    for await (const chunk of backupStream) backupChunks.push(new Uint8Array(chunk as Uint8Array));
+    const backup = Buffer.concat(backupChunks);
+    expect(createHash('sha256').update(backup).digest('hex')).toBe(checksum);
+
+    await storage.revoke(upload.storageKey);
+    await expect(storage.readStream(upload.storageKey, { byteSize: BigInt(original.length), checksumSha256: checksum })).rejects.toThrow(/unavailable/i);
+
+    await client.send(new PutObjectCommand({
+      Bucket: bucket,
+      Key: upload.storageKey,
+      Body: backup,
+      ContentLength: backup.byteLength,
+      ChecksumSHA256: Buffer.from(checksum, 'hex').toString('base64'),
+      Metadata: { sha256: checksum },
+    }));
+    const restoredStream = await storage.readStream(upload.storageKey, { byteSize: BigInt(original.length), checksumSha256: checksum });
+    const restoredChunks: Uint8Array[] = [];
+    for await (const chunk of restoredStream) restoredChunks.push(new Uint8Array(chunk as Uint8Array));
+    expect(Buffer.concat(restoredChunks)).toEqual(original);
+    await storage.revoke(upload.storageKey);
+  });
+
   it('lists only document objects and supports continuation tokens', async () => {
     const bytes = Buffer.from('listed');
     const checksum = createHash('sha256').update(bytes).digest('hex');

@@ -74,6 +74,10 @@ La tranche de readiness ajoutée après la baseline expose `X-Request-Id` et `X-
 
 La CI exécute désormais une baseline bornée de 50 workers virtuels pendant 10 secondes sur `/api/v1/health/live`, avec échec si une erreur réseau survient, si le taux HTTP 5xx atteint 1 %, ou si le p95 dépasse 400 ms. Cette mesure vérifie uniquement la disponibilité et le coût minimal de la surface health dans le runner CI; elle ne remplace pas une campagne de charge métier sur staging, ne prouve pas les objectifs p95 des lectures/écritures métier et ne constitue pas une preuve RPO/RTO.
 
+### Tranche C8 — drill synthétique de récupération objet
+
+La suite d’intégration S3-compatible couvre désormais un round-trip de récupération : lecture vérifiée et capture des octets, suppression de l’objet, constat d’indisponibilité, restauration de l’objet avec métadonnées SHA-256, puis lecture complète avec vérification de taille, checksum S3 et hash de contenu. Ce drill est exécuté sur le stockage éphémère isolé de la CI. Il prouve le contrat d’intégrité de l’adaptateur et le chemin de restauration synthétique; il ne prouve ni la durabilité d’un bucket de production, ni sa rétention, ni un RPO/RTO réel.
+
 Issue [#228](https://github.com/jupi-z/Monarque-Connect/issues/228) suit les écarts techniques et d'exploitation : BUYER/OIDC et commande publique; runtime agent; stockage durable et restauration; observabilité; charge métier; fiscalité, PSP et rapprochement applicables. L'absence de staging et de restauration est suivie comme risque différé accepté pour un pilote limité, et non comme préalable absolu de déploiement. Aucun de ces éléments n'est déclaré techniquement résolu par cette décision.
 
 **Décision C8 :** la validation et la passation sont produites; C8 reste `INCOMPLETE` au sens strict de Docs/107, car G-03, G-05, G-07T, G-09, G-10 et G-14 sont `PARTIAL`. La finalisation de C8 exige soit la livraison/test des critères techniques applicables, soit un arbitrage normatif explicite qui les requalifie sans masquer une fonctionnalité absente. Cette clôture ne démarre aucune phase ultérieure.
