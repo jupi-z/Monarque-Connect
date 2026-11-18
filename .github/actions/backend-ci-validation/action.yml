@@ -212,6 +212,7 @@ runs:
         done
         curl -fsS "http://127.0.0.1:${APP_PORT}/api/v1/health/live"
         curl -fsS "http://127.0.0.1:${APP_PORT}/api/v1/health/ready"
+        BASE_URL="http://127.0.0.1:${APP_PORT}/api/v1/health/live" npm run test:performance:smoke
     - name: Cleanup isolated PostgreSQL
       if: always()
       shell: bash
