@@ -4354,7 +4354,7 @@ paths:
       operationId: listBillingInvoices
       responses:
         "200":
-          description: Tenant-scoped Monarque Group invoices, distinct from SALES invoices
+          description: Tenant-scoped SaaS subscription invoices, distinct from tenant SALES invoices
           content:
             application/json:
               schema: { type: array, items: { $ref: "#/components/schemas/BillingInvoice" } }

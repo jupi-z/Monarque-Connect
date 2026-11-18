@@ -29,8 +29,8 @@
 - **Business OS** : fonctions permettant à l'entreprise d'exécuter ses opérations.
 - **Network** : couche de visibilité et d'interaction économique B2B.
 - **Intelligence** : KPI, projections, règles et alertes opérationnelles.
-- **Control Plane** : système Monarque Group de gestion des tenants, plans, entitlements, quotas et opérations plateforme.
+- **Control Plane** : système de gestion de plateforme des tenants, plans, entitlements, quotas et opérations globales.
 - **Outbox** : table d'événements durables.
-- **Platform** : plan d'administration Monarque Group.
+- **Platform** : plan d’administration de plateforme.
 - **Data Portability** : capacité core permettant au tenant d'exporter ses données principales dans un format exploitable.
 - **Client** : application consommatrice de l'API, jamais source de vérité métier.

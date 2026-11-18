@@ -93,7 +93,7 @@ Pour un module M :
 ### Précédence
 
 - `DENY` explicite interdit ;
-- `ALLOW` explicite peut ouvrir un module hors plan si Monarque Group l'accorde ;
+- `ALLOW` explicite peut ouvrir un module hors plan si l'opérateur de plateforme l'accorde ;
 - `LIMIT_OVERRIDE` ne change jamais le booléen d'accès, seulement les limites ;
 - un override avec limites peut accompagner `ALLOW` lorsque nécessaire ;
 - suspension tenant interdit toutes les capacités métier sauf endpoints de compte/support explicitement autorisés.

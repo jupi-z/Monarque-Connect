@@ -4,7 +4,7 @@
 
 `User` : identité globale authentifiable.  
 `RefreshSession` : session rotative révocable.  
-`PlatformRole` : droit Monarque Group séparé des droits tenant.
+`PlatformRole` : droit de plateforme séparé des droits tenant.
 
 ## Organization
 

@@ -5,7 +5,7 @@
 Cette phase précède la Phase 10 et réalise la couche commerciale de la plateforme ; elle ne clôt **pas** la Phase 11 Control Plane globale.
 
 ## Objectif de livraison
-Un tenant s'inscrit sur CONNECT, achète un plan payant, paie, est activé selon droits, renouvelle au montant correct, obtient une facture de Monarque Group, peut changer de plan, ajouter/supprimer des capacités et résilier, y compris en cas de défaillance/rejeu fournisseur — le tout via API et sans frontend obligatoire.
+Un tenant s'inscrit sur CONNECT, achète un plan payant, paie, est activé selon droits, renouvelle au montant correct, obtient une facture d’abonnement SaaS, peut changer de plan, ajouter/supprimer des capacités et résilier, y compris en cas de défaillance/rejeu fournisseur — le tout via API et sans frontend obligatoire.
 
 ## Tranches PR ordonnées
 
@@ -44,7 +44,7 @@ Un tenant s'inscrit sur CONNECT, achète un plan payant, paie, est activé selon
 - Test canonique HTTP « CONNECT → quote BUSINESS mensuel → welcome 38,25 USD → paiement vérifié → permissions BUSINESS → mois 4 à 45 USD → renouvellement annuel 432 USD → add-on 10 USD/mois ou 120 USD/an → downgrade programmé → export après annulation ».
 - Tests ENTERPRISE 153 USD welcome / 1728 USD annuel récurrent, OPERATIONS 12,75 / 144, pas de tarifs persistés en EUR nouvelle V1. Rejouer webhooks, renouvellements, événements Outbox, litiges, paiement cross-tenant et refus d'out-of-plan.
 - Migrations base neuve et upgrade depuis 9.5 (mais aussi depuis baseline Phase 9 en chaîne), stress test concurrence et non-régression 1–9.
-- Exiger CI PR + post-fusion vertes, journal des décisions, Docs/93 mis à jour, preuves de clôture, documentation OpenAPI ; n'annoncer production possible qu'après revue conformité de factures de Monarque Group, provider opérationnel, observabilité, sauvegarde et rapprochement réellement prouvés.
+- Exiger CI PR + post-fusion vertes, journal des décisions, Docs/93 mis à jour, preuves de clôture, documentation OpenAPI ; n'annoncer production possible qu'après revue de conformité des factures d’abonnement SaaS, provider opérationnel, observabilité, sauvegarde et rapprochement réellement prouvés.
 
 ## Conditions de rejet
 Échec à toute gate Docs/92, défaut de signature fournisseur, double encaissement, prix client comme autorité, suppression de données sur résiliation, nouveau forfait imposé par effectif/secteur, accès plateforme aux données métier sans droit, migration destructrice non testée, publicité trompeuse ENTERPRISE.

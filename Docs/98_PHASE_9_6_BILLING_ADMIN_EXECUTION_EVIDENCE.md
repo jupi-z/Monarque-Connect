@@ -37,7 +37,7 @@ Les contrôles CI ont validé les migrations base vide et upgrade 9.5, les contr
 
 ## Décision de gate
 
-La livraison technique 9.6.1–9.6.5 est GO. Le lancement commercial automatique reste NO-GO tant qu'aucun provider live vérifié, mandat de paiement opérationnel, rapprochement de production, observabilité, sauvegarde et revue conformité des factures Monarque Group ne sont prouvés. Le provider `TEST` demeure réservé à `NODE_ENV=test` et ne constitue pas une preuve de mise en production.
+La livraison technique 9.6.1–9.6.5 est GO. Le lancement commercial automatique reste NO-GO tant qu'aucun provider live vérifié, mandat de paiement opérationnel, rapprochement de production, observabilité, sauvegarde et revue de conformité des factures SaaS ne sont prouvés. Le provider `TEST` demeure réservé à `NODE_ENV=test` et ne constitue pas une preuve de mise en production.
 
 ## Preuve de clôture opérationnelle du dépôt
 
