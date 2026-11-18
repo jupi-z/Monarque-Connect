@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, type AuditAction, type OpportunityStatus } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service.js';
@@ -32,9 +32,19 @@ export class OpportunityService {
     return { items, nextCursor: next ? this.encodeCursor({ createdAt: next.createdAt.toISOString(), id: next.id }) : null };
   }
 
-  async create(principal: AuthPrincipal, organizationId: string, input: CreateOpportunityDto): Promise<unknown> {
+  async create(principal: AuthPrincipal, organizationId: string, input: CreateOpportunityDto, rawKey?: string): Promise<unknown> {
     const context = await this.authorization.requireModule(principal, organizationId, 'CRM', 'crm:write');
+    const key = this.requireKey(rawKey);
     await this.authorization.assertEstablishment(context, input.establishmentId);
+    const normalized = {
+      establishmentId: input.establishmentId,
+      ...(input.partyId ? { partyId: input.partyId } : {}),
+      ...(input.networkInquiryId ? { networkInquiryId: input.networkInquiryId } : {}),
+      name: input.name.trim(),
+      ...(input.expectedValue !== undefined ? { expectedValue: input.expectedValue } : {}),
+      ...(input.currency ? { currency: input.currency } : {}),
+    };
+    const payloadHash = this.hash({ operation: 'CRM_OPPORTUNITY_CREATE', input: normalized });
     if (input.partyId) {
       const party = await this.prisma.businessParty.findFirst({ where: { id: input.partyId, organizationId, active: true }, select: { id: true } });
       if (!party) throw new NotFoundException('Business party not found');
@@ -46,37 +56,51 @@ export class OpportunityService {
     const event = eventContext?.requestId ? { requestId: eventContext.requestId, correlationId: eventContext.correlationId } : createRequestContext();
     try {
       return await this.prisma.$transaction(async (tx) => {
-        const opportunity = await tx.opportunity.create({ data: { id, organizationId, establishmentId: input.establishmentId, ...(input.partyId ? { partyId: input.partyId } : {}), ...(input.networkInquiryId ? { networkInquiryId: input.networkInquiryId } : {}), source: input.networkInquiryId ? 'NETWORK_INQUIRY' : 'DIRECT', name: input.name.trim(), ...(input.expectedValue !== undefined ? { expectedValue: input.expectedValue } : {}), ...(input.currency ? { currency: input.currency } : {}) }, select: this.select });
+        const replay = await this.findCommand(tx, organizationId, principal.userId, 'CRM_OPPORTUNITY_CREATE', key, payloadHash);
+        if (replay) return this.getForResponse(tx, organizationId, replay.resourceId);
+        const opportunity = await tx.opportunity.create({ data: { id, organizationId, establishmentId: normalized.establishmentId, ...(normalized.partyId ? { partyId: normalized.partyId } : {}), ...(normalized.networkInquiryId ? { networkInquiryId: normalized.networkInquiryId } : {}), source: normalized.networkInquiryId ? 'NETWORK_INQUIRY' : 'DIRECT', name: normalized.name, ...(normalized.expectedValue !== undefined ? { expectedValue: normalized.expectedValue } : {}), ...(normalized.currency ? { currency: normalized.currency } : {}) }, select: this.select });
+        await this.createCommand(tx, { organizationId, actorUserId: principal.userId, operation: 'CRM_OPPORTUNITY_CREATE', key, payloadHash, resourceId: id, establishmentId: opportunity.establishmentId });
         await this.recordMutation(tx, 'OPPORTUNITY_CREATED', 'crm.opportunity.created', principal, organizationId, input.establishmentId, id, event, { status: opportunity.status, source: opportunity.source });
         return this.serialize(opportunity);
       });
     } catch (error) {
+      if (this.isUnique(error)) return this.replay(principal, organizationId, 'CRM_OPPORTUNITY_CREATE', key, payloadHash);
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') throw new ConflictException('Opportunity establishment is invalid');
       throw error;
     }
   }
 
-  async transition(principal: AuthPrincipal, organizationId: string, opportunityId: string, input: TransitionOpportunityDto): Promise<unknown> {
+  async transition(principal: AuthPrincipal, organizationId: string, opportunityId: string, input: TransitionOpportunityDto, rawKey?: string): Promise<unknown> {
     const context = await this.authorization.requireModule(principal, organizationId, 'CRM', 'crm:write');
+    const key = this.requireKey(rawKey);
+    const payloadHash = this.hash({ operation: 'CRM_OPPORTUNITY_STATUS', opportunityId, status: input.status });
     const current = await this.prisma.opportunity.findFirst({ where: { id: opportunityId, organizationId }, select: { status: true, establishmentId: true } });
     if (!current) throw new NotFoundException();
     await this.authorization.assertEstablishment(context, current.establishmentId);
-    if (current.status === input.status) return this.getForResponse(organizationId, opportunityId);
-    if (current.status !== 'OPEN') throw new ConflictException(`Opportunity cannot transition from ${current.status} to ${input.status}`);
     const eventContext = currentEventContext();
     const event = eventContext?.requestId ? { requestId: eventContext.requestId, correlationId: eventContext.correlationId } : createRequestContext();
-    return this.prisma.$transaction(async (tx) => {
-      const changed = await tx.opportunity.updateMany({ where: { id: opportunityId, organizationId, status: current.status }, data: { status: input.status } });
-      if (changed.count === 0) {
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const replay = await this.findCommand(tx, organizationId, principal.userId, 'CRM_OPPORTUNITY_STATUS', key, payloadHash);
+        if (replay) return this.getForResponse(tx, organizationId, replay.resourceId);
         const latest = await tx.opportunity.findFirst({ where: { id: opportunityId, organizationId }, select: this.select });
         if (!latest) throw new NotFoundException();
-        if (latest.status === input.status) return this.serialize(latest);
-        throw new ConflictException('Opportunity was changed concurrently');
-      }
-      const opportunity = await tx.opportunity.findFirstOrThrow({ where: { id: opportunityId, organizationId }, select: this.select });
-      await this.recordMutation(tx, 'OPPORTUNITY_STATUS_CHANGED', 'crm.opportunity.status_changed', principal, organizationId, opportunity.establishmentId, opportunityId, event, { previousStatus: current.status, status: opportunity.status });
-      return this.serialize(opportunity);
-    });
+        if (latest.status === input.status) {
+          await this.createCommand(tx, { organizationId, actorUserId: principal.userId, operation: 'CRM_OPPORTUNITY_STATUS', key, payloadHash, resourceId: opportunityId, establishmentId: latest.establishmentId });
+          return this.serialize(latest);
+        }
+        if (latest.status !== 'OPEN') throw new ConflictException(`Opportunity cannot transition from ${latest.status} to ${input.status}`);
+        const changed = await tx.opportunity.updateMany({ where: { id: opportunityId, organizationId, status: latest.status }, data: { status: input.status } });
+        if (changed.count === 0) throw new ConflictException('Opportunity was changed concurrently');
+        const opportunity = await tx.opportunity.findFirstOrThrow({ where: { id: opportunityId, organizationId }, select: this.select });
+        await this.createCommand(tx, { organizationId, actorUserId: principal.userId, operation: 'CRM_OPPORTUNITY_STATUS', key, payloadHash, resourceId: opportunityId, establishmentId: opportunity.establishmentId });
+        await this.recordMutation(tx, 'OPPORTUNITY_STATUS_CHANGED', 'crm.opportunity.status_changed', principal, organizationId, opportunity.establishmentId, opportunityId, event, { previousStatus: latest.status, status: opportunity.status });
+        return this.serialize(opportunity);
+      });
+    } catch (error) {
+      if (this.isUnique(error)) return this.replay(principal, organizationId, 'CRM_OPPORTUNITY_STATUS', key, payloadHash);
+      throw error;
+    }
   }
 
   private async recordMutation(tx: Prisma.TransactionClient, action: AuditAction, eventType: string, principal: AuthPrincipal, organizationId: string, establishmentId: string, opportunityId: string, context: { requestId: string; correlationId: string }, payload: Record<string, unknown>): Promise<void> {
@@ -84,8 +108,8 @@ export class OpportunityService {
     await this.outbox.enqueue(tx, createDomainEvent({ eventType, eventVersion: 1, occurredAt: new Date().toISOString(), actor: { type: 'USER', id: principal.userId }, aggregate: { type: 'Opportunity', id: opportunityId }, organizationId, establishmentId, correlationId: context.correlationId, requestId: context.requestId, dataClassification: 'CONFIDENTIAL', purpose: 'crm-opportunity', payload }));
   }
 
-  private async getForResponse(organizationId: string, opportunityId: string): Promise<unknown> {
-    const opportunity = await this.prisma.opportunity.findFirst({ where: { id: opportunityId, organizationId }, select: this.select });
+  private async getForResponse(client: PrismaService | Prisma.TransactionClient, organizationId: string, opportunityId: string): Promise<unknown> {
+    const opportunity = await client.opportunity.findFirst({ where: { id: opportunityId, organizationId }, select: this.select });
     if (!opportunity) throw new NotFoundException();
     return this.serialize(opportunity);
   }
@@ -95,6 +119,33 @@ export class OpportunityService {
   private serialize(opportunity: { id: string; organizationId: string; establishmentId: string; partyId: string | null; networkInquiryId: string | null; status: OpportunityStatus; source: string; name: string; expectedValue: Prisma.Decimal | null; currency: string | null; active: boolean; createdAt: Date; updatedAt: Date }): unknown {
     return { ...opportunity, expectedValue: opportunity.expectedValue?.toString() ?? null, createdAt: opportunity.createdAt.toISOString(), updatedAt: opportunity.updatedAt.toISOString() };
   }
+
+  private async findCommand(tx: Prisma.TransactionClient, organizationId: string, actorUserId: string, operation: string, key: string, payloadHash: string): Promise<{ resourceId: string } | null> {
+    const command = await tx.phase8IdempotencyKey.findUnique({ where: { organizationId_actorUserId_operation_key: { organizationId, actorUserId, operation, key } }, select: { resourceId: true, payloadHash: true } });
+    if (!command) return null;
+    if (command.payloadHash !== payloadHash) throw new ConflictException('Idempotency-Key was already used with a different command');
+    return command;
+  }
+
+  private async createCommand(tx: Prisma.TransactionClient, input: { organizationId: string; actorUserId: string; operation: string; key: string; payloadHash: string; resourceId: string; establishmentId: string }): Promise<void> {
+    await tx.phase8IdempotencyKey.create({ data: { id: randomUUID(), resourceType: 'Opportunity', ...input } });
+  }
+
+  private async replay(principal: AuthPrincipal, organizationId: string, operation: string, key: string, payloadHash: string): Promise<unknown> {
+    const command = await this.prisma.phase8IdempotencyKey.findUnique({ where: { organizationId_actorUserId_operation_key: { organizationId, actorUserId: principal.userId, operation, key } }, select: { resourceId: true, payloadHash: true } });
+    if (!command || command.payloadHash !== payloadHash) throw new ConflictException('Idempotency-Key could not be replayed');
+    return this.getForResponse(this.prisma, organizationId, command.resourceId);
+  }
+
+  private requireKey(value?: string): string {
+    const key = value?.trim();
+    if (!key || key.length < 16 || key.length > 200 || /[\r\n]/.test(value ?? '')) throw new BadRequestException('Idempotency-Key is required and invalid');
+    return key;
+  }
+
+  private hash(value: unknown): string { return createHash('sha256').update(JSON.stringify(value)).digest('hex'); }
+
+  private isUnique(error: unknown): boolean { return error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002'; }
 
   private encodeCursor(cursor: OpportunityCursor): string { return Buffer.from(JSON.stringify(cursor), 'utf8').toString('base64url'); }
 
