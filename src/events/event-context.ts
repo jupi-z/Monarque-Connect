@@ -17,10 +17,10 @@ export function runWithEventContext<T>(context: EventContext, callback: () => T)
   return contextStorage.run(context, callback);
 }
 
-export function createRequestContext(): EventContext & { requestId: string } {
+export function createRequestContext(input: { requestId?: string; correlationId?: string } = {}): EventContext & { requestId: string } {
   return {
-    requestId: randomUUID(),
-    correlationId: randomUUID(),
+    requestId: input.requestId ?? randomUUID(),
+    correlationId: input.correlationId ?? randomUUID(),
   };
 }
 
