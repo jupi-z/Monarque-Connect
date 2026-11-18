@@ -2,7 +2,7 @@
 
 **Version de travail :** 18/11/2026
 
-**État :** `READY_FOR_FRONTEND_IMPLEMENTATION_WITH_LIMITS` — inventaire et validation C8 consignés dans [Docs/151](151_C8_RELEASE_INTEGRATION_PROOF.md). La connexion à des entreprises pilotes réelles reste conditionnée aux gates opérationnels indiqués ci-dessous.
+**État :** `READY_FOR_FRONTEND_IMPLEMENTATION_WITH_LIMITS` — inventaire et validation C8 consignés dans [Docs/151](151_C8_RELEASE_INTEGRATION_PROOF.md). Décision du propriétaire du 18/11/2026 : un pilote limité peut utiliser un seul environnement, sans staging distinct; l'absence de sauvegarde/restauration opérationnelle ne bloque pas à elle seule son déploiement. Ce choix accepte un risque de perte de données et ne constitue pas une preuve de récupération.
 
 **Référence OpenAPI canonique :** [`openapi/openapi.yaml`](../openapi/openapi.yaml), API `0.2.0`, préfixe `/api/v1`.
 
@@ -83,7 +83,7 @@ La création d'organisation attribue le plan CONNECT actif sans échéance, selo
 
 Ce n'est pas un workflow de « trial » commercial autonome : aucun endpoint public ne crée une souscription OPERATIONS/BUSINESS gratuite de 90 jours; aucun mécanisme ne convertit automatiquement le participant en payant. Pour respecter l'engagement du pilote, ne créer aucun checkout ni paiement, documenter les dates d'expiration des overrides, et retirer/renouveler les droits par décision explicite d'un administrateur. L'activation et la révocation doivent être vérifiées par les permissions et l'audit existants.
 
-Le pilote n'est prêt que si cette procédure manuelle est répétée d'abord en environnement synthétique et si les limites de chaque entreprise sont décidées. Le frontend ne doit jamais permettre à un participant de s'accorder un plan ou une prolongation.
+Avant d'accorder des droits réels, répéter la procédure d'override sur des données synthétiques et décider les modules/limites de chaque entreprise. Le frontend ne doit jamais permettre à un participant de s'accorder un plan ou une prolongation. Cette répétition vérifie l'attribution des droits; elle n'exige pas un environnement staging.
 
 ## 7. Données synthétiques
 
@@ -111,9 +111,11 @@ Chaque scénario de sécurité doit vérifier refus inter-tenant, établissement
 - Installer avec `npm ci`, générer Prisma, appliquer migrations, lancer `npm run start:dev`. Les scripts `test:unit`, `test:integration` et `test:e2e` utilisent des configurations et bases séparées; suivre `vitest.*.config.ts`.
 - Ne jamais connecter un test ou un outil de développement à une base de production.
 
-### Staging
+### Environnement pilote unique
 
-`staging` est décrit comme environnement cible dans les documents d'architecture, mais aucun endpoint, secret, déploiement, fournisseur de stockage durable, observabilité de production ou test de restauration d'un staging réel n'est prouvé dans cette passation. Les valeurs de `.env.example` sont des exemples seulement. Un responsable doit fournir et valider l'environnement, ses secrets, les sauvegardes et les contrôles d'accès avant toute recette staging.
+Aucun staging distinct n'est requis pour commencer le frontend ou pour un premier déploiement pilote limité. Le choix approuvé est d'utiliser un seul environnement de déploiement pour éprouver Connect en conditions réelles, lorsque l'exploitant le mettra à disposition. Aucun environnement réel, secret, stockage durable ni mécanisme opérationnel de sauvegarde/restauration n'est attesté par ce dossier; les valeurs de `.env.example` sont des exemples uniquement.
+
+La configuration et les essais de sauvegarde/restauration restent importants, mais sont différés selon les ressources disponibles et ne constituent pas un blocage absolu du déploiement pilote. Tant qu'ils ne sont pas exécutés sur l'environnement concerné, la récupération des données et documents est `NOT_VERIFIED`; aucune garantie RPO/RTO ne doit être annoncée. La décision d'avancer sans ces preuves accepte explicitement le risque de perte irréversible de données. Les secrets restent hors Git et les contrôles d'accès applicables au périmètre pilote restent obligatoires.
 
 ## 9. Capacités non livrées et gates
 
@@ -128,7 +130,7 @@ Chaque scénario de sécurité doit vérifier refus inter-tenant, établissement
 ## 10. Seuils de préparation
 
 - **Readiness technique :** contrats, code et CI peuvent soutenir l'implémentation d'un frontend sur les API livrées, dans leurs limites documentées.
-- **Pilote encadré :** exige un staging privé configuré, une procédure d'activation/révocation des overrides temporaires, sauvegarde/restauration éprouvée, supervision, responsables de support, validation des données et acceptation explicite des fonctions indisponibles.
-- **Ouverture commerciale générale :** NO-GO tant que PSP/rapprochement, fiscalité/homologation applicable, stockage et récupération de production, sécurité/opérations et contrôles réglementaires pertinents ne sont pas validés.
+- **Pilote limité :** peut démarrer dans un environnement unique sans staging distinct. La sauvegarde/restauration n'est pas un préalable absolu au déploiement selon la décision du propriétaire; elle reste `NOT_VERIFIED` jusqu'à un essai réel et le risque de perte de données est accepté. Les droits temporaires doivent être attribués/révoqués par un administrateur, les parcours utilisés doivent correspondre aux fonctions réellement livrées, et les fonctions indisponibles doivent être acceptées explicitement.
+- **Ouverture commerciale générale :** elle reste soumise aux gates PSP/rapprochement, fiscalité/homologation applicable, stockage requis par les fonctions effectivement vendues, sécurité et contrôles réglementaires. Une preuve de sauvegarde/restauration n'est pas un bloqueur absolu de déploiement selon la décision du propriétaire; son absence reste un risque accepté et ne permet aucune garantie de récupération.
 
-Ce dossier n'autorise aucun déploiement, paiement, offre nouvelle ou conversion automatique.
+Ce dossier ne déclenche aucun déploiement et n'autorise ni paiement ni conversion automatique. Il documente la décision d'exploitation du propriétaire; le déploiement reste une action séparée.

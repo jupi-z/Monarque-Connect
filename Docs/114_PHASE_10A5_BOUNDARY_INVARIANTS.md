@@ -91,6 +91,8 @@ La vérification de la baseline et les écarts du code avant migration sont cons
 
 **Avant Phase 12 / release** : tests A/B, E1/E2, BUYER C1/C2, staff, POS multi-caissier, doubles retries, remboursements, offline indéterminé, PSP signé, restore, charge, anciens SDK, stockage réel et critères pays. RPO ≤15 minutes et RTO ≤4 heures sont des objectifs d'ingénierie, pas des garanties actuelles. Les gates juridiques externes restent `BLOCKED_EXTERNAL` sans être renommés `PASS`.
 
+**Décision d'exploitation du propriétaire — 18/11/2026 :** pour un premier pilote limité de Monarque Connect, un environnement unique peut être utilisé sans staging séparé. L'absence de sauvegardes/restauration opérationnelles n'est pas un blocage absolu de déploiement pour ce pilote; leur mise en place et leur essai restent différés selon les ressources. Cela constitue une acceptation explicite du risque de perte, pas une preuve de résilience ni une modification des objectifs RPO/RTO. Les gates applicables aux fonctions utilisées (notamment sécurité d'accès, isolation tenant et conformité correspondant aux documents émis) demeurent distincts.
+
 ## B-09 — Matrice minimale de preuve avant fermeture
 
 | Axe | Tests et preuve nécessaires |
