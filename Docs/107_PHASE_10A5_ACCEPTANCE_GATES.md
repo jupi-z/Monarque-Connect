@@ -1,6 +1,6 @@
 # Matrice de recette 10A.5 — critères de fermeture
 
-**État vérifié le 17/11/2026 :** C6 est `DONE` et l’issue #212 est fermée; CI post-fusion #43870092138 est verte sur `main@599d31d15d57355fecc45c5b352c4b98b15f4e88`. C7 est `IN_PROGRESS` au lot C7.1; son contrat normatif est [Docs/141](141_C7_PUBLIC_MERCHANT_API_CONTRACT.md). Les gates opérationnels et externes sans lien avec la façade restent distincts.
+**État vérifié le 18/11/2026 :** C0–C7 sont `DONE`; les preuves C7 demeurent dans [Docs/142](142_C7_CLOSURE_EVIDENCE.md) et sa maintenance n'a pas rouvert cette phase. C8 est `IN_PROGRESS`, ouvert depuis `main@ba5bb0ca1e4c1045c1bb33ad3314ca9ad74f2792`, dont la CI post-fusion [#44218014903](https://github.com/jupi-z/Monarque-Connect/actions/runs/44218014903) est réussie. Les statuts G-01 à G-14 sont évalués dans [Docs/151](151_C8_RELEASE_INTEGRATION_PROOF.md) à partir de preuves antérieures et des validations C8; `PARTIAL`, `NOT_RUN` et `EXTERNAL_PENDING` ne valent pas `PASS`. Le dossier de passation frontend se trouve dans [Docs/150](150_C8_BACKEND_TO_FRONTEND_PILOT_HANDOFF.md). Les gates commerciaux, juridiques et opérationnels réels restent distincts.
 
 **Addendum C6 intermédiaire du 16/11/2026 (remplacé par l’addendum de clôture ci-dessus) :** C6.1 et C6.2 étaient fusionnés; C6.3 était alors en cours. Son état final et les preuves se trouvent dans [Docs/140](140_C6_CLOSURE_EVIDENCE.md).
 
