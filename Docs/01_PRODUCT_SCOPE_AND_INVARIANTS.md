@@ -45,7 +45,7 @@ Plans, modules, entitlements, quotas, provisioning logique, statut tenant, suppo
 - messagerie inter-entreprises ;
 - KPI et alertes opérationnelles ;
 - export/portabilité des données principales ;
-- console plateforme Monarque Group.
+- console d’administration de la plateforme.
 
 ## Hors périmètre MVP
 

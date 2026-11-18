@@ -25,7 +25,7 @@ The following gates are required for `staging` and `production`:
 3. `reconciliationVerified`: a production-like reconciliation run proves provider transactions, BillingPayment, invoices and reversals agree.
 4. `observabilityVerified`: logs, metrics, alerts and incident ownership are configured without payment secrets or message contents.
 5. `backupRestoreVerified`: a database backup and restore drill completed successfully for the release environment.
-6. `complianceVerified`: the responsible reviewer approved the Monarque Group invoice/data treatment for the intended deployment; no legal or tax conclusion is inferred by this document.
+6. `complianceVerified`: the responsible reviewer approved the SaaS invoice and data treatment for the intended deployment; no legal or tax conclusion is inferred by this document.
 
 The evidence manifest must also include the target environment, provider name, observation timestamp, expiry timestamp and non-sensitive evidence references. Expired or environment-mismatched evidence fails closed.
 

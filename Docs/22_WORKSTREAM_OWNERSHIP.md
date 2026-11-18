@@ -1,6 +1,6 @@
 # 22 — Répartition des workstreams
 
-**Portée :** « owner » désigne ici le responsable opérationnel du workstream, pas le titulaire de droits d’auteur. La titularité déclarée, les preuves Git limitées et les droits d’exploitation envisagés sont séparés dans [Docs/143](143_ADR_040_PERSONAL_IP_AND_COMMERCIAL_LICENSE.md) et [Docs/145](145_IP_RIGHTS_AND_CREATION_EVIDENCE.md).
+**Portée :** « owner » désigne ici le responsable opérationnel du workstream, pas le titulaire de droits d’auteur. Les notices propriétaires et les documents d’exploitation sont maintenus séparément dans le dépôt privé Ameno-IP-Vault.
 
 ## Backend/API
 
@@ -26,7 +26,7 @@ Attendus initiaux :
 - premiers écrans alignés sur les contrats de Phase 1/2.
 
 ### B — Platform Admin Client
-Console interne Monarque Group pour tenants, plans, entitlements, quotas, support et santé opérationnelle. Dépôt séparé.
+Console interne de plateforme pour tenants, plans, entitlements, quotas, support et santé opérationnelle. Dépôt séparé.
 
 ### C — Design System / UX implementation
 Design tokens, composants et UX commune aux clients.

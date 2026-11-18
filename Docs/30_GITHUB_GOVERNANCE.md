@@ -2,7 +2,7 @@
 
 ## Repository
 
-Privé selon la décision du créateur confirmée le 14/11/2026; cette mission ne modifie pas la visibilité. La confidentialité du dépôt ne détermine pas la titularité des droits. La notice `LICENSE` rapporte la déclaration de **Ameno Kizele Mwine**, dont l’identité et la capacité restent à vérifier par conseil; elle n’accorde aucune licence open source. Voir [Docs/143](143_ADR_040_PERSONAL_IP_AND_COMMERCIAL_LICENSE.md). Le projet de licence avec MonarQue Group S.A.S. [Docs/144](144_DRAFT_EXCLUSIVE_COMMERCIAL_EXPLOITATION_LICENSE.md) est non signé et sans effet avant complétion, approbations et signatures.
+Dépôt privé selon la décision de gouvernance en vigueur; cette mission ne modifie pas sa visibilité. La confidentialité du dépôt est distincte de la propriété intellectuelle. La notice identifie Ameno Kizele Mwine comme titulaire des créations originales et n’accorde aucune licence open source. Les dossiers de propriété et d’exploitation sont centralisés dans le dépôt privé Ameno-IP-Vault. L’accès au dépôt ne confère aucun droit de réutilisation.
 
 ## Main — politique de travail et état serveur
 

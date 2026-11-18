@@ -24,7 +24,7 @@ Le backend matérialise quatre plans fonctionnels dans un seul déploiement modu
 - **Network** : identité publique économique et interactions B2B ;
 - **Business OS** : opérations internes ;
 - **Intelligence** : métriques, projections et alertes ;
-- **Control Plane** : administration SaaS Monarque Group.
+- **Control Plane** : administration des opérations SaaS.
 
 Ces plans sont séparés par frontières de modules, permissions et contrats, sans imposer des microservices.
 

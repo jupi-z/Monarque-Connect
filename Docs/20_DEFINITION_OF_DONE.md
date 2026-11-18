@@ -41,7 +41,7 @@ Le MVP n'est terminé que lorsque :
 - [ ] checkout/activation uniquement après paiement confirmé ; pas de double activation ni double débit sur replays
 - [ ] résiliation et downgrade conservent les données et l'export, dunning/audit vérifiés
 - [ ] clôture séparée des Phases 9.5 et 9.6 avec preuves Docs/92, CI GitHub PR puis post-fusion
-- [ ] revue des exigences juridiques de vente et de facturation de Monarque Group avant lancement commercial
+- [ ] revue des exigences juridiques de vente et de facturation des abonnements SaaS avant lancement commercial
 
 ## Produit à quatre piliers
 
