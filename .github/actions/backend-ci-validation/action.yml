@@ -75,7 +75,6 @@ runs:
       shell: bash
       run: |
         SAFE_SUFFIX="${{ inputs.ci-resource-suffix }}"
-        SAFE_SUFFIX="${SAFE_SUFFIX//-/_}"
         DOCUMENT_S3_EPHEMERAL=true \
         DOCUMENT_S3_BUCKET="c8-readiness-${SAFE_SUFFIX}" \
         DOCUMENT_S3_REGION=us-east-1 \
