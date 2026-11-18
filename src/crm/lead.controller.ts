@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Headers, HttpCode, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '../auth/auth.guard.js';
 import { CurrentPrincipal } from '../auth/auth.decorators.js';
 import type { AuthPrincipal } from '../auth/auth.types.js';
@@ -13,8 +13,11 @@ export class LeadController {
   @Get()
   async list(@CurrentPrincipal() principal: AuthPrincipal, @Param() params: OrganizationLeadParams, @Query() query: LeadListQuery): Promise<unknown> { return this.leads.list(principal, params.organizationId, query); }
 
+  @Get(':leadId')
+  async get(@CurrentPrincipal() principal: AuthPrincipal, @Param() params: LeadParams): Promise<unknown> { return this.leads.get(principal, params.organizationId, params.leadId); }
+
   @Post()
-  async create(@CurrentPrincipal() principal: AuthPrincipal, @Param() params: OrganizationLeadParams, @Body() input: CreateLeadDto): Promise<unknown> { return this.leads.create(principal, params.organizationId, input); }
+  async create(@CurrentPrincipal() principal: AuthPrincipal, @Param() params: OrganizationLeadParams, @Headers('idempotency-key') idempotencyKey: string | undefined, @Body() input: CreateLeadDto): Promise<unknown> { return this.leads.create(principal, params.organizationId, input, idempotencyKey); }
 
   @Post(':leadId/status')
   @HttpCode(200)

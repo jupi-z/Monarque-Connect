@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, type AuditAction, type LeadStatus } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service.js';
@@ -35,27 +35,50 @@ export class LeadService {
     return { items, nextCursor: next ? this.encodeCursor({ createdAt: next.createdAt.toISOString(), id: next.id }) : null };
   }
 
-  async create(principal: AuthPrincipal, organizationId: string, input: CreateLeadDto): Promise<unknown> {
+  async get(principal: AuthPrincipal, organizationId: string, leadId: string): Promise<unknown> {
+    await this.authorization.requireModule(principal, organizationId, 'CRM', 'crm:read');
+    return this.getForResponse(this.prisma, organizationId, leadId);
+  }
+
+  async create(principal: AuthPrincipal, organizationId: string, input: CreateLeadDto, rawKey?: string): Promise<unknown> {
     await this.authorization.requireModule(principal, organizationId, 'CRM', 'crm:write');
+    const key = this.requireKey(rawKey);
+    const normalized = {
+      displayName: input.displayName.trim(),
+      ...(input.email !== undefined ? { email: input.email.trim().toLowerCase() } : {}),
+      ...(input.phone !== undefined ? { phone: input.phone.trim() } : {}),
+      ...(input.notes !== undefined ? { notes: input.notes.trim() } : {}),
+      ...(input.partyId !== undefined ? { partyId: input.partyId } : {}),
+      ...(input.networkInquiryId !== undefined ? { networkInquiryId: input.networkInquiryId } : {}),
+    };
+    const payloadHash = this.hash({ operation: 'CRM_LEAD_CREATE', input: normalized });
     if (input.partyId) {
       const party = await this.prisma.businessParty.findFirst({ where: { id: input.partyId, organizationId, active: true }, select: { id: true } });
       if (!party) throw new NotFoundException('Business party not found');
     }
-    const id = randomUUID();
     const eventContext = currentEventContext();
     const context = eventContext?.requestId ? { requestId: eventContext.requestId, correlationId: eventContext.correlationId } : createRequestContext();
-    return this.prisma.$transaction(async (tx) => {
-      const lead = await tx.lead.create({ data: { id, organizationId, ...(input.partyId ? { partyId: input.partyId } : {}), ...(input.networkInquiryId ? { networkInquiryId: input.networkInquiryId } : {}), source: input.networkInquiryId ? 'NETWORK_INQUIRY' : 'DIRECT', displayName: input.displayName.trim(), ...(input.email !== undefined ? { email: input.email.trim().toLowerCase() } : {}), ...(input.phone !== undefined ? { phone: input.phone.trim() } : {}), ...(input.notes !== undefined ? { notes: input.notes.trim() } : {}) }, select: this.select });
-      await this.recordMutation(tx, 'LEAD_CREATED', 'crm.lead.created', principal, organizationId, id, context, { status: lead.status, source: lead.source });
-      return this.serialize(lead);
-    });
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const replay = await this.findCommand(tx, organizationId, principal.userId, key, payloadHash);
+        if (replay) return this.getForResponse(tx, organizationId, replay.resourceId);
+        const id = randomUUID();
+        const lead = await tx.lead.create({ data: { id, organizationId, ...(normalized.partyId ? { partyId: normalized.partyId } : {}), ...(normalized.networkInquiryId ? { networkInquiryId: normalized.networkInquiryId } : {}), source: normalized.networkInquiryId ? 'NETWORK_INQUIRY' : 'DIRECT', displayName: normalized.displayName, ...(normalized.email !== undefined ? { email: normalized.email } : {}), ...(normalized.phone !== undefined ? { phone: normalized.phone } : {}), ...(normalized.notes !== undefined ? { notes: normalized.notes } : {}) }, select: this.select });
+        await this.createCommand(tx, { organizationId, actorUserId: principal.userId, operation: 'CRM_LEAD_CREATE', key, payloadHash, resourceId: id });
+        await this.recordMutation(tx, 'LEAD_CREATED', 'crm.lead.created', principal, organizationId, id, context, { status: lead.status, source: lead.source });
+        return this.serialize(lead);
+      });
+    } catch (error) {
+      if (this.isUnique(error)) return this.replay(principal, organizationId, key, payloadHash);
+      throw error;
+    }
   }
 
   async transition(principal: AuthPrincipal, organizationId: string, leadId: string, input: TransitionLeadDto): Promise<unknown> {
     await this.authorization.requireModule(principal, organizationId, 'CRM', 'crm:write');
     const current = await this.prisma.lead.findFirst({ where: { id: leadId, organizationId }, select: { status: true } });
     if (!current) throw new NotFoundException();
-    if (current.status === input.status) return this.getForResponse(organizationId, leadId);
+    if (current.status === input.status) return this.getForResponse(this.prisma, organizationId, leadId);
     if (!this.isAllowedTransition(current.status, input.status)) throw new BadRequestException(`Lead cannot transition from ${current.status} to ${input.status}`);
     const eventContext = currentEventContext();
     const context = eventContext?.requestId ? { requestId: eventContext.requestId, correlationId: eventContext.correlationId } : createRequestContext();
@@ -78,11 +101,38 @@ export class LeadService {
     await this.outbox.enqueue(tx, createDomainEvent({ eventType, eventVersion: 1, occurredAt: new Date().toISOString(), actor: { type: 'USER', id: principal.userId }, aggregate: { type: 'Lead', id: leadId }, organizationId, correlationId: context.correlationId, requestId: context.requestId, dataClassification: 'CONFIDENTIAL', purpose: 'crm-lead', payload }));
   }
 
-  private async getForResponse(organizationId: string, leadId: string): Promise<unknown> {
-    const lead = await this.prisma.lead.findFirst({ where: { id: leadId, organizationId }, select: this.select });
+  private async getForResponse(client: PrismaService | Prisma.TransactionClient, organizationId: string, leadId: string): Promise<unknown> {
+    const lead = await client.lead.findFirst({ where: { id: leadId, organizationId, active: true }, select: this.select });
     if (!lead) throw new NotFoundException();
     return this.serialize(lead);
   }
+
+  private async findCommand(tx: Prisma.TransactionClient, organizationId: string, actorUserId: string, key: string, payloadHash: string): Promise<{ resourceId: string } | null> {
+    const command = await tx.phase8IdempotencyKey.findUnique({ where: { organizationId_actorUserId_operation_key: { organizationId, actorUserId, operation: 'CRM_LEAD_CREATE', key } }, select: { resourceId: true, payloadHash: true } });
+    if (!command) return null;
+    if (command.payloadHash !== payloadHash) throw new ConflictException('Idempotency-Key was already used with a different command');
+    return command;
+  }
+
+  private async createCommand(tx: Prisma.TransactionClient, input: { organizationId: string; actorUserId: string; operation: string; key: string; payloadHash: string; resourceId: string }): Promise<void> {
+    await tx.phase8IdempotencyKey.create({ data: { id: randomUUID(), resourceType: 'Lead', ...input } });
+  }
+
+  private async replay(principal: AuthPrincipal, organizationId: string, key: string, payloadHash: string): Promise<unknown> {
+    const command = await this.prisma.phase8IdempotencyKey.findUnique({ where: { organizationId_actorUserId_operation_key: { organizationId, actorUserId: principal.userId, operation: 'CRM_LEAD_CREATE', key } }, select: { resourceId: true, payloadHash: true } });
+    if (!command || command.payloadHash !== payloadHash) throw new ConflictException('Idempotency-Key could not be replayed');
+    return this.getForResponse(this.prisma, organizationId, command.resourceId);
+  }
+
+  private requireKey(value?: string): string {
+    const key = value?.trim();
+    if (!key || key.length < 16 || key.length > 200 || /[\r\n]/.test(value ?? '')) throw new BadRequestException('Idempotency-Key is required and invalid');
+    return key;
+  }
+
+  private hash(value: unknown): string { return createHash('sha256').update(JSON.stringify(value)).digest('hex'); }
+
+  private isUnique(error: unknown): boolean { return error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002'; }
 
   private isAllowedTransition(current: LeadStatus, next: string): boolean {
     return (current === 'NEW' && (next === 'QUALIFIED' || next === 'DISMISSED')) || (current === 'QUALIFIED' && (next === 'CONVERTED' || next === 'DISMISSED'));

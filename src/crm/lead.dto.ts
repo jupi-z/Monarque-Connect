@@ -23,11 +23,13 @@ export class CreateLeadDto {
   networkInquiryId?: string;
 
   @IsString()
+  @Transform(({ value }: { value: unknown }) => typeof value === 'string' ? value.trim() : value)
   @MinLength(1)
   @MaxLength(160)
   displayName!: string;
 
   @IsOptional()
+  @Transform(({ value }: { value: unknown }) => typeof value === 'string' ? value.trim() : value)
   @IsEmail()
   email?: string;
 
