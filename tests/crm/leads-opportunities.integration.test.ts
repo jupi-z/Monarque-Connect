@@ -147,8 +147,8 @@ describe('CRM leads and opportunities', () => {
       request(serverOf(app)).post(route).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', key).send({ displayName: 'Concurrent prospect' }),
     ]);
     expect(responses.map((response) => response.status)).toEqual([201, 201]);
-    expect(bodyOf<{ id: string }>(responses[0]!)).toMatchObject({ id: bodyOf<{ id: string }>(responses[1]!).id });
-    const id = bodyOf<{ id: string }>(responses[0]!).id;
+    expect(bodyOf<{ id: string }>(responses[0])).toMatchObject({ id: bodyOf<{ id: string }>(responses[1]).id });
+    const id = bodyOf<{ id: string }>(responses[0]).id;
     await expect(prisma.lead.count({ where: { organizationId } })).resolves.toBe(existingLeads + 1);
     await expect(prisma.auditEvent.count({ where: { organizationId, targetType: 'Lead', targetId: id, action: 'LEAD_CREATED' } })).resolves.toBe(1);
     await expect(prisma.outboxEvent.count({ where: { organizationId, aggregateType: 'Lead', aggregateId: id, eventType: 'crm.lead.created' } })).resolves.toBe(1);
