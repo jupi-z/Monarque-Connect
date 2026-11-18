@@ -71,6 +71,18 @@ runs:
     - name: Install dependencies
       shell: bash
       run: npm ci
+    - name: Verify isolated document storage round-trip preflight
+      shell: bash
+      run: |
+        SAFE_SUFFIX="${{ inputs.ci-resource-suffix }}"
+        DOCUMENT_S3_EPHEMERAL=true \
+        DOCUMENT_S3_BUCKET="c8-readiness-${SAFE_SUFFIX}" \
+        DOCUMENT_S3_REGION=us-east-1 \
+        DOCUMENT_S3_ENDPOINT="$C5_S3_ENDPOINT" \
+        DOCUMENT_S3_ACCESS_KEY_ID="$C5_S3_ACCESS_KEY_ID" \
+        DOCUMENT_S3_SECRET_ACCESS_KEY="$C5_S3_SECRET_ACCESS_KEY" \
+        DOCUMENT_UPLOAD_TOKEN_SECRET=ci-only-document-upload-token-secret-32-bytes \
+        npm run documents:storage:preflight
     - name: Verify third-party SBOM matches the locked dependency graph
       shell: bash
       run: npm run sbom:validate
