@@ -9,6 +9,7 @@ import { createDomainEvent } from '../events/domain-event.factory.js';
 import { createRequestContext, currentEventContext } from '../events/event-context.js';
 import { addBillingPeriod, billingPeriodKey } from './billing-period.js';
 import type { ScheduleBillingChangeDto } from './billing.dto.js';
+import { assertCommercialBillingEnabled } from './billing-mode.js';
 
 const dunningGraceMs = 7 * 24 * 60 * 60 * 1000;
 const LEGACY_PRODUCT_CODE = 'MONARQUE_CONNECT' as const;
@@ -52,6 +53,7 @@ export class BillingLifecycleService {
   }
 
   async scheduleChange(principal: AuthPrincipal, organizationId: string, termId: string, input: ScheduleBillingChangeDto, rawIdempotencyKey?: string): Promise<unknown> {
+    assertCommercialBillingEnabled();
     const context = await this.authorization.requireMembership(principal, organizationId);
     this.authorization.assertPermission(context, 'billing:write');
     const idempotencyKey = this.requireIdempotencyKey(rawIdempotencyKey);
@@ -81,6 +83,7 @@ export class BillingLifecycleService {
   }
 
   async cancelScheduledChange(principal: AuthPrincipal, organizationId: string, changeId: string): Promise<unknown> {
+    assertCommercialBillingEnabled();
     const context = await this.authorization.requireMembership(principal, organizationId);
     this.authorization.assertPermission(context, 'billing:write');
     const eventContext = currentEventContext() ?? createRequestContext();
@@ -101,6 +104,7 @@ export class BillingLifecycleService {
   }
 
   async renewDueTerms(at = new Date(), limit = 100, provider?: 'TEST'): Promise<{ invoicesIssued: number; paymentAttemptsCreated: number }> {
+    assertCommercialBillingEnabled();
     if (provider && (provider !== 'TEST' || process.env.NODE_ENV !== 'test')) throw new ConflictException('The requested billing provider is not enabled');
     await this.applyScheduledChanges(at, limit, provider);
     const due = await this.prisma.billingSubscriptionTerm.findMany({ where: { productCode: LEGACY_PRODUCT_CODE, status: 'ACTIVE', nextRenewalAt: { lte: at } }, orderBy: [{ nextRenewalAt: 'asc' }, { createdAt: 'asc' }], take: limit, select: { id: true } });
@@ -115,6 +119,7 @@ export class BillingLifecycleService {
   }
 
   async runDunning(at = new Date(), limit = 100): Promise<{ pastDue: number; suspended: number }> {
+    assertCommercialBillingEnabled();
     const candidates = await this.prisma.billingInvoice.findMany({ where: { status: 'OPEN', dueAt: { lte: at }, subscriptionTerm: { productCode: LEGACY_PRODUCT_CODE } }, orderBy: [{ dueAt: 'asc' }, { issuedAt: 'asc' }], take: limit, select: { id: true } });
     let pastDue = 0;
     let suspended = 0;

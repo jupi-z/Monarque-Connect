@@ -96,6 +96,16 @@ describe('validateEnvironment', () => {
     expect(() => validateEnvironment({ NODE_ENV: 'staging', DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/test' })).toThrow(/operational preflight/);
   });
 
+  it('accepts an explicitly free pilot without commercial billing evidence', () => {
+    expect(validateEnvironment({
+      NODE_ENV: 'staging',
+      PILOT_FREE_MODE: 'true',
+      DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/test',
+      FAIRSCALE_BILLING_PROVIDER: 'DISABLED',
+      FAIRSCALE_BILLING_LIVE_ENABLED: 'false',
+    })).toMatchObject({ PILOT_FREE_MODE: true, FAIRSCALE_BILLING_LIVE_ENABLED: false });
+  });
+
   it('accepts staging only with matching, unexpired evidence for every external gate', () => {
     const directory = mkdtempSync(join(tmpdir(), 'monarque-environment-'));
     const evidencePath = join(directory, 'evidence.json');
