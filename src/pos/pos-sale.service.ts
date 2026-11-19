@@ -82,6 +82,13 @@ export class PosSaleService {
       ? [query.establishmentId]
       : context.scopeMode === 'SELECTED_ESTABLISHMENTS' ? Array.from(context.establishmentIds) : undefined;
     const cursor = query.cursor ? this.decodeReadCursor(query.cursor, organizationId, productCode, query.establishmentId, query.refundStatus, search) : undefined;
+    const disjunctiveFilters: Prisma.PosSaleWhereInput[] = [];
+    if (search) {
+      disjunctiveFilters.push({ OR: [{ salesOrder: { number: { contains: search, mode: 'insensitive' } } }, { invoice: { number: { contains: search, mode: 'insensitive' } } }] });
+    }
+    if (cursor) {
+      disjunctiveFilters.push({ OR: [{ confirmedAt: { lt: new Date(cursor.confirmedAt) } }, { confirmedAt: new Date(cursor.confirmedAt), id: { lt: cursor.id } }] });
+    }
     const rows = await this.prisma.posSale.findMany({
       where: {
         organizationId,
@@ -89,8 +96,7 @@ export class PosSaleService {
         ...(establishmentIds ? { establishmentId: { in: establishmentIds } } : {}),
         ...(query.refundStatus === 'ELIGIBLE' ? { refunds: { none: {} }, cashPaymentMovement: { isNot: null }, amountApplied: { gt: 0 }, lines: { some: {} } } : {}),
         ...(query.refundStatus === 'REFUNDED' ? { refunds: { some: {} } } : {}),
-        ...(search ? { OR: [{ salesOrder: { number: { contains: search, mode: 'insensitive' } } }, { invoice: { number: { contains: search, mode: 'insensitive' } } }] } : {}),
-        ...(cursor ? { OR: [{ confirmedAt: { lt: new Date(cursor.confirmedAt) } }, { confirmedAt: new Date(cursor.confirmedAt), id: { lt: cursor.id } }] } : {}),
+        ...(disjunctiveFilters.length ? { AND: disjunctiveFilters } : {}),
       },
       orderBy: [{ confirmedAt: 'desc' }, { id: 'desc' }],
       take: (query.limit ?? 20) + 1,
