@@ -110,6 +110,36 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+  /organizations/{organizationId}/pos/sales:
+    parameters:
+      - $ref: '#/components/parameters/OrganizationId'
+    get:
+      operationId: listPosSales
+      x-runtime-status: implemented
+      x-required-permission: pos:reports:read
+      x-required-module: CASH
+      parameters:
+        - name: productCode
+          in: query
+          required: true
+          schema: { type: string, minLength: 2, maxLength: 64, pattern: '^[A-Z][A-Z0-9_]{1,63}$' }
+        - name: establishmentId
+          in: query
+          schema: { type: string, format: uuid }
+        - name: refundStatus
+          in: query
+          schema: { type: string, enum: [ELIGIBLE, REFUNDED] }
+        - name: cursor
+          in: query
+          schema: { type: string, maxLength: 2048 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200': { description: Authorized POS sale provenance, content: { application/json: { schema: { $ref: '#/components/schemas/PosSalePage' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /organizations/{organizationId}/pos/sales/confirm:
     parameters:
       - $ref: '#/components/parameters/OrganizationId'
@@ -266,6 +296,9 @@ paths:
         schema: { type: string, format: uuid }
     get:
       operationId: getPosSale
+      x-runtime-status: implemented
+      x-required-permission: pos:reports:read
+      x-required-module: CASH
       responses:
         '200':
           description: POS provenance and canonical financial references.
@@ -419,6 +452,56 @@ components:
         expectedAmount: { type: [string, 'null'] }
         countedAmount: { type: [string, 'null'] }
         varianceAmount: { type: [string, 'null'] }
+    PosSaleLineRead:
+      type: object
+      additionalProperties: false
+      required: [id, lineIndex, descriptionSnapshot, quantity, unitSnapshot, inventoryMovementId, restockEligible]
+      properties:
+        id: { type: string, format: uuid }
+        lineIndex: { type: integer, minimum: 0 }
+        descriptionSnapshot: { type: string }
+        quantity: { type: string }
+        unitSnapshot: { type: string }
+        inventoryMovementId: { type: [string, 'null'], format: uuid }
+        restockEligible: { type: boolean }
+    PosSaleRead:
+      type: object
+      additionalProperties: false
+      required: [id, status, organizationId, establishmentId, productCode, terminalId, cashSessionId, salesOrderId, salesOrderNumber, invoiceId, invoiceNumber, paymentRecordId, cashMovementId, posSaleLineIds, lines, currency, amountNet, amountTax, amountDue, amountTendered, amountApplied, changeDue, confirmedAt, refundStatus, refundId, refundedAt]
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [CONFIRMED] }
+        organizationId: { type: string, format: uuid }
+        establishmentId: { type: string, format: uuid }
+        productCode: { type: string }
+        terminalId: { type: string, format: uuid }
+        cashSessionId: { type: string, format: uuid }
+        salesOrderId: { type: string, format: uuid }
+        salesOrderNumber: { type: string }
+        invoiceId: { type: string, format: uuid }
+        invoiceNumber: { type: string }
+        paymentRecordId: { type: string, format: uuid }
+        cashMovementId: { type: [string, 'null'], format: uuid }
+        posSaleLineIds: { type: array, items: { type: string, format: uuid } }
+        lines: { type: array, items: { $ref: '#/components/schemas/PosSaleLineRead' } }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        amountNet: { type: string }
+        amountTax: { type: string }
+        amountDue: { type: string }
+        amountTendered: { type: string }
+        amountApplied: { type: string }
+        changeDue: { type: string }
+        confirmedAt: { type: string, format: date-time }
+        refundStatus: { type: string, enum: [ELIGIBLE, REFUNDED, NOT_ELIGIBLE] }
+        refundId: { type: [string, 'null'], format: uuid }
+        refundedAt: { type: [string, 'null'], format: date-time }
+    PosSalePage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/PosSaleRead' } }
+        nextCursor: { type: [string, 'null'] }
     PosSaleResult:
       type: object
       required: [id, productCode, status, salesOrderId, invoiceId, paymentRecordId, cashMovementId, currency, amountDue, amountTendered, changeDue]
