@@ -176,6 +176,17 @@ describe('Phase 7 Operations OpenAPI contract', () => {
     expect(requiredSchema(schemas, 'ReconcileInventoryRequest').required).toEqual(expect.arrayContaining(['establishmentId', 'warehouseId', 'itemId', 'observedQuantity']));
   });
 
+  it('matches the transfer response emitted by the Inventory service', async () => {
+    const spec = await loadSpec();
+    const transfer = requiredSchema(spec.components.schemas, 'InventoryTransfer');
+    expect(transfer.required).toEqual(['transferId', 'outgoing', 'incoming']);
+    for (const side of ['outgoing', 'incoming']) {
+      const leg = requiredProperty(transfer, side);
+      expect(leg.required).toEqual(['id', 'warehouseId', 'quantityDelta']);
+      expect(requiredProperty(leg, 'quantityDelta').$ref).toBe('#/components/schemas/OperationsQuantity');
+    }
+  });
+
   it('keeps the old stock movement contract only as an explicit deprecated alias', async () => {
     const spec = await loadSpec();
     const path = spec.paths['/organizations/{organizationId}/stock-movements'];

@@ -6830,17 +6830,25 @@ components:
     InventoryTransfer:
       type: object
       additionalProperties: false
-      required: [id, organizationId, establishmentId, itemId, quantity, sourceWarehouseId, destinationWarehouseId, movements, createdAt]
+      required: [transferId, outgoing, incoming]
       properties:
-        id: { type: string, format: uuid }
-        organizationId: { type: string, format: uuid }
-        establishmentId: { type: string, format: uuid }
-        itemId: { type: string, format: uuid }
-        quantity: { $ref: "#/components/schemas/OperationsQuantity" }
-        sourceWarehouseId: { type: string, format: uuid }
-        destinationWarehouseId: { type: string, format: uuid }
-        movements: { type: array, minItems: 2, maxItems: 2, items: { $ref: "#/components/schemas/InventoryMovement" } }
-        createdAt: { type: string, format: date-time }
+        transferId: { type: string, format: uuid }
+        outgoing:
+          type: object
+          additionalProperties: false
+          required: [id, warehouseId, quantityDelta]
+          properties:
+            id: { type: string, format: uuid }
+            warehouseId: { type: string, format: uuid }
+            quantityDelta: { $ref: "#/components/schemas/OperationsQuantity" }
+        incoming:
+          type: object
+          additionalProperties: false
+          required: [id, warehouseId, quantityDelta]
+          properties:
+            id: { type: string, format: uuid }
+            warehouseId: { type: string, format: uuid }
+            quantityDelta: { $ref: "#/components/schemas/OperationsQuantity" }
     GoodsReceiptInventoryLinkStatus:
       type: string
       enum: [PENDING_ASSIGNMENT, ASSIGNED, IMPORTED]
