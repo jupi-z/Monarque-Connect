@@ -481,7 +481,7 @@ components:
         invoiceId: { type: string, format: uuid }
         invoiceNumber: { type: string }
         paymentRecordId: { type: string, format: uuid }
-        cashMovementId: { type: [string, 'null'], format: uuid }
+        cashMovementId: { type: string, format: uuid }
         posSaleLineIds: { type: array, items: { type: string, format: uuid } }
         lines: { type: array, items: { $ref: '#/components/schemas/PosSaleLineRead' } }
         currency: { type: string, pattern: '^[A-Z]{3}$' }

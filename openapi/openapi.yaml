@@ -7637,7 +7637,7 @@ components:
         invoiceId: { type: string, format: uuid }
         cashSessionId: { type: string, format: uuid }
         reversalPaymentRecordId: { type: string, format: uuid }
-        cashMovementId: { type: [string, 'null'], format: uuid }
+        cashMovementId: { type: string, format: uuid }
         amount: { type: string }
         currency: { type: string, pattern: '^[A-Z]{3}$' }
         reason: { type: string }
