@@ -129,6 +129,9 @@ paths:
         - name: refundStatus
           in: query
           schema: { type: string, enum: [ELIGIBLE, REFUNDED] }
+        - name: q
+          in: query
+          schema: { type: string, maxLength: 80, pattern: '^[A-Za-z0-9._\\-/ ]+$' }
         - name: cursor
           in: query
           schema: { type: string, maxLength: 2048 }

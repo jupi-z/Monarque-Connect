@@ -54,6 +54,7 @@ describe('PosSaleService read contract', () => {
     const result = await service.list({ userId: 'user-1' } as never, 'org-1', {
       productCode: 'ZAMUREK',
       establishmentId: 'est-1',
+      q: 'INV-0001',
       limit: 20,
     } satisfies PosSaleListQuery);
     const page = result as { items: Array<Record<string, unknown>>; nextCursor: string | null };

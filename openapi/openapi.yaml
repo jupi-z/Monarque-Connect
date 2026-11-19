@@ -2964,6 +2964,7 @@ paths:
         - $ref: "#/components/parameters/ProductCode"
         - { name: establishmentId, in: query, required: false, schema: { type: string, format: uuid } }
         - { name: refundStatus, in: query, required: false, schema: { type: string, enum: [ELIGIBLE, REFUNDED] } }
+        - { name: q, in: query, required: false, schema: { type: string, maxLength: 80, pattern: '^[A-Za-z0-9._\\-/ ]+$' }, description: Search by server-side sales-order or invoice reference only. }
         - $ref: "#/components/parameters/Cursor"
         - $ref: "#/components/parameters/Limit"
       responses:

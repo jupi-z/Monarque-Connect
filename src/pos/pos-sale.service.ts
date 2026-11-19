@@ -57,7 +57,7 @@ const posSaleReadSelect = {
   refunds: { select: { id: true, refundedAt: true }, take: 1 },
 } as const;
 
-type PosSaleReadCursor = { confirmedAt: string; id: string; organizationId: string; productCode: string; establishmentId?: string; refundStatus?: 'ELIGIBLE' | 'REFUNDED' };
+type PosSaleReadCursor = { confirmedAt: string; id: string; organizationId: string; productCode: string; establishmentId?: string; refundStatus?: 'ELIGIBLE' | 'REFUNDED'; q?: string };
 
 @Injectable()
 export class PosSaleService {
@@ -75,12 +75,13 @@ export class PosSaleService {
   async list(principal: AuthPrincipal, organizationId: string, query: PosSaleListQuery): Promise<unknown> {
     if (!isProductCode(query.productCode)) throw new BadRequestException('Product code is invalid');
     const productCode = query.productCode;
+    const search = query.q?.trim() || undefined;
     const context = await this.authorization.requireModuleForProduct(principal, organizationId, productCode, 'CASH', 'pos:reports:read');
     if (query.establishmentId) await this.authorization.assertEstablishment(context, query.establishmentId);
     const establishmentIds = query.establishmentId
       ? [query.establishmentId]
       : context.scopeMode === 'SELECTED_ESTABLISHMENTS' ? Array.from(context.establishmentIds) : undefined;
-    const cursor = query.cursor ? this.decodeReadCursor(query.cursor, organizationId, productCode, query.establishmentId, query.refundStatus) : undefined;
+    const cursor = query.cursor ? this.decodeReadCursor(query.cursor, organizationId, productCode, query.establishmentId, query.refundStatus, search) : undefined;
     const rows = await this.prisma.posSale.findMany({
       where: {
         organizationId,
@@ -88,6 +89,7 @@ export class PosSaleService {
         ...(establishmentIds ? { establishmentId: { in: establishmentIds } } : {}),
         ...(query.refundStatus === 'ELIGIBLE' ? { refunds: { none: {} }, cashPaymentMovement: { isNot: null }, amountApplied: { gt: 0 }, lines: { some: {} } } : {}),
         ...(query.refundStatus === 'REFUNDED' ? { refunds: { some: {} } } : {}),
+        ...(search ? { OR: [{ salesOrder: { number: { contains: search, mode: 'insensitive' } } }, { invoice: { number: { contains: search, mode: 'insensitive' } } }] } : {}),
         ...(cursor ? { OR: [{ confirmedAt: { lt: new Date(cursor.confirmedAt) } }, { confirmedAt: new Date(cursor.confirmedAt), id: { lt: cursor.id } }] } : {}),
       },
       orderBy: [{ confirmedAt: 'desc' }, { id: 'desc' }],
@@ -97,7 +99,7 @@ export class PosSaleService {
     const limit = query.limit ?? 20;
     const items = rows.slice(0, limit).map((row) => this.serializeSaleRead(row));
     const next = rows.length > limit ? rows[limit - 1] : undefined;
-    return { items, nextCursor: next ? this.encodeReadCursor({ confirmedAt: next.confirmedAt.toISOString(), id: next.id, organizationId, productCode, ...(query.establishmentId ? { establishmentId: query.establishmentId } : {}), ...(query.refundStatus ? { refundStatus: query.refundStatus } : {}) }) : null };
+    return { items, nextCursor: next ? this.encodeReadCursor({ confirmedAt: next.confirmedAt.toISOString(), id: next.id, organizationId, productCode, ...(query.establishmentId ? { establishmentId: query.establishmentId } : {}), ...(query.refundStatus ? { refundStatus: query.refundStatus } : {}), ...(search ? { q: search } : {}) }) : null };
   }
 
   async get(principal: AuthPrincipal, organizationId: string, posSaleId: string): Promise<unknown> {
@@ -607,11 +609,11 @@ export class PosSaleService {
     return Buffer.from(JSON.stringify(cursor), 'utf8').toString('base64url');
   }
 
-  private decodeReadCursor(value: string, organizationId: string, productCode: string, establishmentId?: string, refundStatus?: 'ELIGIBLE' | 'REFUNDED'): PosSaleReadCursor {
+  private decodeReadCursor(value: string, organizationId: string, productCode: string, establishmentId?: string, refundStatus?: 'ELIGIBLE' | 'REFUNDED', q?: string): PosSaleReadCursor {
     try {
       const parsed = JSON.parse(Buffer.from(value, 'base64url').toString('utf8')) as Partial<PosSaleReadCursor>;
       if (parsed.organizationId !== organizationId || parsed.productCode !== productCode
-        || parsed.establishmentId !== establishmentId || parsed.refundStatus !== refundStatus || typeof parsed.confirmedAt !== 'string'
+        || parsed.establishmentId !== establishmentId || parsed.refundStatus !== refundStatus || parsed.q !== q || typeof parsed.confirmedAt !== 'string'
         || typeof parsed.id !== 'string' || !parsed.id.length || Number.isNaN(Date.parse(parsed.confirmedAt))) {
         throw new Error('invalid cursor');
       }

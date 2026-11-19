@@ -93,6 +93,7 @@ describe('C4 proposed POS contract', () => {
     expect(list['x-required-permission']).toBe('pos:reports:read');
     expect(list['x-required-module']).toBe('CASH');
     expect(list.parameters?.find((parameter) => parameter.name === 'productCode')?.required).toBe(true);
+    expect(list.parameters?.find((parameter) => parameter.name === 'q')?.required).not.toBe(true);
     const detail = operation(contract, 'get', '/organizations/{organizationId}/pos/sales/{posSaleId}');
     expect(detail.operationId).toBe('getPosSale');
     expect(detail['x-required-permission']).toBe('pos:reports:read');
