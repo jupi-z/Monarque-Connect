@@ -100,4 +100,35 @@ describe('PosSaleService read contract', () => {
     expect(page.items[0]).not.toHaveProperty('inputHash');
     expect(page.items[0]).not.toHaveProperty('createdByUserId');
   });
+
+  it('keeps the reference search predicate when reading a later cursor page', async () => {
+    const findMany = vi.fn<(args: unknown) => Promise<never[]>>().mockResolvedValue([]);
+    const authorization = {
+      requireModuleForProduct: vi.fn().mockResolvedValue({ scopeMode: 'ALL_ESTABLISHMENTS', establishmentIds: [] }),
+      assertEstablishment: vi.fn(),
+    };
+    const service = new PosSaleService(
+      { posSale: { findMany } } as never,
+      authorization as never,
+      undefined as never,
+      undefined as never,
+      undefined as never,
+      undefined as never,
+      undefined as never,
+      undefined as never,
+    );
+    const cursor = Buffer.from(JSON.stringify({
+      confirmedAt: '2026-11-19T10:00:00.000Z', id: 'sale-1', organizationId: 'org-1', productCode: 'ZAMUREK', q: 'INV-0001',
+    }), 'utf8').toString('base64url');
+
+    await service.list({ userId: 'user-1' } as never, 'org-1', {
+      productCode: 'ZAMUREK', q: 'INV-0001', cursor,
+    });
+
+    const args = findMany.mock.calls[0]?.[0] as { where: Record<string, unknown> };
+    expect(args.where.AND).toEqual(expect.arrayContaining([
+      { OR: [{ salesOrder: { number: { contains: 'INV-0001', mode: 'insensitive' } } }, { invoice: { number: { contains: 'INV-0001', mode: 'insensitive' } } }] },
+      { OR: [{ confirmedAt: { lt: new Date('2026-11-19T10:00:00.000Z') } }, { confirmedAt: new Date('2026-11-19T10:00:00.000Z'), id: { lt: 'sale-1' } }] },
+    ]));
+  });
 });
