@@ -43,6 +43,7 @@ export class PurchaseOrderService {
   async create(principal: AuthPrincipal, organizationId: string, input: CreatePurchaseOrderDto, rawKey?: string): Promise<unknown> {
     const context = await this.authorization.requireModule(principal, organizationId, 'PURCHASES', 'purchases:orders:write'); await this.authorization.assertEstablishment(context, input.establishmentId);
     this.validateSourceAndSupplier(input);
+    if (input.supplierPartyId) await this.authorization.requireModule(principal, organizationId, 'CRM', 'parties:read');
     const key = this.key(rawKey); const currency = input.currency.toUpperCase(); const hash = this.hash({ input }); const event = this.eventContext();
     const org = await this.prisma.organization.findFirst({ where: { id: organizationId, status: 'ACTIVE' }, select: { defaultCurrency: true } }); if (!org) throw new NotFoundException('Organization not found'); if (org.defaultCurrency !== currency) throw new BadRequestException('Purchase order currency must match the organization default currency');
     try { return await this.prisma.$transaction(async (tx) => {
