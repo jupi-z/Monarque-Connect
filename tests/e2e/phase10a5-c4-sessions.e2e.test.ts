@@ -183,7 +183,14 @@ describe('C4.3 POS terminal and cash-session HTTP E2E', () => {
     const varianceSession = bodyOf<{ id: string }>(await request(server()).post(sessionsPath)
       .set('Authorization', `Bearer ${token}`).set('Idempotency-Key', 'c4-pos-open-variance-session').send(openInput).expect(201));
     const varianceClosePath = `${sessionsPath}/${varianceSession.id}/close`;
-    const missingVarianceNote = await request(server()).post(varianceClosePath).set('Authorization', `Bearer ${token}`).set('Idempotency-Key', 'c4-pos-variance-close-key')
+    const missingVarianceReasonAndNote = await request(server()).post(varianceClosePath).set('Authorization', `Bearer ${token}`).set('Idempotency-Key', 'c4-pos-variance-close-key')
+      .send({ countedAmount: '101.0000' }).expect(400);
+    expect(missingVarianceReasonAndNote.body).toMatchObject({
+      code: 'CASH_VARIANCE_NOTE_REQUIRED', status: 400,
+      detail: 'A non-zero cash variance requires reasonCode CASH_VARIANCE and a non-empty note',
+    });
+    expect(await prisma.cashSessionIdempotencyKey.count({ where: { organizationId, operation: 'POS_SESSION_CLOSE', key: 'c4-pos-variance-close-key' } })).toBe(0);
+    const missingVarianceNote = await request(server()).post(varianceClosePath).set('Authorization', `Bearer ${token}`).set('Idempotency-Key', 'c4-pos-variance-note-only')
       .send({ countedAmount: '101.0000', reasonCode: 'CASH_VARIANCE' }).expect(400);
     expect(missingVarianceNote.body).toMatchObject({ code: 'CASH_VARIANCE_NOTE_REQUIRED', status: 400 });
     const varianceClose = await request(server()).post(varianceClosePath).set('Authorization', `Bearer ${token}`).set('Idempotency-Key', 'c4-pos-variance-close-key')

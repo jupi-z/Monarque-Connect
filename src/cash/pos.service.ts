@@ -278,11 +278,11 @@ export class PosService {
         ]);
         const expected = session.openingCount.add(incoming._sum.amount ?? new Prisma.Decimal(0)).sub(outgoing._sum.amount ?? new Prisma.Decimal(0));
         const variance = countedAmount.sub(expected);
-        if (!variance.isZero() && reasonCode !== 'CASH_VARIANCE') {
-          throw new BadRequestException('A non-zero cash variance requires reasonCode CASH_VARIANCE and a non-empty note');
-        }
-        if (!variance.isZero() && !note) {
-          throw new BadRequestException({ code: 'CASH_VARIANCE_NOTE_REQUIRED', message: 'A non-zero cash variance requires a non-empty note' });
+        if (!variance.isZero() && (reasonCode !== 'CASH_VARIANCE' || !note)) {
+          throw new BadRequestException({
+            code: 'CASH_VARIANCE_NOTE_REQUIRED',
+            message: 'A non-zero cash variance requires reasonCode CASH_VARIANCE and a non-empty note',
+          });
         }
         if (variance.isZero() && reasonCode === 'CASH_VARIANCE') {
           throw new BadRequestException('CASH_VARIANCE reason requires a non-zero variance');
