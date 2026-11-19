@@ -8,6 +8,7 @@ type OpenApiSchema = {
   enum?: string[];
   const?: string;
   pattern?: string;
+  format?: string;
   properties?: Record<string, OpenApiSchema>;
   required?: string[];
 };
@@ -203,5 +204,28 @@ describe('Phase 7 Operations OpenAPI contract', () => {
       .toBe('AVAILABLE');
     expect(requiredSchema(spec.components.schemas, 'CommercialDocumentRenderResult').properties?.document?.properties?.byteSize)
       .toMatchObject({ type: 'string', pattern: '^[1-9][0-9]*$' });
+  });
+
+  it('describes the complete runtime purchase-order read payload', async () => {
+    const spec = await loadSpec();
+    const schemas = spec.components.schemas;
+    const order = requiredSchema(schemas, 'PurchaseOrder');
+    const line = requiredSchema(schemas, 'PurchaseDocumentLine');
+
+    for (const property of ['supplierPartyId', 'supplierNetworkOrganizationId', 'supplierKind', 'orderedAt', 'notes']) {
+      expect(order.properties?.[property], `PurchaseOrder.${property} must be declared`).toBeDefined();
+    }
+    for (const property of ['id', 'sourceRfqLineId', 'itemId', 'skuSnapshot']) {
+      expect(line.properties?.[property], `PurchaseDocumentLine.${property} must be declared`).toBeDefined();
+    }
+    expect(order.properties?.supplierKind?.enum).toEqual(['LOCAL_PARTY', 'NETWORK_ORGANIZATION']);
+    expect(order.properties?.orderedAt?.type).toEqual(['string', 'null']);
+    expect(order.properties?.notes?.type).toEqual(['string', 'null']);
+    expect(line.properties?.sourceRfqLineId?.type).toEqual(['string', 'null']);
+    expect(line.properties?.skuSnapshot?.type).toEqual(['string', 'null']);
+
+    const correctionLine = requiredSchema(schemas, 'GoodsReceiptCorrectionLine');
+    expect(correctionLine.properties?.id?.format).toBe('uuid');
+    expect(correctionLine.required).toEqual(expect.arrayContaining(['id', 'purchaseOrderLineId', 'deltaQuantity']));
   });
 });
