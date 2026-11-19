@@ -4080,6 +4080,8 @@ components:
           type: string
         code:
           type: string
+          pattern: ^[A-Z][A-Z0-9_]{1,79}$
+          description: Optional stable machine-readable error code; clients should not parse detail text.
     PositiveCommercialPriceAmount:
       type: string
       maxLength: 25
