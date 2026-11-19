@@ -14,6 +14,19 @@ export class PosTerminalListQuery {
   productCode!: string;
 }
 
+export class PosCashAccountListQuery extends PosTerminalListQuery {
+  @IsOptional()
+  @IsString()
+  cursor?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit?: number;
+}
+
 export class CreatePosTerminalDto {
   @IsString()
   @Matches(productCodePattern)

@@ -2,7 +2,7 @@ import { Body, Controller, Get, Headers, HttpCode, Param, ParseUUIDPipe, Post, Q
 import { AuthGuard } from '../auth/auth.guard.js';
 import { CurrentPrincipal } from '../auth/auth.decorators.js';
 import type { AuthPrincipal } from '../auth/auth.types.js';
-import { ClosePosCashSessionDto, CreatePosTerminalDto, OpenPosCashSessionDto, PosSessionListQuery, PosTerminalListQuery, PosTerminalStatusCommandDto } from './pos.dto.js';
+import { ClosePosCashSessionDto, CreatePosTerminalDto, OpenPosCashSessionDto, PosCashAccountListQuery, PosSessionListQuery, PosTerminalListQuery, PosTerminalStatusCommandDto } from './pos.dto.js';
 import { PosService } from './pos.service.js';
 
 @Controller('organizations/:organizationId/pos/terminals')
@@ -37,6 +37,17 @@ export class PosTerminalController {
   activate(@CurrentPrincipal() principal: AuthPrincipal, @Param('organizationId') organizationId: string, @Param('terminalId') terminalId: string, @Headers('idempotency-key') key: string | undefined, @Body() _input: PosTerminalStatusCommandDto): Promise<unknown> {
     void _input;
     return this.pos.activateTerminal(principal, organizationId, terminalId, key);
+  }
+}
+
+@Controller('organizations/:organizationId/pos/cash-accounts')
+@UseGuards(AuthGuard)
+export class PosCashAccountController {
+  constructor(private readonly pos: PosService) {}
+
+  @Get()
+  list(@CurrentPrincipal() principal: AuthPrincipal, @Param('organizationId') organizationId: string, @Query() query: PosCashAccountListQuery): Promise<unknown> {
+    return this.pos.listCashAccounts(principal, organizationId, query);
   }
 }
 

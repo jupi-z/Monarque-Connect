@@ -2803,6 +2803,27 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
 
+  /organizations/{organizationId}/pos/cash-accounts:
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+    get:
+      tags: [POS]
+      operationId: listPosCashAccounts
+      x-runtime-status: implemented
+      x-required-permission: pos:session:read
+      x-required-module: CASH
+      parameters:
+        - { name: establishmentId, in: query, required: true, schema: { type: string, format: uuid } }
+        - $ref: "#/components/parameters/ProductCode"
+        - $ref: "#/components/parameters/Cursor"
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+      responses:
+        "200": { description: Active cash-account options for the authorized POS establishment; balances and movements are excluded, content: { application/json: { schema: { $ref: "#/components/schemas/PosCashAccountPage" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   /organizations/{organizationId}/pos/terminals:
     parameters:
       - $ref: "#/components/parameters/OrganizationId"
@@ -4715,7 +4736,7 @@ components:
         status: { type: integer }
         detail: { type: string }
         requestId: { type: string }
-        code: { type: string }
+        code: { type: string, pattern: '^[A-Z][A-Z0-9_]{1,79}$', description: Optional stable machine-readable error code; clients should not parse detail text. }
     LeadStatus:
       type: string
       enum: [NEW, QUALIFIED, CONVERTED, DISMISSED]
@@ -7644,6 +7665,25 @@ components:
       required: [items]
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/PosTerminal" } }
+    PosCashAccountOption:
+      type: object
+      additionalProperties: false
+      required: [id, organizationId, establishmentId, code, name, currency, status]
+      properties:
+        id: { type: string, format: uuid }
+        organizationId: { type: string, format: uuid }
+        establishmentId: { type: string, format: uuid }
+        code: { type: string, pattern: "^[A-Z0-9][A-Z0-9_-]{1,31}$" }
+        name: { type: string, minLength: 1, maxLength: 160 }
+        currency: { type: string, pattern: "^[A-Z]{3}$" }
+        status: { type: string, const: ACTIVE }
+    PosCashAccountPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/PosCashAccountOption" } }
+        nextCursor: { type: [string, 'null'] }
     CreatePosTerminal:
       type: object
       additionalProperties: false
