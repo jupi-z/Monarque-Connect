@@ -15,6 +15,7 @@ type Operation = {
   operationId?: string;
   'x-runtime-status'?: string;
   'x-required-permissions'?: string[];
+  'x-required-permission'?: string;
   'x-required-module'?: string;
   description?: string;
   parameters?: Parameter[];
@@ -140,7 +141,19 @@ describe('C4 proposed POS contract', () => {
 
   it('marks the implemented terminal, cash-session and POS sale routes in runtime OpenAPI', async () => {
     const runtime = parse(await readFile(new URL('../../openapi/openapi.yaml', import.meta.url), 'utf8')) as Contract;
+    const cashAccountOperation = operation(runtime, 'get', '/organizations/{organizationId}/pos/cash-accounts');
+    expect(cashAccountOperation.operationId).toBe('listPosCashAccounts');
+    expect(cashAccountOperation['x-required-permission']).toBe('pos:session:read');
+    expect(cashAccountOperation['x-required-module']).toBe('CASH');
+    expect(cashAccountOperation.parameters?.find((parameter) => parameter.name === 'establishmentId')?.required).toBe(true);
+    const cashAccountPage = required(runtime.components.schemas.PosCashAccountPage, 'POS cash-account page');
+    const cashAccount = required(runtime.components.schemas.PosCashAccountOption, 'POS cash-account option');
+    expect(cashAccountPage.required).toEqual(expect.arrayContaining(['items', 'nextCursor']));
+    expect(cashAccount.required).toEqual(expect.arrayContaining(['id', 'organizationId', 'establishmentId', 'code', 'name', 'currency', 'status']));
+    expect(cashAccount.properties).not.toHaveProperty('balance');
+    expect(required(runtime.components.schemas.Problem, 'Problem Details schema').properties?.code).toMatchObject({ type: 'string', pattern: '^[A-Z][A-Z0-9_]{1,79}$' });
     for (const [method, path, id] of [
+      ['get', '/organizations/{organizationId}/pos/cash-accounts', 'listPosCashAccounts'],
       ['get', '/organizations/{organizationId}/pos/terminals', 'listPosTerminals'],
       ['post', '/organizations/{organizationId}/pos/terminals', 'createPosTerminal'],
       ['get', '/organizations/{organizationId}/pos/terminals/{terminalId}', 'getPosTerminal'],

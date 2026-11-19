@@ -60,6 +60,7 @@ const expectedOperations: Record<string, string> = {
   'POST /organizations/{organizationId}/cash-movements': 'createCashMovement',
   'POST /organizations/{organizationId}/cash-movements/{movementId}/correct': 'correctCashMovement',
   'POST /organizations/{organizationId}/cash-transfers': 'createCashTransfer',
+  'GET /organizations/{organizationId}/pos/cash-accounts': 'listPosCashAccounts',
   'GET /organizations/{organizationId}/pos/terminals': 'listPosTerminals',
   'POST /organizations/{organizationId}/pos/terminals': 'createPosTerminal',
   'GET /organizations/{organizationId}/pos/terminals/{terminalId}': 'getPosTerminal',

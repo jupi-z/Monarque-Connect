@@ -8,7 +8,7 @@ import { PrismaOutboxWriter } from '../events/prisma-outbox.writer.js';
 import type { AuthPrincipal } from '../auth/auth.types.js';
 import { AuthorizationService } from '../tenancy/authorization.service.js';
 import { isProductCode, type ProductCode } from '../products/product-code.js';
-import type { ClosePosCashSessionDto, CreatePosTerminalDto, OpenPosCashSessionDto, PosSessionListQuery, PosTerminalListQuery } from './pos.dto.js';
+import type { ClosePosCashSessionDto, CreatePosTerminalDto, OpenPosCashSessionDto, PosCashAccountListQuery, PosSessionListQuery, PosTerminalListQuery } from './pos.dto.js';
 
 type EventContext = { requestId: string; correlationId: string };
 const terminalSelect = {
@@ -20,6 +20,9 @@ const sessionSelect = {
   cashAccountId: true, operatorUserId: true, currency: true, openingCount: true, openedAt: true,
   status: true, expectedClosingAmount: true, countedClosingAmount: true, closingVariance: true,
   closingReasonCode: true, closingNote: true, closedAt: true, closedByUserId: true,
+} as const;
+const posCashAccountSelect = {
+  id: true, organizationId: true, establishmentId: true, code: true, name: true, currency: true, status: true, createdAt: true,
 } as const;
 type Terminal = Prisma.PosTerminalGetPayload<{ select: typeof terminalSelect }>;
 type Session = Prisma.CashSessionGetPayload<{ select: typeof sessionSelect }>;
@@ -42,6 +45,42 @@ export class PosService {
       select: terminalSelect,
     });
     return { items: items.map((terminal) => this.serializeTerminal(terminal)) };
+  }
+
+  async listCashAccounts(principal: AuthPrincipal, organizationId: string, query: PosCashAccountListQuery): Promise<unknown> {
+    const productCode = this.product(query.productCode);
+    const context = await this.authorization.requireModuleForProduct(principal, organizationId, productCode, 'CASH', 'pos:session:read');
+    await this.authorization.assertEstablishment(context, query.establishmentId);
+    const limit = query.limit ?? 50;
+    const cursor = query.cursor ? this.decodeCashAccountCursor(query.cursor) : undefined;
+    const rows = await this.prisma.cashAccount.findMany({
+      where: {
+        organizationId,
+        establishmentId: query.establishmentId,
+        status: 'ACTIVE',
+        ...(cursor ? { OR: [
+          { createdAt: { gt: new Date(cursor.createdAt) } },
+          { createdAt: new Date(cursor.createdAt), id: { gt: cursor.id } },
+        ] } : {}),
+      },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      take: limit + 1,
+      select: posCashAccountSelect,
+    });
+    const pageRows = rows.slice(0, limit);
+    const last = rows.length > limit ? pageRows.at(-1) : undefined;
+    return {
+      items: pageRows.map((row) => ({
+        id: row.id,
+        organizationId: row.organizationId,
+        establishmentId: row.establishmentId,
+        code: row.code,
+        name: row.name,
+        currency: row.currency.trim(),
+        status: row.status,
+      })),
+      nextCursor: last ? Buffer.from(JSON.stringify({ createdAt: last.createdAt.toISOString(), id: last.id }), 'utf8').toString('base64url') : null,
+    };
   }
 
   async getTerminal(principal: AuthPrincipal, organizationId: string, terminalId: string): Promise<unknown> {
@@ -239,8 +278,11 @@ export class PosService {
         ]);
         const expected = session.openingCount.add(incoming._sum.amount ?? new Prisma.Decimal(0)).sub(outgoing._sum.amount ?? new Prisma.Decimal(0));
         const variance = countedAmount.sub(expected);
-        if (!variance.isZero() && (reasonCode !== 'CASH_VARIANCE' || !note)) {
+        if (!variance.isZero() && reasonCode !== 'CASH_VARIANCE') {
           throw new BadRequestException('A non-zero cash variance requires reasonCode CASH_VARIANCE and a non-empty note');
+        }
+        if (!variance.isZero() && !note) {
+          throw new BadRequestException({ code: 'CASH_VARIANCE_NOTE_REQUIRED', message: 'A non-zero cash variance requires a non-empty note' });
         }
         if (variance.isZero() && reasonCode === 'CASH_VARIANCE') {
           throw new BadRequestException('CASH_VARIANCE reason requires a non-zero variance');
@@ -329,6 +371,20 @@ export class PosService {
   private product(value: string): ProductCode {
     if (!isProductCode(value)) throw new BadRequestException('Product code is invalid');
     return value;
+  }
+
+  private decodeCashAccountCursor(value: string): { createdAt: string; id: string } {
+    try {
+      if (value.length > 512 || !/^[A-Za-z0-9_-]+$/.test(value)) throw new Error();
+      const decoded = JSON.parse(Buffer.from(value, 'base64url').toString('utf8')) as { createdAt?: unknown; id?: unknown };
+      if (typeof decoded.createdAt !== 'string' || !Number.isFinite(Date.parse(decoded.createdAt))
+        || typeof decoded.id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(decoded.id)) {
+        throw new Error();
+      }
+      return { createdAt: decoded.createdAt, id: decoded.id };
+    } catch {
+      throw new BadRequestException('Cursor is invalid');
+    }
   }
 
   private nonNegativeAmount(value: string, field: string): Prisma.Decimal {

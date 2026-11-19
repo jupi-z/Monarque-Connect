@@ -9,10 +9,14 @@ export class ProblemDetailsFilter implements ExceptionFilter {
     const status = exception.getStatus();
     const exceptionBody = exception.getResponse();
     const detail = typeof exceptionBody === 'string' ? exceptionBody : this.extractMessage(exceptionBody);
+    const code = typeof exceptionBody === 'object' && exceptionBody !== null && 'code' in exceptionBody
+      && typeof exceptionBody.code === 'string' && /^[A-Z][A-Z0-9_]{1,79}$/.test(exceptionBody.code)
+      ? exceptionBody.code
+      : undefined;
     const requestId = currentEventContext()?.requestId ?? 'unknown';
     const retryAfterSeconds = (exception as HttpException & { retryAfterSeconds?: unknown }).retryAfterSeconds;
     if (status === 429 && typeof retryAfterSeconds === 'number' && Number.isFinite(retryAfterSeconds)) response.header('Retry-After', String(Math.max(1, Math.ceil(retryAfterSeconds))));
-    response.header('X-Request-Id', requestId).status(status).type('application/problem+json').json({ type: `https://api.monarque-connect.com/problems/${status}`, title: this.title(status), status, detail, requestId });
+    response.header('X-Request-Id', requestId).status(status).type('application/problem+json').json({ type: `https://api.monarque-connect.com/problems/${status}`, title: this.title(status), status, detail, ...(code ? { code } : {}), requestId });
   }
 
   private extractMessage(body: string | object): string | undefined {

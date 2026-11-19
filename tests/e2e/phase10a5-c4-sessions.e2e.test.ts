@@ -101,6 +101,49 @@ describe('C4.3 POS terminal and cash-session HTTP E2E', () => {
     }
   });
 
+  it('lists active POS cash-account options for SALES without exposing balances or crossing scopes', async () => {
+    const path = `/api/v1/organizations/${organizationId}/pos/cash-accounts`;
+    const suffix = randomUUID().replaceAll('-', '').slice(0, 12).toUpperCase();
+    const secondAccount = await request(server()).post(`/api/v1/organizations/${organizationId}/cash-accounts`)
+      .set('Authorization', `Bearer ${token}`).set('Idempotency-Key', `pos-picker-active-${suffix}`)
+      .send({ establishmentId, code: `POS-${suffix}`, name: 'Second POS drawer', currency: 'CDF' }).expect(201);
+    const inactiveAccount = await request(server()).post(`/api/v1/organizations/${organizationId}/cash-accounts`)
+      .set('Authorization', `Bearer ${token}`).set('Idempotency-Key', `pos-picker-inactive-${suffix}`)
+      .send({ establishmentId, code: `OLD-${suffix}`, name: 'Inactive POS drawer', currency: 'CDF' }).expect(201);
+    await request(server()).post(`/api/v1/organizations/${organizationId}/cash-accounts/${bodyOf<{ id: string }>(inactiveAccount).id}/deactivate`)
+      .set('Authorization', `Bearer ${token}`).set('Idempotency-Key', `pos-picker-disable-${suffix}`)
+      .send({ reason: 'Synthetic inactive account for POS picker coverage' }).expect(200);
+
+    const ownerMembership = await prisma.membership.findFirstOrThrow({ where: { organizationId, role: 'OWNER', status: 'ACTIVE' }, select: { id: true } });
+    await prisma.membership.update({ where: { id: ownerMembership.id }, data: { role: 'SALES' } });
+    try {
+      await request(server()).get(path).query({ productCode: 'MONARQUE_CONNECT', establishmentId }).expect(401);
+      await request(server()).get(path).query({ productCode: 'MONARQUE_CONNECT', establishmentId }).set('Authorization', `Bearer ${otherToken}`).expect(403);
+      await request(server()).get(path).query({ productCode: 'ZAMUREK', establishmentId }).set('Authorization', `Bearer ${token}`).expect(403);
+      await request(server()).get(path).query({ productCode: 'MONARQUE_CONNECT', establishmentId: otherEstablishmentId }).set('Authorization', `Bearer ${token}`).expect(403);
+
+      const first = await request(server()).get(path).query({ productCode: 'MONARQUE_CONNECT', establishmentId, limit: 1 }).set('Authorization', `Bearer ${token}`).expect(200);
+      const firstPage = bodyOf<{ items: Array<Record<string, unknown>>; nextCursor: string | null }>(first);
+      expect(firstPage.items).toHaveLength(1);
+      expect(firstPage.nextCursor).toBeTruthy();
+      const second = await request(server()).get(path).query({ productCode: 'MONARQUE_CONNECT', establishmentId, limit: 1, cursor: firstPage.nextCursor! }).set('Authorization', `Bearer ${token}`).expect(200);
+      const secondPage = bodyOf<{ items: Array<Record<string, unknown>>; nextCursor: string | null }>(second);
+      expect(secondPage.items).toHaveLength(1);
+      expect(secondPage.nextCursor).toBeNull();
+      const items = [...firstPage.items, ...secondPage.items];
+      expect(items.map((item) => item.id)).toEqual(expect.arrayContaining([cashAccountId, bodyOf<{ id: string }>(secondAccount).id]));
+      for (const item of items) {
+        expect(item).toMatchObject({ organizationId, establishmentId, status: 'ACTIVE' });
+        expect(item).not.toHaveProperty('balance');
+        expect(item).not.toHaveProperty('createdAt');
+        expect(item).not.toHaveProperty('updatedAt');
+      }
+      expect(items.map((item) => item.id)).not.toContain(bodyOf<{ id: string }>(inactiveAccount).id);
+    } finally {
+      await prisma.membership.update({ where: { id: ownerMembership.id }, data: { role: 'OWNER' } });
+    }
+  });
+
   it('serializes open-session races, blocks unscoped drawer writes and closes from ledger-derived totals', async () => {
     const sessionsPath = `/api/v1/organizations/${organizationId}/pos/sessions`;
     const openInput = { productCode: 'MONARQUE_CONNECT', establishmentId, terminalId, cashAccountId, openingCount: '100.0000' };
@@ -140,8 +183,9 @@ describe('C4.3 POS terminal and cash-session HTTP E2E', () => {
     const varianceSession = bodyOf<{ id: string }>(await request(server()).post(sessionsPath)
       .set('Authorization', `Bearer ${token}`).set('Idempotency-Key', 'c4-pos-open-variance-session').send(openInput).expect(201));
     const varianceClosePath = `${sessionsPath}/${varianceSession.id}/close`;
-    await request(server()).post(varianceClosePath).set('Authorization', `Bearer ${token}`).set('Idempotency-Key', 'c4-pos-variance-close-key')
+    const missingVarianceNote = await request(server()).post(varianceClosePath).set('Authorization', `Bearer ${token}`).set('Idempotency-Key', 'c4-pos-variance-close-key')
       .send({ countedAmount: '101.0000', reasonCode: 'CASH_VARIANCE' }).expect(400);
+    expect(missingVarianceNote.body).toMatchObject({ code: 'CASH_VARIANCE_NOTE_REQUIRED', status: 400 });
     const varianceClose = await request(server()).post(varianceClosePath).set('Authorization', `Bearer ${token}`).set('Idempotency-Key', 'c4-pos-variance-close-key')
       .send({ countedAmount: '101.0000', reasonCode: 'CASH_VARIANCE', note: 'Drawer count exceeded expected amount' }).expect(200);
     expect(bodyOf<{ varianceAmount: string; closingReasonCode: string; closingNote: string }>(varianceClose)).toMatchObject({
