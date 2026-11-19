@@ -174,6 +174,22 @@ describe('Sales quotes', () => {
     await request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/quotes`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', 'quote-foreign-reference').send({ establishmentId: foreign.establishment.id, partyId, validUntil: '2027-01-31', currency: 'EUR', lines: [{ itemId, descriptionSnapshot: 'x', unitSnapshot: 'x', quantity: '1', unitPrice: '1', taxMode: 'EXCLUSIVE' }] }).expect(403);
   });
 
+  it('rejects client-authored monetary fields on the C3-priced quote command', async () => {
+    await request(serverOf(app))
+      .post(`/api/v1/organizations/${organizationId}/quotes/priced`)
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .set('Idempotency-Key', 'priced-quote-forged-price')
+      .send({
+        establishmentId: primaryEstablishmentId,
+        partyId,
+        validUntil: '2027-01-31',
+        productCode: 'MONARQUE_CONNECT',
+        pricingQuoteId: randomUUID(),
+        unitPrice: '999999',
+      })
+      .expect(400);
+  });
+
   async function createQuote(key: string, token: string, lineOverrides: Record<string, string> = {}): Promise<Response> {
     const response = await request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/quotes`).set('Authorization', `Bearer ${token}`).set('Idempotency-Key', key).send({ establishmentId: primaryEstablishmentId, partyId, validUntil: '2026-12-31', currency: 'EUR', lines: [{ itemId, descriptionSnapshot: 'Client description', unitSnapshot: 'CLIENT', quantity: '1', unitPrice: '10.0000', taxMode: 'EXCLUSIVE', ...lineOverrides }] });
     expect(response.status).toBe(201);

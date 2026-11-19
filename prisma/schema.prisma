@@ -2759,6 +2759,7 @@ model PricingQuote {
   actor                  User                     @relation("PricingQuoteCreatedBy", fields: [actorUserId], references: [id], onDelete: Restrict)
   lines                  PricingQuoteLine[]
   posSaleLines           PosSaleLine[]
+  salesQuoteLines        QuoteLine[]
   revocation             PricingQuoteRevocation?
 
   @@unique([id, organizationId])
@@ -3038,6 +3039,8 @@ model QuoteLine {
   organizationId      String  @map("organization_id") @db.Uuid
   quoteId             String  @map("quote_id") @db.Uuid
   lineIndex           Int     @map("line_index")
+  productCode         String  @default("MONARQUE_CONNECT") @map("product_code") @db.VarChar(64)
+  pricingQuoteId      String? @map("pricing_quote_id") @db.Uuid
   itemId              String? @map("item_id") @db.Uuid
   itemNameSnapshot    String  @map("item_name_snapshot") @db.VarChar(160)
   itemSkuSnapshot     String? @map("item_sku_snapshot") @db.VarChar(80)
@@ -3054,9 +3057,11 @@ model QuoteLine {
   grossAmount         Decimal @map("gross_amount") @db.Decimal(19, 4)
   quote               Quote   @relation(fields: [quoteId, organizationId], references: [id, organizationId], onDelete: Cascade)
   item                Item?   @relation(fields: [itemId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  pricingQuote        PricingQuote? @relation(fields: [pricingQuoteId, organizationId, productCode], references: [id, organizationId, productCode], onDelete: Restrict)
 
   @@unique([quoteId, lineIndex])
   @@index([organizationId, itemId])
+  @@index([organizationId, productCode, pricingQuoteId])
   @@map("quote_lines")
 }
 

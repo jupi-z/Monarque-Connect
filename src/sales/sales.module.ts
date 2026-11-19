@@ -3,6 +3,7 @@ import { AuthModule } from '../auth/auth.module.js';
 import { EventModule } from '../events/event.module.js';
 import { EntitlementsModule } from '../entitlements/entitlements.module.js';
 import { TenancyModule } from '../tenancy/tenancy.module.js';
+import { PricingModule } from '../pricing/pricing.module.js';
 import { QuoteController } from './quote.controller.js';
 import { QuoteService } from './quote.service.js';
 import { OrderController } from './order.controller.js';
@@ -14,7 +15,7 @@ import { PaymentService } from './payment.service.js';
 import { PosSalesTransactionPort } from './pos-sales-transaction.port.js';
 
 @Module({
-  imports: [AuthModule, EventModule, EntitlementsModule, TenancyModule],
+  imports: [AuthModule, EventModule, EntitlementsModule, TenancyModule, PricingModule],
   controllers: [QuoteController, OrderController, InvoiceController, PaymentController],
   providers: [QuoteService, OrderService, InvoiceService, PaymentService, PosSalesTransactionPort],
   exports: [PosSalesTransactionPort],

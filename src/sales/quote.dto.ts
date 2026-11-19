@@ -79,6 +79,24 @@ export class CreateQuoteDto {
   lines!: CreateQuoteLineDto[];
 }
 
+export class CreatePricedQuoteDto {
+  @IsUUID()
+  establishmentId!: string;
+
+  @IsUUID()
+  partyId!: string;
+
+  @IsDateString()
+  validUntil!: string;
+
+  @IsString()
+  @Matches(/^[A-Z0-9_]{1,64}$/)
+  productCode!: string;
+
+  @IsUUID()
+  pricingQuoteId!: string;
+}
+
 export class UpdateQuoteDto {
   @IsOptional()
   @IsDateString()

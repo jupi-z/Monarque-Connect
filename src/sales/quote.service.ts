@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { Prisma, type AuditAction, type QuoteStatus } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service.js';
 import { createDomainEvent } from '../events/domain-event.factory.js';
@@ -9,8 +9,11 @@ import type { AuthPrincipal } from '../auth/auth.types.js';
 import { AuthorizationService } from '../tenancy/authorization.service.js';
 import { MoneyCalculator } from './money.js';
 import { NumberingService } from './numbering.service.js';
-import { SalesDocumentType, type TaxMode } from './sales.types.js';
+import { SalesDocumentType, TaxMode, type TaxMode as TaxModeType } from './sales.types.js';
 import type { CreateQuoteDto, CreateQuoteLineDto, QuoteListQuery, UpdateQuoteDto } from './quote.dto.js';
+import type { CreatePricedQuoteDto } from './quote.dto.js';
+import { PricingQuoteService, type PosConsumablePricingQuote } from '../pricing/pricing-quote.service.js';
+import { isProductCode, type ProductCode } from '../products/product-code.js';
 
 type QuoteCursor = { createdAt: string; id: string };
 type PreparedLine = {
@@ -23,7 +26,7 @@ type PreparedLine = {
   quantity: string;
   unitPrice: string;
   discountAmount: string;
-  taxMode: TaxMode;
+  taxMode: TaxModeType;
   taxRate: string;
   netAmount: string;
   taxAmount: string;
@@ -46,7 +49,7 @@ const quoteSelect = {
   updatedAt: true,
   lines: {
     orderBy: { lineIndex: 'asc' },
-    select: { lineIndex: true, itemId: true, itemSkuSnapshot: true, descriptionSnapshot: true, unitSnapshot: true, taxCodeSnapshot: true, quantity: true, unitPrice: true, discountAmount: true, taxMode: true, taxRate: true, netAmount: true, taxAmount: true, grossAmount: true },
+    select: { lineIndex: true, productCode: true, pricingQuoteId: true, itemId: true, itemSkuSnapshot: true, descriptionSnapshot: true, unitSnapshot: true, taxCodeSnapshot: true, quantity: true, unitPrice: true, discountAmount: true, taxMode: true, taxRate: true, netAmount: true, taxAmount: true, grossAmount: true },
   },
 } as const;
 
@@ -57,7 +60,7 @@ export class QuoteService {
   private readonly money = new MoneyCalculator();
   private readonly numbering = new NumberingService();
 
-  constructor(private readonly prisma: PrismaService, private readonly authorization: AuthorizationService, private readonly outbox: PrismaOutboxWriter) {}
+  constructor(private readonly prisma: PrismaService, private readonly authorization: AuthorizationService, private readonly outbox: PrismaOutboxWriter, private readonly pricingQuotes: PricingQuoteService) {}
 
   async list(principal: AuthPrincipal, organizationId: string, query: QuoteListQuery): Promise<unknown> {
     const context = await this.authorization.requireModule(principal, organizationId, 'SALES', 'sales:quotes:read');
@@ -110,6 +113,45 @@ export class QuoteService {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         const existing = await this.prisma.quote.findFirst({ where: { organizationId, idempotencyKey }, select: quoteSelect });
         if (existing) return this.serialize(existing);
+        throw new ConflictException('Quote conflicts with an existing record');
+      }
+      throw this.normalizeCalculationError(error);
+    }
+  }
+
+  async createPriced(principal: AuthPrincipal, organizationId: string, input: CreatePricedQuoteDto, rawIdempotencyKey?: string): Promise<unknown> {
+    const salesContext = await this.authorization.requireModule(principal, organizationId, 'SALES', 'sales:quotes:write');
+    await this.authorization.assertEstablishment(salesContext, input.establishmentId);
+    const productCode = this.product(input.productCode);
+    const idempotencyKey = this.requireIdempotencyKey(rawIdempotencyKey);
+    const event = this.eventContext();
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const existing = await tx.quote.findFirst({ where: { organizationId, idempotencyKey }, select: quoteSelect });
+        if (existing) {
+          if (existing.partyId !== input.partyId || existing.establishmentId !== input.establishmentId || existing.validUntil?.toISOString().slice(0, 10) !== input.validUntil || existing.lines.length !== 1 || existing.lines[0]!.pricingQuoteId !== input.pricingQuoteId || existing.lines[0]!.productCode !== productCode) {
+            throw new ConflictException('Idempotency-Key was already used for a different priced quote command');
+          }
+          return this.serialize(existing);
+        }
+        const auth = await this.authorization.requireModuleForProductInTransaction(tx, principal, organizationId, productCode, 'CATALOG', 'pricing:quote:read');
+        await this.assertEstablishmentInTransaction(tx, auth, organizationId, input.establishmentId);
+        const organization = await tx.organization.findUnique({ where: { id: organizationId }, select: { defaultCurrency: true } });
+        if (!organization) throw new NotFoundException();
+        const party = await tx.businessParty.findFirst({ where: { id: input.partyId, organizationId, active: true }, select: { id: true } });
+        if (!party) throw new NotFoundException('Business party not found');
+        const pricingQuote = await this.pricingQuotes.resolveForSalesQuote(tx, { organizationId, productCode, establishmentId: input.establishmentId, quoteId: input.pricingQuoteId, at: new Date() });
+        const line = this.preparePricedLine(pricingQuote, organization.defaultCurrency);
+        const id = randomUUID();
+        const number = await this.numbering.allocate(SalesDocumentType.QUOTE, organizationId, new Date().getUTCFullYear(), tx);
+        const quote = await tx.quote.create({ data: { id, organizationId, establishmentId: input.establishmentId, number, partyId: input.partyId, currency: organization.defaultCurrency, validUntil: this.dateOnly(input.validUntil), totalNet: line.netAmount, totalTax: line.taxAmount, totalGross: line.grossAmount, idempotencyKey, createdByUserId: principal.userId, lines: { create: [{ id: randomUUID(), lineIndex: 1, ...line }] } }, select: quoteSelect });
+        await this.recordMutation(tx, 'QUOTE_CREATED', 'sales.quote.created', principal, organizationId, quote.establishmentId, id, event, { status: quote.status, number: quote.number, currency: quote.currency, totalGross: quote.totalGross.toFixed(4), pricingQuoteId: input.pricingQuoteId, productCode });
+        return this.serialize(quote);
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        const existing = await this.prisma.quote.findFirst({ where: { organizationId, idempotencyKey }, select: quoteSelect });
+        if (existing && existing.lines.length === 1 && existing.lines[0]!.pricingQuoteId === input.pricingQuoteId && existing.lines[0]!.productCode === productCode) return this.serialize(existing);
         throw new ConflictException('Quote conflicts with an existing record');
       }
       throw this.normalizeCalculationError(error);
@@ -182,7 +224,7 @@ export class QuoteService {
       const unitSnapshot = item?.unit || line.unitSnapshot.trim();
       const itemNameSnapshot = item?.name || line.descriptionSnapshot.trim();
       const calculation = this.money.calculateLine({ quantity: line.quantity, unitPrice: line.unitPrice, discountAmount: line.discountAmount ?? '0', taxMode: line.taxMode, taxRate: line.taxRate ?? '0' });
-      return { itemId: item?.id ?? null, itemNameSnapshot, itemSkuSnapshot: item?.sku ?? null, descriptionSnapshot, unitSnapshot, taxCodeSnapshot: line.taxCodeSnapshot?.trim() || null, quantity: line.quantity, unitPrice: line.unitPrice, discountAmount: line.discountAmount ?? '0', taxMode: line.taxMode, taxRate: line.taxRate ?? '0', ...calculation };
+      return { productCode: 'MONARQUE_CONNECT', pricingQuoteId: null, itemId: item?.id ?? null, itemNameSnapshot, itemSkuSnapshot: item?.sku ?? null, descriptionSnapshot, unitSnapshot, taxCodeSnapshot: line.taxCodeSnapshot?.trim() || null, quantity: line.quantity, unitPrice: line.unitPrice, discountAmount: line.discountAmount ?? '0', taxMode: line.taxMode, taxRate: line.taxRate ?? '0', ...calculation };
     }));
   }
 
@@ -198,8 +240,31 @@ export class QuoteService {
   }
 
   private serialize(quote: QuoteWithLines): unknown {
-    return { id: quote.id, organizationId: quote.organizationId, establishmentId: quote.establishmentId, number: quote.number, partyId: quote.partyId, status: quote.status, currency: quote.currency.trim(), validUntil: quote.validUntil?.toISOString().slice(0, 10) ?? null, lines: quote.lines.map((line) => ({ lineIndex: line.lineIndex, itemId: line.itemId, skuSnapshot: line.itemSkuSnapshot, descriptionSnapshot: line.descriptionSnapshot ?? '', unitSnapshot: line.unitSnapshot, quantity: line.quantity.toFixed(6), unitPrice: line.unitPrice.toFixed(4), discountAmount: line.discountAmount.toFixed(4), taxMode: line.taxMode, taxCodeSnapshot: line.taxCodeSnapshot, taxRate: line.taxRate.toFixed(4), taxAmount: line.taxAmount.toFixed(4), netAmount: line.netAmount.toFixed(4), grossAmount: line.grossAmount.toFixed(4) })), totalNet: quote.totalNet.toFixed(4), totalTax: quote.totalTax.toFixed(4), totalGross: quote.totalGross.toFixed(4), createdAt: quote.createdAt.toISOString(), updatedAt: quote.updatedAt.toISOString() };
+    return { id: quote.id, organizationId: quote.organizationId, establishmentId: quote.establishmentId, number: quote.number, partyId: quote.partyId, status: quote.status, currency: quote.currency.trim(), validUntil: quote.validUntil?.toISOString().slice(0, 10) ?? null, lines: quote.lines.map((line) => ({ lineIndex: line.lineIndex, productCode: line.productCode, pricingQuoteId: line.pricingQuoteId, itemId: line.itemId, skuSnapshot: line.itemSkuSnapshot, descriptionSnapshot: line.descriptionSnapshot ?? '', unitSnapshot: line.unitSnapshot, quantity: line.quantity.toFixed(6), unitPrice: line.unitPrice.toFixed(4), discountAmount: line.discountAmount.toFixed(4), taxMode: line.taxMode, taxCodeSnapshot: line.taxCodeSnapshot, taxRate: line.taxRate.toFixed(4), taxAmount: line.taxAmount.toFixed(4), netAmount: line.netAmount.toFixed(4), grossAmount: line.grossAmount.toFixed(4) })), totalNet: quote.totalNet.toFixed(4), totalTax: quote.totalTax.toFixed(4), totalGross: quote.totalGross.toFixed(4), createdAt: quote.createdAt.toISOString(), updatedAt: quote.updatedAt.toISOString() };
   }
+
+  private preparePricedLine(quote: PosConsumablePricingQuote, currency: string): PreparedLine & { productCode: ProductCode; pricingQuoteId: string } {
+    const snapshot = quote.snapshotJson as Record<string, unknown>;
+    const lineSnapshot = quote.lines[0]!.snapshotJson as Record<string, unknown>;
+    const sourceCurrency = this.stringValue(snapshot.sourceCurrency);
+    const targetCurrency = this.stringValue(snapshot.targetCurrency);
+    if (sourceCurrency !== currency || (targetCurrency && targetCurrency !== currency)) throw new BadRequestException('Pricing quote currency must match the organization default currency');
+    const quantity = this.objectString(lineSnapshot.quantityOriginal, 'amount');
+    const unitPrice = this.objectString(lineSnapshot.unitPrice, 'amount');
+    const netAmount = this.stringValue(snapshot.netAmount);
+    const grossAmount = this.stringValue(snapshot.sourceTotal);
+    const discountAmount = this.stringValue(snapshot.discountAmount);
+    const taxAmount = new Prisma.Decimal(grossAmount).minus(netAmount).toFixed(4);
+    const taxLines = Array.isArray(snapshot.taxLines) ? snapshot.taxLines as Array<Record<string, unknown>> : [];
+    const taxRate = taxLines.reduce((sum, tax) => sum.plus(this.stringValue(tax.rate)), new Prisma.Decimal(0)).toFixed(4);
+    return { productCode: quote.productCode as ProductCode, pricingQuoteId: quote.id, itemId: quote.item.id, itemNameSnapshot: quote.item.name, itemSkuSnapshot: quote.item.sku ?? null, descriptionSnapshot: quote.item.description?.trim() || quote.item.name, unitSnapshot: quote.item.unit, taxCodeSnapshot: this.optionalStringValue(snapshot.taxCategoryCode), quantity, unitPrice, discountAmount, taxMode: taxAmount === '0.0000' ? TaxMode.EXEMPT : TaxMode.EXCLUSIVE, taxRate, netAmount: new Prisma.Decimal(netAmount).toFixed(4), taxAmount, grossAmount: new Prisma.Decimal(grossAmount).toFixed(4) };
+  }
+
+  private product(value: string): ProductCode { if (!isProductCode(value)) throw new BadRequestException('Product code is invalid'); return value; }
+  private stringValue(value: unknown): string { if (typeof value !== 'string' || !value.trim()) throw new UnprocessableEntityException('Pricing quote snapshot is invalid'); return value; }
+  private optionalStringValue(value: unknown): string | null { return typeof value === 'string' && value.trim() ? value : null; }
+  private objectString(value: unknown, key: string): string { const candidate = value && typeof value === 'object' ? (value as Record<string, unknown>)[key] : undefined; if (typeof candidate !== 'string' || !candidate.trim()) throw new UnprocessableEntityException('Pricing quote snapshot is invalid'); return candidate; }
+  private async assertEstablishmentInTransaction(tx: Prisma.TransactionClient, context: { scopeMode: string; establishmentIds: readonly string[] }, organizationId: string, establishmentId: string): Promise<void> { if (context.scopeMode === 'SELECTED_ESTABLISHMENTS' && !context.establishmentIds.includes(establishmentId)) throw new NotFoundException(); const establishment = await tx.establishment.findFirst({ where: { id: establishmentId, organizationId }, select: { id: true } }); if (!establishment) throw new NotFoundException(); }
 
   private eventContext(): { requestId: string; correlationId: string } { const eventContext = currentEventContext(); return eventContext?.requestId ? { requestId: eventContext.requestId, correlationId: eventContext.correlationId } : createRequestContext(); }
 

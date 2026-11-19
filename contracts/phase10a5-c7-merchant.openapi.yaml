@@ -4422,6 +4422,14 @@ components:
         lineIndex:
           type: integer
           minimum: 1
+        productCode:
+          type: string
+          pattern: ^[A-Z0-9_]{1,64}$
+        pricingQuoteId:
+          type:
+            - string
+            - "null"
+          format: uuid
         itemId:
           type:
             - string
