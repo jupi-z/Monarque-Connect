@@ -85,6 +85,25 @@ describe('C4 proposed POS contract', () => {
     expect(required(contract.components.schemas.PosRefundLineResult, 'schema PosRefundLineResult').properties?.disposition?.type).toBe('string');
   });
 
+  it('defines read-only POS sale list/detail with report permission and refund state', async () => {
+    const contract = await loadContract();
+    const list = operation(contract, 'get', '/organizations/{organizationId}/pos/sales');
+    expect(list.operationId).toBe('listPosSales');
+    expect(list['x-runtime-status']).toBe('implemented');
+    expect(list['x-required-permission']).toBe('pos:reports:read');
+    expect(list['x-required-module']).toBe('CASH');
+    expect(list.parameters?.find((parameter) => parameter.name === 'productCode')?.required).toBe(true);
+    expect(list.parameters?.find((parameter) => parameter.name === 'q')?.required).not.toBe(true);
+    const detail = operation(contract, 'get', '/organizations/{organizationId}/pos/sales/{posSaleId}');
+    expect(detail.operationId).toBe('getPosSale');
+    expect(detail['x-required-permission']).toBe('pos:reports:read');
+    const page = required(contract.components.schemas.PosSalePage, 'schema PosSalePage');
+    expect(page.required).toEqual(expect.arrayContaining(['items', 'nextCursor']));
+    const sale = required(contract.components.schemas.PosSaleRead, 'schema PosSaleRead');
+    expect(sale.required).toEqual(expect.arrayContaining(['refundStatus', 'refundId', 'refundedAt', 'lines']));
+    expect(sale.properties?.refundStatus?.type).toBe('string');
+  });
+
   it('does not accept client-authored financial authorities', async () => {
     const contract = await loadContract();
     const schema = required(contract.components.schemas.ConfirmPosSale, 'schema ConfirmPosSale');

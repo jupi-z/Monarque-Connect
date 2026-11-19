@@ -15,6 +15,7 @@ import { CashMovementService } from '../cash/cash-movement.service.js';
 import { PosSalesTransactionPort, type PosSalesLineSnapshot } from '../sales/pos-sales-transaction.port.js';
 import type { ConfirmPosSaleDto } from './confirm-pos-sale.dto.js';
 import type { RefundPosSaleDto } from './refund-pos-sale.dto.js';
+import type { PosSaleListQuery } from './pos-sale-read.dto.js';
 
 const Decimal = Prisma.Decimal;
 const MAX_MONEY = new Decimal('1000000000000000');
@@ -25,6 +26,38 @@ type PreparedLine = PosSalesLineSnapshot & {
   inventoryWarehouseId: string | null;
   targetCurrency: string;
 };
+
+const posSaleReadSelect = {
+  id: true,
+  organizationId: true,
+  establishmentId: true,
+  productCode: true,
+  terminalId: true,
+  cashSessionId: true,
+  salesOrderId: true,
+  invoiceId: true,
+  paymentRecordId: true,
+  currency: true,
+  amountTendered: true,
+  amountApplied: true,
+  changeDue: true,
+  confirmedAt: true,
+  salesOrder: { select: { number: true, totalNet: true, totalTax: true, totalGross: true } },
+  invoice: { select: { number: true } },
+  cashPaymentMovement: { select: { id: true } },
+  lines: {
+    orderBy: { lineIndex: 'asc' },
+    select: {
+      id: true,
+      lineIndex: true,
+      invoiceLine: { select: { itemNameSnapshot: true, descriptionSnapshot: true, quantity: true, unitSnapshot: true } },
+      inventoryMovement: { select: { id: true } },
+    },
+  },
+  refunds: { select: { id: true, refundedAt: true }, take: 1 },
+} as const;
+
+type PosSaleReadCursor = { confirmedAt: string; id: string; organizationId: string; productCode: string; establishmentId?: string; refundStatus?: 'ELIGIBLE' | 'REFUNDED'; q?: string };
 
 @Injectable()
 export class PosSaleService {
@@ -38,6 +71,48 @@ export class PosSaleService {
     private readonly inventoryMovements: InventoryMovementService,
     private readonly outbox: PrismaOutboxWriter,
   ) {}
+
+  async list(principal: AuthPrincipal, organizationId: string, query: PosSaleListQuery): Promise<unknown> {
+    if (!isProductCode(query.productCode)) throw new BadRequestException('Product code is invalid');
+    const productCode = query.productCode;
+    const search = query.q?.trim() || undefined;
+    const context = await this.authorization.requireModuleForProduct(principal, organizationId, productCode, 'CASH', 'pos:reports:read');
+    if (query.establishmentId) await this.authorization.assertEstablishment(context, query.establishmentId);
+    const establishmentIds = query.establishmentId
+      ? [query.establishmentId]
+      : context.scopeMode === 'SELECTED_ESTABLISHMENTS' ? Array.from(context.establishmentIds) : undefined;
+    const cursor = query.cursor ? this.decodeReadCursor(query.cursor, organizationId, productCode, query.establishmentId, query.refundStatus, search) : undefined;
+    const rows = await this.prisma.posSale.findMany({
+      where: {
+        organizationId,
+        productCode,
+        ...(establishmentIds ? { establishmentId: { in: establishmentIds } } : {}),
+        ...(query.refundStatus === 'ELIGIBLE' ? { refunds: { none: {} }, cashPaymentMovement: { isNot: null }, amountApplied: { gt: 0 }, lines: { some: {} } } : {}),
+        ...(query.refundStatus === 'REFUNDED' ? { refunds: { some: {} } } : {}),
+        ...(search ? { OR: [{ salesOrder: { number: { contains: search, mode: 'insensitive' } } }, { invoice: { number: { contains: search, mode: 'insensitive' } } }] } : {}),
+        ...(cursor ? { OR: [{ confirmedAt: { lt: new Date(cursor.confirmedAt) } }, { confirmedAt: new Date(cursor.confirmedAt), id: { lt: cursor.id } }] } : {}),
+      },
+      orderBy: [{ confirmedAt: 'desc' }, { id: 'desc' }],
+      take: (query.limit ?? 20) + 1,
+      select: posSaleReadSelect,
+    });
+    const limit = query.limit ?? 20;
+    const items = rows.slice(0, limit).map((row) => this.serializeSaleRead(row));
+    const next = rows.length > limit ? rows[limit - 1] : undefined;
+    return { items, nextCursor: next ? this.encodeReadCursor({ confirmedAt: next.confirmedAt.toISOString(), id: next.id, organizationId, productCode, ...(query.establishmentId ? { establishmentId: query.establishmentId } : {}), ...(query.refundStatus ? { refundStatus: query.refundStatus } : {}), ...(search ? { q: search } : {}) }) : null };
+  }
+
+  async get(principal: AuthPrincipal, organizationId: string, posSaleId: string): Promise<unknown> {
+    await this.authorization.requireMembership(principal, organizationId);
+    const candidate = await this.prisma.posSale.findFirst({ where: { id: posSaleId, organizationId }, select: { productCode: true, establishmentId: true } });
+    if (!candidate || !isProductCode(candidate.productCode)) throw new NotFoundException('POS sale not found');
+    const productCode = candidate.productCode;
+    const context = await this.authorization.requireModuleForProduct(principal, organizationId, productCode, 'CASH', 'pos:reports:read');
+    await this.authorization.assertEstablishment(context, candidate.establishmentId);
+    const row = await this.prisma.posSale.findFirst({ where: { id: posSaleId, organizationId, productCode }, select: posSaleReadSelect });
+    if (!row) throw new NotFoundException('POS sale not found');
+    return this.serializeSaleRead(row);
+  }
 
   async confirm(
     principal: AuthPrincipal,
@@ -511,6 +586,41 @@ export class PosSaleService {
       amountTendered: row.amountTendered.toFixed(4), amountApplied: row.amountApplied.toFixed(4),
       changeDue: row.changeDue.toFixed(4), confirmedAt: row.confirmedAt.toISOString(),
     };
+  }
+
+  private serializeSaleRead(row: Prisma.PosSaleGetPayload<{ select: typeof posSaleReadSelect }>): Record<string, unknown> {
+    const refund = row.refunds[0] ?? null;
+    const structurallyEligible = Boolean(row.cashPaymentMovement) && row.amountApplied.isFinite() && row.amountApplied.gt(0) && row.lines.length > 0;
+    return {
+      id: row.id, status: 'CONFIRMED', organizationId: row.organizationId, establishmentId: row.establishmentId, productCode: row.productCode,
+      terminalId: row.terminalId, cashSessionId: row.cashSessionId, salesOrderId: row.salesOrderId,
+      salesOrderNumber: row.salesOrder.number, invoiceId: row.invoiceId, invoiceNumber: row.invoice.number,
+      paymentRecordId: row.paymentRecordId, cashMovementId: row.cashPaymentMovement?.id ?? null,
+      posSaleLineIds: row.lines.map((line) => line.id),
+      lines: row.lines.map((line) => ({ id: line.id, lineIndex: line.lineIndex, descriptionSnapshot: line.invoiceLine.descriptionSnapshot ?? line.invoiceLine.itemNameSnapshot, quantity: line.invoiceLine.quantity.toFixed(6), unitSnapshot: line.invoiceLine.unitSnapshot, inventoryMovementId: line.inventoryMovement?.id ?? null, restockEligible: Boolean(line.inventoryMovement) })),
+      currency: row.currency.trim(), amountNet: row.salesOrder.totalNet.toFixed(4), amountTax: row.salesOrder.totalTax.toFixed(4),
+      amountDue: row.salesOrder.totalGross.toFixed(4), amountTendered: row.amountTendered.toFixed(4),
+      amountApplied: row.amountApplied.toFixed(4), changeDue: row.changeDue.toFixed(4), confirmedAt: row.confirmedAt.toISOString(),
+      refundStatus: refund ? 'REFUNDED' : structurallyEligible ? 'ELIGIBLE' : 'NOT_ELIGIBLE', refundId: refund?.id ?? null, refundedAt: refund?.refundedAt.toISOString() ?? null,
+    };
+  }
+
+  private encodeReadCursor(cursor: PosSaleReadCursor): string {
+    return Buffer.from(JSON.stringify(cursor), 'utf8').toString('base64url');
+  }
+
+  private decodeReadCursor(value: string, organizationId: string, productCode: string, establishmentId?: string, refundStatus?: 'ELIGIBLE' | 'REFUNDED', q?: string): PosSaleReadCursor {
+    try {
+      const parsed = JSON.parse(Buffer.from(value, 'base64url').toString('utf8')) as Partial<PosSaleReadCursor>;
+      if (parsed.organizationId !== organizationId || parsed.productCode !== productCode
+        || parsed.establishmentId !== establishmentId || parsed.refundStatus !== refundStatus || parsed.q !== q || typeof parsed.confirmedAt !== 'string'
+        || typeof parsed.id !== 'string' || !parsed.id.length || Number.isNaN(Date.parse(parsed.confirmedAt))) {
+        throw new Error('invalid cursor');
+      }
+      return parsed as PosSaleReadCursor;
+    } catch {
+      throw new BadRequestException('POS sale cursor is invalid');
+    }
   }
 
   private async refundResponse(tx: Prisma.TransactionClient, organizationId: string, productCode: string, id: string): Promise<Record<string, unknown>> {
