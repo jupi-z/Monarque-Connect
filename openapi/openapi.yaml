@@ -6489,8 +6489,11 @@ components:
       additionalProperties: false
       required: [lineIndex, descriptionSnapshot, unitSnapshot, quantity, unitPrice, taxMode, taxAmount, netAmount, grossAmount]
       properties:
+        id: { type: string, format: uuid }
         lineIndex: { type: integer, minimum: 1 }
+        sourceRfqLineId: { type: [string, 'null'], format: uuid }
         itemId: { type: [string, 'null'], format: uuid }
+        skuSnapshot: { type: [string, 'null'], maxLength: 80 }
         descriptionSnapshot: { type: string, minLength: 1, maxLength: 2000 }
         unitSnapshot: { type: string, minLength: 1, maxLength: 32 }
         quantity: { $ref: "#/components/schemas/PurchaseQuantity" }
@@ -6624,11 +6627,16 @@ components:
         organizationId: { type: string, format: uuid }
         establishmentId: { type: string, format: uuid }
         number: { type: string, pattern: "^PO-[0-9]{4}-[0-9]{6}$" }
+        supplierPartyId: { type: [string, 'null'], format: uuid }
+        supplierNetworkOrganizationId: { type: [string, 'null'], format: uuid }
+        supplierKind: { type: string, enum: [LOCAL_PARTY, NETWORK_ORGANIZATION] }
         sourceSupplierRfqId: { type: [string, 'null'], format: uuid }
         sourceRecipientId: { type: [string, 'null'], format: uuid }
         supplierDisplayName: { type: string, minLength: 1, maxLength: 200 }
         status: { $ref: "#/components/schemas/PurchaseOrderStatus" }
         currency: { type: string, pattern: "^[A-Z]{3}$" }
+        orderedAt: { type: [string, 'null'], format: date-time }
+        notes: { type: [string, 'null'], maxLength: 5000 }
         lines: { type: array, minItems: 1, items: { $ref: "#/components/schemas/PurchaseOrderLine" } }
         totalNet: { $ref: "#/components/schemas/PurchaseDecimal" }
         totalTax: { $ref: "#/components/schemas/PurchaseDecimal" }
@@ -6686,8 +6694,9 @@ components:
     GoodsReceiptCorrectionLine:
       type: object
       additionalProperties: false
-      required: [purchaseOrderLineId, deltaQuantity]
+      required: [id, purchaseOrderLineId, deltaQuantity]
       properties:
+        id: { type: string, format: uuid }
         purchaseOrderLineId: { type: string, format: uuid }
         deltaQuantity: { $ref: "#/components/schemas/PurchaseSignedQuantity" }
     GoodsReceipt:
