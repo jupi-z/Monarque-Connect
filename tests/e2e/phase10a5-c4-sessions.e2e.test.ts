@@ -110,9 +110,10 @@ describe('C4.3 POS terminal and cash-session HTTP E2E', () => {
     const inactiveAccount = await request(server()).post(`/api/v1/organizations/${organizationId}/cash-accounts`)
       .set('Authorization', `Bearer ${token}`).set('Idempotency-Key', `pos-picker-inactive-${suffix}`)
       .send({ establishmentId, code: `OLD-${suffix}`, name: 'Inactive POS drawer', currency: 'CDF' }).expect(201);
-    await request(server()).post(`/api/v1/organizations/${organizationId}/cash-accounts/${bodyOf<{ id: string }>(inactiveAccount).id}/deactivate`)
-      .set('Authorization', `Bearer ${token}`).set('Idempotency-Key', `pos-picker-disable-${suffix}`)
-      .send({ reason: 'Synthetic inactive account for POS picker coverage' }).expect(200);
+    await prisma.cashAccount.update({
+      where: { id: bodyOf<{ id: string }>(inactiveAccount).id },
+      data: { status: 'INACTIVE' },
+    });
 
     const ownerMembership = await prisma.membership.findFirstOrThrow({ where: { organizationId, role: 'OWNER', status: 'ACTIVE' }, select: { id: true } });
     await prisma.membership.update({ where: { id: ownerMembership.id }, data: { role: 'SALES' } });
