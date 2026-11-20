@@ -91,6 +91,23 @@ export class PricingQuoteService {
     return quote;
   }
 
+  /** Internal read port for Sales Quote creation; values remain the immutable C3 snapshot. */
+  async resolveForSalesQuote(
+    tx: Prisma.TransactionClient,
+    input: { organizationId: string; productCode: ProductCode; establishmentId: string; quoteId: string; at: Date },
+  ): Promise<PosConsumablePricingQuote> {
+    await tx.$queryRaw(Prisma.sql`SELECT id FROM "pricing_quotes" WHERE id = ${input.quoteId}::uuid AND organization_id = ${input.organizationId}::uuid AND product_code = ${input.productCode} FOR SHARE`);
+    const quote = await tx.pricingQuote.findFirst({ where: { id: input.quoteId, organizationId: input.organizationId, productCode: input.productCode }, include: posQuoteInclude });
+    if (!quote) throw new NotFoundException('Pricing quote not found');
+    if (quote.establishmentId && quote.establishmentId !== input.establishmentId) throw new NotFoundException('Pricing quote not found');
+    if (quote.expiresAt <= input.at || quote.revocation) throw new ConflictException('Pricing quote is expired or revoked');
+    if (quote.offer.status !== 'ACTIVE' || !quote.item.active || (quote.variantId && !quote.variant?.active)) {
+      throw new ConflictException('Pricing quote offer, item, or variant is no longer active');
+    }
+    if (quote.lines.length !== 1) throw new UnprocessableEntityException('A priced Sales Quote requires one immutable C3 line');
+    return quote;
+  }
+
   async create(principal: AuthPrincipal, organizationId: string, input: CreatePricingQuoteDto, rawKey?: string): Promise<Record<string, unknown>> {
     const key = this.requireKey(rawKey);
     const productCode = this.product(input.productCode);

@@ -2,7 +2,7 @@ import { Body, Controller, Get, Headers, HttpCode, Param, Patch, Post, Query, Us
 import { AuthGuard } from '../auth/auth.guard.js';
 import { CurrentPrincipal } from '../auth/auth.decorators.js';
 import type { AuthPrincipal } from '../auth/auth.types.js';
-import { CreateQuoteDto, OrganizationQuoteParams, QuoteListQuery, QuoteParams, UpdateQuoteDto } from './quote.dto.js';
+import { CreatePricedQuoteDto, CreateQuoteDto, OrganizationQuoteParams, QuoteListQuery, QuoteParams, UpdateQuoteDto } from './quote.dto.js';
 import { QuoteService } from './quote.service.js';
 import { OrderService } from './order.service.js';
 
@@ -16,6 +16,9 @@ export class QuoteController {
 
   @Post()
   async create(@CurrentPrincipal() principal: AuthPrincipal, @Param() params: OrganizationQuoteParams, @Headers('idempotency-key') idempotencyKey: string | undefined, @Body() input: CreateQuoteDto): Promise<unknown> { return this.quotes.create(principal, params.organizationId, input, idempotencyKey); }
+
+  @Post('priced')
+  async createPriced(@CurrentPrincipal() principal: AuthPrincipal, @Param() params: OrganizationQuoteParams, @Headers('idempotency-key') idempotencyKey: string | undefined, @Body() input: CreatePricedQuoteDto): Promise<unknown> { return this.quotes.createPriced(principal, params.organizationId, input, idempotencyKey); }
 
   @Get(':quoteId')
   async get(@CurrentPrincipal() principal: AuthPrincipal, @Param() params: QuoteParams): Promise<unknown> { return this.quotes.get(principal, params.organizationId, params.quoteId); }

@@ -1508,6 +1508,31 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "409": { $ref: "#/components/responses/Conflict" }
 
+  /organizations/{organizationId}/quotes/priced:
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+    post:
+      tags: [Quotes]
+      operationId: createPricedQuote
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreatePricedQuoteRequest" }
+      responses:
+        "201":
+          description: Draft quote created from an immutable C3 pricing quote
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Quote" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+
   /organizations/{organizationId}/quotes/{quoteId}:
     parameters:
       - $ref: "#/components/parameters/OrganizationId"
@@ -6319,6 +6344,8 @@ components:
       required: [lineIndex, descriptionSnapshot, unitSnapshot, quantity, unitPrice, discountAmount, taxMode, taxAmount, netAmount, grossAmount]
       properties:
         lineIndex: { type: integer, minimum: 1 }
+        productCode: { type: string, pattern: "^[A-Z0-9_]{1,64}$" }
+        pricingQuoteId: { type: [string, 'null'], format: uuid }
         itemId: { type: [string, 'null'], format: uuid }
         skuSnapshot: { type: [string, 'null'], maxLength: 80 }
         descriptionSnapshot: { type: string, minLength: 1, maxLength: 2000 }
@@ -6367,6 +6394,16 @@ components:
         validUntil: { type: string, format: date }
         currency: { type: string, pattern: "^[A-Z]{3}$" }
         lines: { type: array, minItems: 1, items: { $ref: "#/components/schemas/CreateSalesLineRequest" } }
+    CreatePricedQuoteRequest:
+      type: object
+      additionalProperties: false
+      required: [establishmentId, partyId, validUntil, productCode, pricingQuoteId]
+      properties:
+        establishmentId: { type: string, format: uuid }
+        partyId: { type: string, format: uuid }
+        validUntil: { type: string, format: date }
+        productCode: { type: string, pattern: "^[A-Z0-9_]{1,64}$" }
+        pricingQuoteId: { type: string, format: uuid }
     UpdateQuoteRequest:
       type: object
       additionalProperties: false

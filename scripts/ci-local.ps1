@@ -14,7 +14,9 @@ $env:NODE_ENV = 'test'
 $env:PORT = '3000'
 $databaseName = 'monarque_connect_test'
 $containerName = "monarque-local-ci-postgres-$PID-$([guid]::NewGuid().ToString('N').Substring(0, 10))"
+$objectStoreContainerName = "monarque-local-ci-s3-$PID-$([guid]::NewGuid().ToString('N').Substring(0, 10))"
 $script:containerStarted = $false
+$script:objectStoreStarted = $false
 $env:MESSAGING_ABUSE_HMAC_KEY = 'local-ci-messaging-abuse-key'
 
 try {
@@ -45,6 +47,34 @@ Invoke-Step 'Start disposable PostgreSQL container' {
     Start-Sleep -Seconds 1
   }
   if ($health -ne 'healthy') { docker logs $containerName; throw 'Disposable PostgreSQL did not become ready within 30 seconds.' }
+
+  Invoke-Step 'Start disposable S3-compatible object storage' {
+    docker run -d --name $objectStoreContainerName `
+      -e AWS_ACCESS_KEY_ID=monarque-ci `
+      -e AWS_SECRET_ACCESS_KEY=monarque-ci-only-secret-32-bytes `
+      -p 127.0.0.1::8333 `
+      ghcr.io/chrislusf/seaweedfs:4.53 server -dir=/data -filer -s3 '-ip.bind=0.0.0.0'
+    if ($LASTEXITCODE -ne 0) { throw 'Could not start the disposable S3-compatible object store.' }
+    $script:objectStoreStarted = $true
+    $objectStorePortMapping = docker port $objectStoreContainerName '8333/tcp'
+    if ($LASTEXITCODE -ne 0) { throw 'Could not read the disposable object-store port.' }
+    $objectStorePortMatch = [regex]::Match(($objectStorePortMapping | Select-Object -First 1), ':(\d+)$')
+    if (-not $objectStorePortMatch.Success) { throw 'Could not determine the disposable object-store host port.' }
+    $env:C5_S3_ENDPOINT = "http://127.0.0.1:$($objectStorePortMatch.Groups[1].Value)"
+    $env:C5_S3_ACCESS_KEY_ID = 'monarque-ci'
+    $env:C5_S3_SECRET_ACCESS_KEY = 'monarque-ci-only-secret-32-bytes'
+    for ($i = 0; $i -lt 30; $i++) {
+      try {
+        $response = Invoke-WebRequest -UseBasicParsing -Uri "$env:C5_S3_ENDPOINT/" -TimeoutSec 2
+        if ($response.StatusCode -ne 0) { break }
+      } catch {
+        # An unauthenticated GET to the S3 root can return HTTP 403 while the listener is healthy.
+        if ($_.Exception.Response) { $response = $_.Exception.Response }
+      }
+      Start-Sleep -Seconds 1
+    }
+    if (-not $response) { docker logs $objectStoreContainerName; throw 'Disposable object store did not become ready within 30 seconds.' }
+  }
 
   Invoke-Step 'Install locked dependencies' { npm ci }
   Invoke-Step 'Generate Prisma client' { npm run prisma:generate }
@@ -111,6 +141,15 @@ Invoke-Step 'Start disposable PostgreSQL container' {
     if ($LASTEXITCODE -ne 0) { throw 'Could not verify disposable PostgreSQL cleanup.' }
     if ($remainingContainers) { throw "Disposable PostgreSQL cleanup failed: $remainingContainers" }
   }
+  if ($script:objectStoreStarted) {
+    docker rm -f $objectStoreContainerName 1> $null 2> $null
+    $remainingObjectStoreContainers = docker ps -a --filter "name=^/$objectStoreContainerName$" --format '{{.Names}}'
+    if ($LASTEXITCODE -ne 0) { throw 'Could not verify disposable object-store cleanup.' }
+    if ($remainingObjectStoreContainers) { throw "Disposable object-store cleanup failed: $remainingObjectStoreContainers" }
+  }
   Remove-Item Env:DATABASE_URL -ErrorAction SilentlyContinue
   Remove-Item Env:TEST_DATABASE_URL -ErrorAction SilentlyContinue
+  Remove-Item Env:C5_S3_ENDPOINT -ErrorAction SilentlyContinue
+  Remove-Item Env:C5_S3_ACCESS_KEY_ID -ErrorAction SilentlyContinue
+  Remove-Item Env:C5_S3_SECRET_ACCESS_KEY -ErrorAction SilentlyContinue
 }
