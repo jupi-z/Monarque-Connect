@@ -2,10 +2,10 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.5.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:06b0d44e-db29-4aa0-8750-646950f1a57e",
+  "serialNumber": "urn:uuid:beebff2d-1343-49da-be47-0f22e596cc08",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-11-17T22:09:17.701Z",
+    "timestamp": "2026-11-20T12:06:54.957Z",
     "lifecycles": [
       {
         "phase": "pre-build"
@@ -43,7 +43,7 @@
     "properties": [
       {
         "name": "monarque:source:package-lock-sha256",
-        "value": "4d8ed9adb97d96e0eb39c3afd8b94e766b99b809002f1d6544bd1825741f0db7"
+        "value": "3ea908fb0ac86c7ae50c09ee85e4aae5a96cd8e109bc295a98033983ed49f03e"
       }
     ]
   },
@@ -1683,12 +1683,12 @@
       ]
     },
     {
-      "bom-ref": "@eslint/config-array@0.23.5",
+      "bom-ref": "@eslint/config-array@0.23.6",
       "type": "library",
       "name": "@eslint/config-array",
-      "version": "0.23.5",
+      "version": "0.23.6",
       "scope": "optional",
-      "purl": "pkg:npm/%40eslint/config-array@0.23.5",
+      "purl": "pkg:npm/%40eslint/config-array@0.23.6",
       "properties": [
         {
           "name": "cdx:npm:package:development",
@@ -1698,13 +1698,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@eslint/config-array/-/config-array-0.23.5.tgz"
+          "url": "https://registry.npmjs.org/@eslint/config-array/-/config-array-0.23.6.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "63790a2ef0b576f4ce4fea0696a350d572ea2ba0f51d4d985cf739d8d98094965b30c583cc66173223d127c4d80f7f66b83fce4e395998d27889beddbd2acc04"
+          "content": "5ab4c7ee78a823d40f6383591a7b32c2679cb3025d81eab804233beaaa24f558234cedbd66053352f72e24b54f61540ce2e0db68f054d0cdf747d0c8c48f17df"
         }
       ],
       "licenses": [
@@ -2041,6 +2041,39 @@
         {
           "license": {
             "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@isaacs/nonrecursive-glob-match@1.1.0",
+      "type": "library",
+      "name": "@isaacs/nonrecursive-glob-match",
+      "version": "1.1.0",
+      "scope": "optional",
+      "purl": "pkg:npm/%40isaacs/nonrecursive-glob-match@1.1.0",
+      "properties": [
+        {
+          "name": "cdx:npm:package:development",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@isaacs/nonrecursive-glob-match/-/nonrecursive-glob-match-1.1.0.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "18f9bf0dbbe4e512e68519f15c86bb9d3a4ad31b65e04d308f432c96cb8d889d45211394fb6fbd960502fdd805ec4cb84025a17c4b20c6294c44c09d1cf7c37f"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "BlueOak-1.0.0"
           }
         }
       ]
@@ -2595,23 +2628,23 @@
       ]
     },
     {
-      "bom-ref": "@prisma/adapter-pg@7.10.0",
+      "bom-ref": "@prisma/adapter-pg@7.10.1",
       "type": "library",
       "name": "@prisma/adapter-pg",
-      "version": "7.10.0",
+      "version": "7.10.1",
       "scope": "required",
-      "purl": "pkg:npm/%40prisma/adapter-pg@7.10.0",
+      "purl": "pkg:npm/%40prisma/adapter-pg@7.10.1",
       "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@prisma/adapter-pg/-/adapter-pg-7.10.0.tgz"
+          "url": "https://registry.npmjs.org/@prisma/adapter-pg/-/adapter-pg-7.10.1.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "37b9f04a8af41ced4acfac41bf44cf02300fcac28ad1f69cea9e1f54ddde9ec2cebb373ff371609a59f993dd9e2bf72fcea764491ff692402a95b71dc15af0a7"
+          "content": "10ff6bb8f6078ca3fcd166656f9a956845ca8198c989e0458c0c5c06d4270c01c3ebed7a50de2479598187a2ff454a6e0d04f615045bbca360ab9778231f8891"
         }
       ],
       "licenses": [
@@ -2623,23 +2656,23 @@
       ]
     },
     {
-      "bom-ref": "@prisma/client-runtime-utils@7.10.0",
+      "bom-ref": "@prisma/client-runtime-utils@7.10.1",
       "type": "library",
       "name": "@prisma/client-runtime-utils",
-      "version": "7.10.0",
+      "version": "7.10.1",
       "scope": "required",
-      "purl": "pkg:npm/%40prisma/client-runtime-utils@7.10.0",
+      "purl": "pkg:npm/%40prisma/client-runtime-utils@7.10.1",
       "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@prisma/client-runtime-utils/-/client-runtime-utils-7.10.0.tgz"
+          "url": "https://registry.npmjs.org/@prisma/client-runtime-utils/-/client-runtime-utils-7.10.1.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "7270b2ee5515f3f09cb60295126a806d22c09b0a89744fea025a93064ff4343939f7311bd9c674334334138bd53e7a9b48462e751ae8403bce59f5191fa4487f"
+          "content": "033a004d522098ede57197cce38dfef5223bf9cc8b316dbe3ecc38a29f16407a47bc7097fff08ac6ff1fc2188bd3219617c0e3750ac57b0c6b668e4c701741f2"
         }
       ],
       "licenses": [
@@ -2651,23 +2684,23 @@
       ]
     },
     {
-      "bom-ref": "@prisma/client@7.10.0",
+      "bom-ref": "@prisma/client@7.10.1",
       "type": "library",
       "name": "@prisma/client",
-      "version": "7.10.0",
+      "version": "7.10.1",
       "scope": "required",
-      "purl": "pkg:npm/%40prisma/client@7.10.0",
+      "purl": "pkg:npm/%40prisma/client@7.10.1",
       "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@prisma/client/-/client-7.10.0.tgz"
+          "url": "https://registry.npmjs.org/@prisma/client/-/client-7.10.1.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "51bc3f412f49188052054b32c40510b8afc972ed13b2f6bb95eed06cb77dd4a8b1f7226f603763e509308046db667887f3475dfacce241c00b3dcf879ef402f1"
+          "content": "e6d8006c51a1fffcd5382e963cd560ce2384ac91d891413ec26a82c1b232aba22b4d7518b6ff72da20451a1fcec28f7d331d3e72bd23d453abc6460132eca169"
         }
       ],
       "licenses": [
@@ -2679,23 +2712,23 @@
       ]
     },
     {
-      "bom-ref": "@prisma/config@7.10.0",
+      "bom-ref": "@prisma/config@7.10.1",
       "type": "library",
       "name": "@prisma/config",
-      "version": "7.10.0",
+      "version": "7.10.1",
       "scope": "optional",
-      "purl": "pkg:npm/%40prisma/config@7.10.0",
+      "purl": "pkg:npm/%40prisma/config@7.10.1",
       "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@prisma/config/-/config-7.10.0.tgz"
+          "url": "https://registry.npmjs.org/@prisma/config/-/config-7.10.1.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "45c83cdbc808444dc7390de93804c58d5e5dfcfd14f4e2286f185dfc833195f5a3038bebbb4786c1bd00230170d2b99c2cc5528688596163e2c55c64047b3150"
+          "content": "fb4b3017910b51adcfffd708476ebe8296238c26c6134aaf101661578ccc0e462caed1e367cf383106ce9d61565e3eb4d0dd2c4893671dbb41a9ed76c839e05a"
         }
       ],
       "licenses": [
@@ -2707,23 +2740,23 @@
       ]
     },
     {
-      "bom-ref": "@prisma/debug@7.10.0",
+      "bom-ref": "@prisma/debug@7.10.1",
       "type": "library",
       "name": "@prisma/debug",
-      "version": "7.10.0",
+      "version": "7.10.1",
       "scope": "required",
-      "purl": "pkg:npm/%40prisma/debug@7.10.0",
+      "purl": "pkg:npm/%40prisma/debug@7.10.1",
       "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@prisma/debug/-/debug-7.10.0.tgz"
+          "url": "https://registry.npmjs.org/@prisma/debug/-/debug-7.10.1.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "71aca024ab65b6644881d2778d1a643abef23380d6eb3c68e6e3a6a2329615bddab27c56a119103b06665c1803f05669e21b6b5fe9cca5c5aa0f0ce5435f98e2"
+          "content": "785080906675dc3fea3e0e3c241946e485a2f5c48104e0bba06dda6c33dc024622a035a522387460924b2b627baa8e52fb15960fc23a7a000dffc29b09a88c08"
         }
       ],
       "licenses": [
@@ -2791,23 +2824,23 @@
       ]
     },
     {
-      "bom-ref": "@prisma/driver-adapter-utils@7.10.0",
+      "bom-ref": "@prisma/driver-adapter-utils@7.10.1",
       "type": "library",
       "name": "@prisma/driver-adapter-utils",
-      "version": "7.10.0",
+      "version": "7.10.1",
       "scope": "required",
-      "purl": "pkg:npm/%40prisma/driver-adapter-utils@7.10.0",
+      "purl": "pkg:npm/%40prisma/driver-adapter-utils@7.10.1",
       "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@prisma/driver-adapter-utils/-/driver-adapter-utils-7.10.0.tgz"
+          "url": "https://registry.npmjs.org/@prisma/driver-adapter-utils/-/driver-adapter-utils-7.10.1.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "bbcce47112e56abc8eeb9d93e2a6af060d079b3356e6d48a76c0a7ea17353e1580a7f27a934bebc4bb94b3e6fda3e1dc8ec2bb0df6b4d68e0e1529f47eb6ae24"
+          "content": "0c9e1ceb1bd59e6decf59532aa5f6709489c0034aacaf1fe0a35d108cf4bea6e7327108d99e6c21251ba5f88ab202ab7ae8b01c255fe4b5f43c6aff822b664dc"
         }
       ],
       "licenses": [
@@ -2819,23 +2852,23 @@
       ]
     },
     {
-      "bom-ref": "@prisma/engines-version@7.10.0-4.0edf323efd1d98336f3f0a68684b56f689b900d3",
+      "bom-ref": "@prisma/engines-version@8.1.0-1.d1b3f377ca835d73fd50954a5e22128b9ebdd6b8",
       "type": "library",
       "name": "@prisma/engines-version",
-      "version": "7.10.0-4.0edf323efd1d98336f3f0a68684b56f689b900d3",
+      "version": "8.1.0-1.d1b3f377ca835d73fd50954a5e22128b9ebdd6b8",
       "scope": "optional",
-      "purl": "pkg:npm/%40prisma/engines-version@7.10.0-4.0edf323efd1d98336f3f0a68684b56f689b900d3",
+      "purl": "pkg:npm/%40prisma/engines-version@8.1.0-1.d1b3f377ca835d73fd50954a5e22128b9ebdd6b8",
       "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@prisma/engines-version/-/engines-version-7.10.0-4.0edf323efd1d98336f3f0a68684b56f689b900d3.tgz"
+          "url": "https://registry.npmjs.org/@prisma/engines-version/-/engines-version-8.1.0-1.d1b3f377ca835d73fd50954a5e22128b9ebdd6b8.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "f0e27a46e653674e9e1543ad070c559aff17326396e8758de45faec546d9906c51d017da6f575f01d5da1cf991e666f9f44f9f994a3c20ecd795b2d8d520a56f"
+          "content": "5e35e6c23376344df8d11a57a17bfc645f1a340bebd0513eee035f90a796eafca35ecec5f2ec6f11b590a15ae18a85c342822c9cd9afeebfb0c6fcdf74465a58"
         }
       ],
       "licenses": [
@@ -2847,23 +2880,23 @@
       ]
     },
     {
-      "bom-ref": "@prisma/engines@7.10.0",
+      "bom-ref": "@prisma/engines@7.10.1",
       "type": "library",
       "name": "@prisma/engines",
-      "version": "7.10.0",
+      "version": "7.10.1",
       "scope": "optional",
-      "purl": "pkg:npm/%40prisma/engines@7.10.0",
+      "purl": "pkg:npm/%40prisma/engines@7.10.1",
       "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@prisma/engines/-/engines-7.10.0.tgz"
+          "url": "https://registry.npmjs.org/@prisma/engines/-/engines-7.10.1.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "28dba637a347170c9bbdf758cd379ef69ab0c793ef927a5601a1e7e8be4db1baca765f9242bb1566cf68a4ab3a53a480b2f076e870eddd6c9b4633a182858e61"
+          "content": "47afe086fd41bb7e858427502c5a1fd6936dca85a8783cc92d87932a382a6f8786b4e009c7b66a26d726e29ce46a12df67dad8cfc0249ac303c24ca261b5cf09"
         }
       ],
       "licenses": [
@@ -2875,23 +2908,23 @@
       ]
     },
     {
-      "bom-ref": "@prisma/fetch-engine@7.10.0",
+      "bom-ref": "@prisma/fetch-engine@7.10.1",
       "type": "library",
       "name": "@prisma/fetch-engine",
-      "version": "7.10.0",
+      "version": "7.10.1",
       "scope": "optional",
-      "purl": "pkg:npm/%40prisma/fetch-engine@7.10.0",
+      "purl": "pkg:npm/%40prisma/fetch-engine@7.10.1",
       "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@prisma/fetch-engine/-/fetch-engine-7.10.0.tgz"
+          "url": "https://registry.npmjs.org/@prisma/fetch-engine/-/fetch-engine-7.10.1.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "66acaef03635e2de96ff1c260315185825ed1ebbd09d2bd3eb8e040194ac74cf0d4a6092ef8bc925b04a755b0adee705a67516904a5b3b56b40b1257ae0d77d2"
+          "content": "a997b379a1312d61b6a6d6c73ab3317625a5b8a1e0a847254dd25bbd8ea993af9683b1225647aae54ddc5f3f6d8bc9ddd1b9e036fb0382579d2c75518392c5d7"
         }
       ],
       "licenses": [
@@ -2903,23 +2936,23 @@
       ]
     },
     {
-      "bom-ref": "@prisma/get-platform@7.10.0",
+      "bom-ref": "@prisma/get-platform@7.10.1",
       "type": "library",
       "name": "@prisma/get-platform",
-      "version": "7.10.0",
+      "version": "7.10.1",
       "scope": "optional",
-      "purl": "pkg:npm/%40prisma/get-platform@7.10.0",
+      "purl": "pkg:npm/%40prisma/get-platform@7.10.1",
       "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@prisma/get-platform/-/get-platform-7.10.0.tgz"
+          "url": "https://registry.npmjs.org/@prisma/get-platform/-/get-platform-7.10.1.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "d1badad4b1588bcc4dc34caa57ad9b1c935093804a95e3a78198aa3d621073b6b7fbdabaaeab27a89d7906e7a93fcf78dcf14cbed9a09cfe768ee66cc98900eb"
+          "content": "8959e08479dee6f71aa1b0633d508c123879affd540a3dfde042064d47256ac1516ada51fcc43070cdaf78bbf9920a054b260fe789dc87f94d14241161c0f1be"
         }
       ],
       "licenses": [
@@ -5117,12 +5150,12 @@
       ]
     },
     {
-      "bom-ref": "@typescript-eslint/eslint-plugin@8.71.1",
+      "bom-ref": "@typescript-eslint/eslint-plugin@8.73.0",
       "type": "library",
       "name": "@typescript-eslint/eslint-plugin",
-      "version": "8.71.1",
+      "version": "8.73.0",
       "scope": "optional",
-      "purl": "pkg:npm/%40typescript-eslint/eslint-plugin@8.71.1",
+      "purl": "pkg:npm/%40typescript-eslint/eslint-plugin@8.73.0",
       "properties": [
         {
           "name": "cdx:npm:package:development",
@@ -5132,13 +5165,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@typescript-eslint/eslint-plugin/-/eslint-plugin-8.71.1.tgz"
+          "url": "https://registry.npmjs.org/@typescript-eslint/eslint-plugin/-/eslint-plugin-8.73.0.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "9cd9417fa1eea2da8c819bd29160f984d75e9a2048c50d8d9ab9607dc50879946cf816da923b1c09046afc76fbe041559c589259674bd7626bbaac01cb71110f"
+          "content": "524ca03057abe776339f6f4c0981531dfdf88465dfe4a26188359f226d6d5ed5d1af29b5092ea5e47f58df20ad3d60a1a42d3f7fddc7f3c81d8fcb4dd1d77893"
         }
       ],
       "licenses": [
@@ -5150,12 +5183,12 @@
       ]
     },
     {
-      "bom-ref": "@typescript-eslint/parser@8.71.1",
+      "bom-ref": "@typescript-eslint/parser@8.73.0",
       "type": "library",
       "name": "@typescript-eslint/parser",
-      "version": "8.71.1",
+      "version": "8.73.0",
       "scope": "optional",
-      "purl": "pkg:npm/%40typescript-eslint/parser@8.71.1",
+      "purl": "pkg:npm/%40typescript-eslint/parser@8.73.0",
       "properties": [
         {
           "name": "cdx:npm:package:development",
@@ -5165,13 +5198,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@typescript-eslint/parser/-/parser-8.71.1.tgz"
+          "url": "https://registry.npmjs.org/@typescript-eslint/parser/-/parser-8.73.0.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "a0cff9b00ab3fe5d6fff360ad6a4ce3eb9f6f8922b0460b557ab8d62e7113b9821e9e4fdbd627f4613db184e7d6f2bd911443854fe9790b05a4b926d8b98e9bf"
+          "content": "02e2f8e5b55c9acb077d9dc38b772cf50d25e20066e19155ac9390104ed5a6a5be3d5810684c12c1acf3e1354888569b5e493a539d44a6b603c2ac3e1d1f1e3f"
         }
       ],
       "licenses": [
@@ -5183,12 +5216,12 @@
       ]
     },
     {
-      "bom-ref": "@typescript-eslint/project-service@8.71.1",
+      "bom-ref": "@typescript-eslint/project-service@8.73.0",
       "type": "library",
       "name": "@typescript-eslint/project-service",
-      "version": "8.71.1",
+      "version": "8.73.0",
       "scope": "optional",
-      "purl": "pkg:npm/%40typescript-eslint/project-service@8.71.1",
+      "purl": "pkg:npm/%40typescript-eslint/project-service@8.73.0",
       "properties": [
         {
           "name": "cdx:npm:package:development",
@@ -5198,13 +5231,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@typescript-eslint/project-service/-/project-service-8.71.1.tgz"
+          "url": "https://registry.npmjs.org/@typescript-eslint/project-service/-/project-service-8.73.0.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "3a28dcf5152ca211e39dc83a8868bb802b639c48d8b7d156bfdbbaca02bcb8a7072b978b8cb024a84450f416b2b5ba5c78e15d93a9227cf092ff301913e03df6"
+          "content": "fe911ff1173832393ea899d8d2e3b5f8669d79a97cbafe74c69ba273eb2b1b6bc855ab40d17c6f58c51e32d16fb3a3821ea7ed890efffaa1f869e846e6cb7320"
         }
       ],
       "licenses": [
@@ -5216,12 +5249,12 @@
       ]
     },
     {
-      "bom-ref": "@typescript-eslint/scope-manager@8.71.1",
+      "bom-ref": "@typescript-eslint/scope-manager@8.73.0",
       "type": "library",
       "name": "@typescript-eslint/scope-manager",
-      "version": "8.71.1",
+      "version": "8.73.0",
       "scope": "optional",
-      "purl": "pkg:npm/%40typescript-eslint/scope-manager@8.71.1",
+      "purl": "pkg:npm/%40typescript-eslint/scope-manager@8.73.0",
       "properties": [
         {
           "name": "cdx:npm:package:development",
@@ -5231,13 +5264,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@typescript-eslint/scope-manager/-/scope-manager-8.71.1.tgz"
+          "url": "https://registry.npmjs.org/@typescript-eslint/scope-manager/-/scope-manager-8.73.0.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "d585036577539d72e5a1bd374851c18a9772301b03566ef3a12cf4cad4c9dfd764e49d5382c4cad3756547f74b5c6fd12cb52b3dc61b0f8ae9db70661f11cfd3"
+          "content": "fd38c3ef7f08ab6af38f9cf48b154e8be4ecbe08c0cd93cb3da1f5c96743072b51fc74d1e60329c985997827b95934192f0937868f0057b5379aea10091b5705"
         }
       ],
       "licenses": [
@@ -5249,12 +5282,12 @@
       ]
     },
     {
-      "bom-ref": "@typescript-eslint/tsconfig-utils@8.71.1",
+      "bom-ref": "@typescript-eslint/tsconfig-utils@8.73.0",
       "type": "library",
       "name": "@typescript-eslint/tsconfig-utils",
-      "version": "8.71.1",
+      "version": "8.73.0",
       "scope": "optional",
-      "purl": "pkg:npm/%40typescript-eslint/tsconfig-utils@8.71.1",
+      "purl": "pkg:npm/%40typescript-eslint/tsconfig-utils@8.73.0",
       "properties": [
         {
           "name": "cdx:npm:package:development",
@@ -5264,13 +5297,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@typescript-eslint/tsconfig-utils/-/tsconfig-utils-8.71.1.tgz"
+          "url": "https://registry.npmjs.org/@typescript-eslint/tsconfig-utils/-/tsconfig-utils-8.73.0.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "a13be49a5e52c5786083e5962a1a1de6a5902020d7b4e07efc78bd55d3ca14000d2766fb60e80c7df82fcd7baaa20ed1e80fc9b6bcd17f5dbc76cc6e9a6c9686"
+          "content": "966b4214e7d86897e9a99cb01ae5e2e05a4db44f8d43e60b7b74f42bdaed103716f19b865af7c8fbea63f2bd39b18308f2f593d8260ae2b5b279d983e91a78a2"
         }
       ],
       "licenses": [
@@ -5282,12 +5315,12 @@
       ]
     },
     {
-      "bom-ref": "@typescript-eslint/type-utils@8.71.1",
+      "bom-ref": "@typescript-eslint/type-utils@8.73.0",
       "type": "library",
       "name": "@typescript-eslint/type-utils",
-      "version": "8.71.1",
+      "version": "8.73.0",
       "scope": "optional",
-      "purl": "pkg:npm/%40typescript-eslint/type-utils@8.71.1",
+      "purl": "pkg:npm/%40typescript-eslint/type-utils@8.73.0",
       "properties": [
         {
           "name": "cdx:npm:package:development",
@@ -5297,13 +5330,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@typescript-eslint/type-utils/-/type-utils-8.71.1.tgz"
+          "url": "https://registry.npmjs.org/@typescript-eslint/type-utils/-/type-utils-8.73.0.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "907dedde364262fd8f65204458f2936ab88bac26a817508ba0f8ad6050493a10061305a749102d18489fadfae905ae0af4997058d668b60039c37ff02d293f15"
+          "content": "30e0bd8b8c72d45eca70375eec8a7c8dfd52ad18802dbd8a9b8516c46363504d989618c8128d5ac84dbb187230210c9f5ae1d3984a27413d78bb2bab9720ba68"
         }
       ],
       "licenses": [
@@ -5315,12 +5348,12 @@
       ]
     },
     {
-      "bom-ref": "@typescript-eslint/types@8.71.1",
+      "bom-ref": "@typescript-eslint/types@8.73.0",
       "type": "library",
       "name": "@typescript-eslint/types",
-      "version": "8.71.1",
+      "version": "8.73.0",
       "scope": "optional",
-      "purl": "pkg:npm/%40typescript-eslint/types@8.71.1",
+      "purl": "pkg:npm/%40typescript-eslint/types@8.73.0",
       "properties": [
         {
           "name": "cdx:npm:package:development",
@@ -5330,13 +5363,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@typescript-eslint/types/-/types-8.71.1.tgz"
+          "url": "https://registry.npmjs.org/@typescript-eslint/types/-/types-8.73.0.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "c9b6273d353083755040e1448813cbb3c271975af2daf5dd9f59152a0ba89816efc697ad76edcc293343a85354ae51bcca53fd329668b265cc158946407935a1"
+          "content": "3bfd72b58cdf945d7a403297c78fea39783522e669fa7ee1afdb7e4b49efecdff64e5f2b262342b21ced57581c494bc76cfb685f7fb398d6ed480c956f3c557f"
         }
       ],
       "licenses": [
@@ -5348,12 +5381,12 @@
       ]
     },
     {
-      "bom-ref": "@typescript-eslint/typescript-estree@8.71.1",
+      "bom-ref": "@typescript-eslint/typescript-estree@8.73.0",
       "type": "library",
       "name": "@typescript-eslint/typescript-estree",
-      "version": "8.71.1",
+      "version": "8.73.0",
       "scope": "optional",
-      "purl": "pkg:npm/%40typescript-eslint/typescript-estree@8.71.1",
+      "purl": "pkg:npm/%40typescript-eslint/typescript-estree@8.73.0",
       "properties": [
         {
           "name": "cdx:npm:package:development",
@@ -5363,13 +5396,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@typescript-eslint/typescript-estree/-/typescript-estree-8.71.1.tgz"
+          "url": "https://registry.npmjs.org/@typescript-eslint/typescript-estree/-/typescript-estree-8.73.0.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "a5229210ad492691ece8a88a56d001084e2224ae5dec52c5cc35d0341436a1163b2c47775303addd365e99382ef6cc9321fe7a7495a54e7fe9766acef682945d"
+          "content": "2278e506449d59c788c080564b04b710d529fa2d0ed363c65f766fdb09e2856242d560d51af1bb9931ee7fc6f9eee01a2138fde1dead44f0c7fac504b5775141"
         }
       ],
       "licenses": [
@@ -5381,12 +5414,12 @@
       ]
     },
     {
-      "bom-ref": "@typescript-eslint/utils@8.71.1",
+      "bom-ref": "@typescript-eslint/utils@8.73.0",
       "type": "library",
       "name": "@typescript-eslint/utils",
-      "version": "8.71.1",
+      "version": "8.73.0",
       "scope": "optional",
-      "purl": "pkg:npm/%40typescript-eslint/utils@8.71.1",
+      "purl": "pkg:npm/%40typescript-eslint/utils@8.73.0",
       "properties": [
         {
           "name": "cdx:npm:package:development",
@@ -5396,13 +5429,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@typescript-eslint/utils/-/utils-8.71.1.tgz"
+          "url": "https://registry.npmjs.org/@typescript-eslint/utils/-/utils-8.73.0.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "0818d3ea07c0cf70d6da3f50e26a059eab76d3c02afb9d3ab151977e945cc807aa9f41296b22f49a3756a023b6b77442ec67b036b17175e7a1b8468f83a0cccd"
+          "content": "8f6495249bd59177542f459c133a38bc41f598ed6f222f0a955ba4718036320319bd83762e5651e0f9ac5be1934b1496db88fa43f10fefe30e89f2ed839866b0"
         }
       ],
       "licenses": [
@@ -5414,12 +5447,12 @@
       ]
     },
     {
-      "bom-ref": "@typescript-eslint/visitor-keys@8.71.1",
+      "bom-ref": "@typescript-eslint/visitor-keys@8.73.0",
       "type": "library",
       "name": "@typescript-eslint/visitor-keys",
-      "version": "8.71.1",
+      "version": "8.73.0",
       "scope": "optional",
-      "purl": "pkg:npm/%40typescript-eslint/visitor-keys@8.71.1",
+      "purl": "pkg:npm/%40typescript-eslint/visitor-keys@8.73.0",
       "properties": [
         {
           "name": "cdx:npm:package:development",
@@ -5429,13 +5462,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@typescript-eslint/visitor-keys/-/visitor-keys-8.71.1.tgz"
+          "url": "https://registry.npmjs.org/@typescript-eslint/visitor-keys/-/visitor-keys-8.73.0.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "d06c62506a8c534a9726de7c701b221b70cff2552605a168daf0a1b545fe093ecf9d1deffd518b2ebcd53f82bdaf594d8995e31d879f3016cfba7a65af4f6feb"
+          "content": "93896c155a5164809b96d9081041f8859464c1792a0c5d461c1a4294a40e1d063e464a19000bb2735722dc8ea9f8207abf75388da1c852c85ce11cf34176562e"
         }
       ],
       "licenses": [
@@ -6251,12 +6284,12 @@
       ]
     },
     {
-      "bom-ref": "brace-expansion@5.0.12",
+      "bom-ref": "brace-expansion@5.0.13",
       "type": "library",
       "name": "brace-expansion",
-      "version": "5.0.12",
+      "version": "5.0.13",
       "scope": "optional",
-      "purl": "pkg:npm/brace-expansion@5.0.12",
+      "purl": "pkg:npm/brace-expansion@5.0.13",
       "properties": [
         {
           "name": "cdx:npm:package:development",
@@ -6266,13 +6299,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/brace-expansion/-/brace-expansion-5.0.12.tgz"
+          "url": "https://registry.npmjs.org/brace-expansion/-/brace-expansion-5.0.13.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "628bd0debce168b308ac38cd0cc90d4b4d6d79af77aa11211b9c72f1febe47497e770dca8bee6c0a822823de368ae2d94c75a881692d830543854d3d88d12299"
+          "content": "561ddd9856dce3065ea31eccf48ff42fd19f15df374aee3ec82724fce17d1a2fcffdd0079f4453ed7e0af51ee030d3210dc9370ef851e905ec9d07638e0c0dbd"
         }
       ],
       "licenses": [
@@ -6701,23 +6734,23 @@
       ]
     },
     {
-      "bom-ref": "confbox@0.3.1",
+      "bom-ref": "confbox@0.3.2",
       "type": "library",
       "name": "confbox",
-      "version": "0.3.1",
+      "version": "0.3.2",
       "scope": "optional",
-      "purl": "pkg:npm/confbox@0.3.1",
+      "purl": "pkg:npm/confbox@0.3.2",
       "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/confbox/-/confbox-0.3.1.tgz"
+          "url": "https://registry.npmjs.org/confbox/-/confbox-0.3.2.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "70a512a0a6bc6311596529ab6958bba2738dc776a6bbbee780ade41a9b181c31fb76b3f009191013545830f94b46b32d9dc8918f6ef85cd471707c672a60d29c"
+          "content": "65400a84a96408eac818a73c723ef37a4f6cf73d66bde1e27ffdb99d4b21236073091cc5eca1fb2876be2e7876b9babe7b5b4895a16e3fbeb79b35b8a95a1e86"
         }
       ],
       "licenses": [
@@ -7411,23 +7444,23 @@
       ]
     },
     {
-      "bom-ref": "deepmerge-ts@7.1.5",
+      "bom-ref": "deepmerge-ts@8.0.2",
       "type": "library",
       "name": "deepmerge-ts",
-      "version": "7.1.5",
+      "version": "8.0.2",
       "scope": "optional",
-      "purl": "pkg:npm/deepmerge-ts@7.1.5",
+      "purl": "pkg:npm/deepmerge-ts@8.0.2",
       "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/deepmerge-ts/-/deepmerge-ts-7.1.5.tgz"
+          "url": "https://registry.npmjs.org/deepmerge-ts/-/deepmerge-ts-8.0.2.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "1ce264ae1698b307a1f96f9eef8627ed84ad64e8a59283dbe9fc9ca7034b2b348fb6bb85b38f27622b34cf2e72273d7e92d5211f1a110c9dbb4500162c825527"
+          "content": "baa6efa8b50cadcea9d0c3be58146d4f1639e619b287de164702396bef8f65ee785fe6df561e7d15237bb96081096d420958f38e7af0cdf23cce2744da86cc33"
         }
       ],
       "licenses": [
@@ -7523,34 +7556,6 @@
         {
           "license": {
             "id": "MIT"
-          }
-        }
-      ]
-    },
-    {
-      "bom-ref": "denque@2.1.0",
-      "type": "library",
-      "name": "denque",
-      "version": "2.1.0",
-      "scope": "optional",
-      "purl": "pkg:npm/denque@2.1.0",
-      "properties": [],
-      "externalReferences": [
-        {
-          "type": "distribution",
-          "url": "https://registry.npmjs.org/denque/-/denque-2.1.0.tgz"
-        }
-      ],
-      "hashes": [
-        {
-          "alg": "SHA-512",
-          "content": "1d5404dc001bfe9c45f1f400a22aa9be0f62ddebeaba0de1a22c1a90ec99030266fbabd97a16e46176749782714be23743133deefe5a6913618fcbf9a0185e93"
-        }
-      ],
-      "licenses": [
-        {
-          "license": {
-            "id": "Apache-2.0"
           }
         }
       ]
@@ -8329,12 +8334,12 @@
       ]
     },
     {
-      "bom-ref": "eslint@10.12.0",
+      "bom-ref": "eslint@10.15.0",
       "type": "library",
       "name": "eslint",
-      "version": "10.12.0",
+      "version": "10.15.0",
       "scope": "optional",
-      "purl": "pkg:npm/eslint@10.12.0",
+      "purl": "pkg:npm/eslint@10.15.0",
       "properties": [
         {
           "name": "cdx:npm:package:development",
@@ -8344,13 +8349,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/eslint/-/eslint-10.12.0.tgz"
+          "url": "https://registry.npmjs.org/eslint/-/eslint-10.15.0.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "9e91e3ac76f6a387a11f7984f98bb100147ed20c9bd1a556088a258090c0af00a21c422ca27066dd92a37a5e5bd14e7e6be31b12f232442182cc3dde28a2b634"
+          "content": "fb95a0e29fb37b7b06d5612b62050eff71f521021f141ca6554034168fd74de04e2d2e9440851e929489f2c751927eceef08e1f386f9e70feba2a6af1f669272"
         }
       ],
       "licenses": [
@@ -8649,23 +8654,23 @@
       ]
     },
     {
-      "bom-ref": "exsolve@1.1.3",
+      "bom-ref": "exsolve@1.2.0",
       "type": "library",
       "name": "exsolve",
-      "version": "1.1.3",
+      "version": "1.2.0",
       "scope": "optional",
-      "purl": "pkg:npm/exsolve@1.1.3",
+      "purl": "pkg:npm/exsolve@1.2.0",
       "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/exsolve/-/exsolve-1.1.3.tgz"
+          "url": "https://registry.npmjs.org/exsolve/-/exsolve-1.2.0.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "92eccbf7385eacb428a83790692e7902288883591be0a617692bac4ed8194cf96f28fda018223cd8b36604d8794630d551721c9a0c7efccc7bbcfc11cc16e124"
+          "content": "875a503d1f57a1e48c767b513428f24f39daba67b85297d7ad42c19e5919d8250cfc6e5e49afa9041c8695d3b9b91f1dc5b3c2f8eb895ec3cf35ff8967cd400e"
         }
       ],
       "licenses": [
@@ -8883,23 +8888,23 @@
       ]
     },
     {
-      "bom-ref": "fast-uri@3.1.8",
+      "bom-ref": "fast-uri@3.1.9",
       "type": "library",
       "name": "fast-uri",
-      "version": "3.1.8",
+      "version": "3.1.9",
       "scope": "optional",
-      "purl": "pkg:npm/fast-uri@3.1.8",
+      "purl": "pkg:npm/fast-uri@3.1.9",
       "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/fast-uri/-/fast-uri-3.1.8.tgz"
+          "url": "https://registry.npmjs.org/fast-uri/-/fast-uri-3.1.9.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "19932d6544cd4693952040a85f02cd652e7150613e99535b4c1f21ffb4708764c559c05088fcd3832662d39045f543192a42c9bfc5c14494e553bce0f3e65f32"
+          "content": "852ff45addd86b4e37a0a5ecd2c231acca4a4084d784c2c8ad500a2978b8828cc60bdbfb6115959d7219ce334f4ced3633d05dc4b096a8ad7245780dce257225"
         }
       ],
       "licenses": [
@@ -9989,12 +9994,12 @@
       ]
     },
     {
-      "bom-ref": "ignore@7.0.12",
+      "bom-ref": "ignore@7.0.16",
       "type": "library",
       "name": "ignore",
-      "version": "7.0.12",
+      "version": "7.0.16",
       "scope": "optional",
-      "purl": "pkg:npm/ignore@7.0.12",
+      "purl": "pkg:npm/ignore@7.0.16",
       "properties": [
         {
           "name": "cdx:npm:package:development",
@@ -10004,13 +10009,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/ignore/-/ignore-7.0.12.tgz"
+          "url": "https://registry.npmjs.org/ignore/-/ignore-7.0.16.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "ffc52fa803d4f4319323d9389b1b5fe3d537ec8b1fc2bf14b6cf7af920472241713c99c74b4130e1fd34b0ce1271df15f048ccd2350db550ddbf590f76ddf996"
+          "content": "e7637e6381d130e2666cb9abf83a8ee22491cb207b379da09bb3d6093ea1d29f7bf3ea0a6ea1c207b808248c19bc152c8e549d59bac116a51298814d64ca67d0"
         }
       ],
       "licenses": [
@@ -11435,12 +11440,12 @@
       ]
     },
     {
-      "bom-ref": "minimatch@10.2.6",
+      "bom-ref": "minimatch@11.0.9",
       "type": "library",
       "name": "minimatch",
-      "version": "10.2.6",
+      "version": "11.0.9",
       "scope": "optional",
-      "purl": "pkg:npm/minimatch@10.2.6",
+      "purl": "pkg:npm/minimatch@11.0.9",
       "properties": [
         {
           "name": "cdx:npm:package:development",
@@ -11450,13 +11455,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/minimatch/-/minimatch-10.2.6.tgz"
+          "url": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.9.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "be92d012cf952c2af59d4d015d2d3b99a628170943007d209e042ebadb71230bad0c510c1ead9b957fbcbe98310dd2b72753f08c22627a9efb3a2b536782e5d4"
+          "content": "2821647f28ea7ab3654acb6396120635720a64603fe8ee15e1196167e0ecafadb548f3f0d26ce5ca913d0fd64ea0f89579f1c80fe8fbfd7b8c325a9f0ff17ad1"
         }
       ],
       "licenses": [
@@ -11524,23 +11529,23 @@
       ]
     },
     {
-      "bom-ref": "mysql2@3.15.3",
+      "bom-ref": "mysql2@3.24.4",
       "type": "library",
       "name": "mysql2",
-      "version": "3.15.3",
+      "version": "3.24.4",
       "scope": "optional",
-      "purl": "pkg:npm/mysql2@3.15.3",
+      "purl": "pkg:npm/mysql2@3.24.4",
       "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/mysql2/-/mysql2-3.15.3.tgz"
+          "url": "https://registry.npmjs.org/mysql2/-/mysql2-3.24.4.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "141ac66aed085e6baa83885a1194417c7356079994011c3a84dc0f0d75c68345f3549e749abffd85bdbaee5be954c9e167514e377a8d7785df71ecf5adb1704a"
+          "content": "036a2596e5658f49af83221144848c1335dce759bedb5991b5c3158c9c88a6dd861bdf3e5eb0bd9bd1f3b2a70cb17d8b7277dc709bd8e4d076da0f1f10d06738"
         }
       ],
       "licenses": [
@@ -12553,23 +12558,23 @@
       ]
     },
     {
-      "bom-ref": "pkg-types@2.3.3",
+      "bom-ref": "pkg-types@2.4.0",
       "type": "library",
       "name": "pkg-types",
-      "version": "2.3.3",
+      "version": "2.4.0",
       "scope": "optional",
-      "purl": "pkg:npm/pkg-types@2.3.3",
+      "purl": "pkg:npm/pkg-types@2.4.0",
       "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/pkg-types/-/pkg-types-2.3.3.tgz"
+          "url": "https://registry.npmjs.org/pkg-types/-/pkg-types-2.4.0.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "8ff94215d729a55d09c56a421084dd6c396d0713cfe9c1d3fb2349e86a363a0a1203de75f17f38ed7f73d29e8bb40e0d735ebe790cc266346b59a9d31af1c9e7"
+          "content": "d3b172b3b895c745fa4dcbe230e82880cd4b937dd9caa39eccc9d4efd4be91f7d6ab0a251bfe56f55f0481049e60221f15361582cb116e71fadf439adbeb2804"
         }
       ],
       "licenses": [
@@ -12848,23 +12853,23 @@
       ]
     },
     {
-      "bom-ref": "prisma@7.10.0",
+      "bom-ref": "prisma@7.10.1",
       "type": "library",
       "name": "prisma",
-      "version": "7.10.0",
+      "version": "7.10.1",
       "scope": "optional",
-      "purl": "pkg:npm/prisma@7.10.0",
+      "purl": "pkg:npm/prisma@7.10.1",
       "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/prisma/-/prisma-7.10.0.tgz"
+          "url": "https://registry.npmjs.org/prisma/-/prisma-7.10.1.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "a34a2b9f224e5a0ca0540cc60a9afc3dd5d5f0424b1f25460c352bfefa0142df00cf3c3c7184c1cb3ccf19c03f9b8b4290f727240f2b6843afd82b25b0a84f13"
+          "content": "1a855e12b1c61adb128ec7e5435af6040dd12935edc4dada409cfc38b90b8682ebece802b1c771e2ac3858c3381e711161cf9ad5cab656730d6dea7ebce8cd71"
         }
       ],
       "licenses": [
@@ -13563,12 +13568,12 @@
       ]
     },
     {
-      "bom-ref": "semver@7.8.5",
+      "bom-ref": "semver@7.8.6",
       "type": "library",
       "name": "semver",
-      "version": "7.8.5",
+      "version": "7.8.6",
       "scope": "optional",
-      "purl": "pkg:npm/semver@7.8.5",
+      "purl": "pkg:npm/semver@7.8.6",
       "properties": [
         {
           "name": "cdx:npm:package:development",
@@ -13578,13 +13583,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/semver/-/semver-7.8.5.tgz"
+          "url": "https://registry.npmjs.org/semver/-/semver-7.8.6.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "63bfca0ec6fc2e3a28669c1aa86cae94ee8342592c8029dc7211c693eb19218e1206f52870c044147e54af57c8e1d57e26f974c3a723bee71a222e34a6e462a0"
+          "content": "f65a52494e0c972de6aedaeec0bb3578b2bafa0cdbcea78117044d8c88c4fbd2ee0e959d61cb6b4254377a3d489608bb8249e9b134673e82cff03a421ea1c827"
         }
       ],
       "licenses": [
@@ -13613,43 +13618,6 @@
         {
           "alg": "SHA-512",
           "content": "d609d97fb0c572821c6a34e34f08f0b838f3bb3e0f3dc6364ad28f96c180435f981f6d08455ac169749699d8e8c1327abbc45cd353e860e1875df3f599871935"
-        }
-      ],
-      "licenses": [
-        {
-          "license": {
-            "id": "MIT"
-          }
-        }
-      ]
-    },
-    {
-      "bom-ref": "seq-queue@0.0.5",
-      "type": "library",
-      "name": "seq-queue",
-      "version": "0.0.5",
-      "scope": "optional",
-      "purl": "pkg:npm/seq-queue@0.0.5",
-      "properties": [
-        {
-          "name": "monarque:license-evidence",
-          "value": "https://registry.npmjs.org/seq-queue/-/seq-queue-0.0.5.tgz"
-        },
-        {
-          "name": "monarque:license-evidence:archive-integrity",
-          "value": "sha512-hr3Wtp/GZIc/6DAGPDcV4/9WoZhjrkXsi5B/07QgX8tsdc6ilr7BFM6PM6rbdAX1kFSDYeZGLipIZZKyQP0O5Q=="
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "distribution",
-          "url": "https://registry.npmjs.org/seq-queue/-/seq-queue-0.0.5.tgz"
-        }
-      ],
-      "hashes": [
-        {
-          "alg": "SHA-512",
-          "content": "86bdd6b69fc664873fe830063c3715e3ff56a19863ae45ec8b907fd3b4205fcb6c75cea296bec114ce8f33aadb7405f590548361e6462e2a486592b240fd0ee5"
         }
       ],
       "licenses": [
@@ -14002,23 +13970,23 @@
       ]
     },
     {
-      "bom-ref": "sqlstring@2.3.3",
+      "bom-ref": "sql-escaper@1.9.1",
       "type": "library",
-      "name": "sqlstring",
-      "version": "2.3.3",
+      "name": "sql-escaper",
+      "version": "1.9.1",
       "scope": "optional",
-      "purl": "pkg:npm/sqlstring@2.3.3",
+      "purl": "pkg:npm/sql-escaper@1.9.1",
       "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/sqlstring/-/sqlstring-2.3.3.tgz"
+          "url": "https://registry.npmjs.org/sql-escaper/-/sql-escaper-1.9.1.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "a82f62cf616537b0d0977fb08f09f7f34d914f28c2c7bb03bdf4045dc8706ba0963b1d3bfd655f87dd6006643d7da870f2c9f0184594df11b33ade2d1721cbc6"
+          "content": "e29e76d935586895d36cc958800c1a723ca0dc427261ef4a616625609570646d588edcf15399b9892cec668188ebd3e8ee3de2ff6b4a9696508bbbaf8532fe58"
         }
       ],
       "licenses": [
@@ -14612,12 +14580,12 @@
       ]
     },
     {
-      "bom-ref": "typescript-eslint@8.71.1",
+      "bom-ref": "typescript-eslint@8.73.0",
       "type": "library",
       "name": "typescript-eslint",
-      "version": "8.71.1",
+      "version": "8.73.0",
       "scope": "optional",
-      "purl": "pkg:npm/typescript-eslint@8.71.1",
+      "purl": "pkg:npm/typescript-eslint@8.73.0",
       "properties": [
         {
           "name": "cdx:npm:package:development",
@@ -14627,13 +14595,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/typescript-eslint/-/typescript-eslint-8.71.1.tgz"
+          "url": "https://registry.npmjs.org/typescript-eslint/-/typescript-eslint-8.73.0.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "a223553c2dff35b575169687534ee5f0eeb29ea1bdbf83c0896d96bd3ac0999751d1fd8723f804ebaf0494c2c22bb5dbb2ee64d9f2b90b87d7362ab4e63eff9d"
+          "content": "f849cacbdae460fba7e25fa41b66c3b98590eb2d6d19581d47fb58d54f400ba876d428c4c0ea1cee0b23c1ed055c1f2e585ce4e1088215bb915a05fbe7c3e202"
         }
       ],
       "licenses": [
@@ -15250,8 +15218,8 @@
         "@nestjs/core@12.1.2",
         "@nestjs/platform-express@12.1.2",
         "@pdf-lib/fontkit@1.1.1",
-        "@prisma/adapter-pg@7.10.0",
-        "@prisma/client@7.10.0",
+        "@prisma/adapter-pg@7.10.1",
+        "@prisma/client@7.10.1",
         "argon2@0.45.1",
         "class-transformer@0.5.1",
         "class-validator@0.14.4",
@@ -15269,13 +15237,13 @@
         "@types/express@5.0.6",
         "@types/node@24.19.1",
         "@types/supertest@7.2.1",
-        "eslint@10.12.0",
+        "eslint@10.15.0",
         "prettier@3.9.9",
-        "prisma@7.10.0",
+        "prisma@7.10.1",
         "supertest@7.3.1",
         "tsx@4.23.15",
         "typescript@5.9.3",
-        "typescript-eslint@8.71.1",
+        "typescript-eslint@8.73.0",
         "vitest@5.0.3",
         "yaml@2.9.1"
       ]
@@ -15628,7 +15596,7 @@
     {
       "ref": "@eslint-community/eslint-utils@4.10.1",
       "dependsOn": [
-        "eslint@10.12.0",
+        "eslint@10.15.0",
         "eslint-visitor-keys@3.4.3"
       ]
     },
@@ -15641,11 +15609,11 @@
       "dependsOn": []
     },
     {
-      "ref": "@eslint/config-array@0.23.5",
+      "ref": "@eslint/config-array@0.23.6",
       "dependsOn": [
         "@eslint/object-schema@3.0.5",
         "debug@4.4.3",
-        "minimatch@10.2.6"
+        "minimatch@11.0.9"
       ]
     },
     {
@@ -15663,7 +15631,7 @@
     {
       "ref": "@eslint/js@10.0.1",
       "dependsOn": [
-        "eslint@10.12.0"
+        "eslint@10.15.0"
       ]
     },
     {
@@ -15701,6 +15669,10 @@
     },
     {
       "ref": "@humanwhocodes/retry@0.4.3",
+      "dependsOn": []
+    },
+    {
+      "ref": "@isaacs/nonrecursive-glob-match@1.1.0",
       "dependsOn": []
     },
     {
@@ -15832,37 +15804,37 @@
       "dependsOn": []
     },
     {
-      "ref": "@prisma/adapter-pg@7.10.0",
+      "ref": "@prisma/adapter-pg@7.10.1",
       "dependsOn": [
-        "@prisma/driver-adapter-utils@7.10.0",
+        "@prisma/driver-adapter-utils@7.10.1",
         "@types/pg@8.23.1",
         "pg@8.23.1",
         "postgres-array@3.0.4"
       ]
     },
     {
-      "ref": "@prisma/client@7.10.0",
+      "ref": "@prisma/client@7.10.1",
       "dependsOn": [
-        "prisma@7.10.0",
+        "prisma@7.10.1",
         "typescript@5.9.3",
-        "@prisma/client-runtime-utils@7.10.0"
+        "@prisma/client-runtime-utils@7.10.1"
       ]
     },
     {
-      "ref": "@prisma/client-runtime-utils@7.10.0",
+      "ref": "@prisma/client-runtime-utils@7.10.1",
       "dependsOn": []
     },
     {
-      "ref": "@prisma/config@7.10.0",
+      "ref": "@prisma/config@7.10.1",
       "dependsOn": [
         "c12@3.3.4",
-        "deepmerge-ts@7.1.5",
+        "deepmerge-ts@8.0.2",
         "effect@3.20.0",
         "empathic@2.0.0"
       ]
     },
     {
-      "ref": "@prisma/debug@7.10.0",
+      "ref": "@prisma/debug@7.10.1",
       "dependsOn": []
     },
     {
@@ -15886,36 +15858,36 @@
       ]
     },
     {
-      "ref": "@prisma/driver-adapter-utils@7.10.0",
+      "ref": "@prisma/driver-adapter-utils@7.10.1",
       "dependsOn": [
-        "@prisma/debug@7.10.0"
+        "@prisma/debug@7.10.1"
       ]
     },
     {
-      "ref": "@prisma/engines@7.10.0",
+      "ref": "@prisma/engines@7.10.1",
       "dependsOn": [
-        "@prisma/debug@7.10.0",
-        "@prisma/engines-version@7.10.0-4.0edf323efd1d98336f3f0a68684b56f689b900d3",
-        "@prisma/fetch-engine@7.10.0",
-        "@prisma/get-platform@7.10.0"
+        "@prisma/debug@7.10.1",
+        "@prisma/engines-version@8.1.0-1.d1b3f377ca835d73fd50954a5e22128b9ebdd6b8",
+        "@prisma/fetch-engine@7.10.1",
+        "@prisma/get-platform@7.10.1"
       ]
     },
     {
-      "ref": "@prisma/engines-version@7.10.0-4.0edf323efd1d98336f3f0a68684b56f689b900d3",
+      "ref": "@prisma/engines-version@8.1.0-1.d1b3f377ca835d73fd50954a5e22128b9ebdd6b8",
       "dependsOn": []
     },
     {
-      "ref": "@prisma/get-platform@7.10.0",
+      "ref": "@prisma/get-platform@7.10.1",
       "dependsOn": [
-        "@prisma/debug@7.10.0"
+        "@prisma/debug@7.10.1"
       ]
     },
     {
-      "ref": "@prisma/fetch-engine@7.10.0",
+      "ref": "@prisma/fetch-engine@7.10.1",
       "dependsOn": [
-        "@prisma/debug@7.10.0",
-        "@prisma/engines-version@7.10.0-4.0edf323efd1d98336f3f0a68684b56f689b900d3",
-        "@prisma/get-platform@7.10.0"
+        "@prisma/debug@7.10.1",
+        "@prisma/engines-version@8.1.0-1.d1b3f377ca835d73fd50954a5e22128b9ebdd6b8",
+        "@prisma/get-platform@7.10.1"
       ]
     },
     {
@@ -16334,105 +16306,105 @@
       "dependsOn": []
     },
     {
-      "ref": "@typescript-eslint/eslint-plugin@8.71.1",
+      "ref": "@typescript-eslint/eslint-plugin@8.73.0",
       "dependsOn": [
-        "@typescript-eslint/parser@8.71.1",
-        "eslint@10.12.0",
+        "@typescript-eslint/parser@8.73.0",
+        "eslint@10.15.0",
         "typescript@5.9.3",
         "@eslint-community/regexpp@4.12.2",
-        "@typescript-eslint/scope-manager@8.71.1",
-        "@typescript-eslint/type-utils@8.71.1",
-        "@typescript-eslint/utils@8.71.1",
-        "@typescript-eslint/visitor-keys@8.71.1",
-        "ignore@7.0.12",
+        "@typescript-eslint/scope-manager@8.73.0",
+        "@typescript-eslint/type-utils@8.73.0",
+        "@typescript-eslint/utils@8.73.0",
+        "@typescript-eslint/visitor-keys@8.73.0",
+        "ignore@7.0.16",
         "natural-compare@1.4.0",
         "ts-api-utils@2.5.0"
       ]
     },
     {
-      "ref": "ignore@7.0.12",
+      "ref": "ignore@7.0.16",
       "dependsOn": []
     },
     {
-      "ref": "@typescript-eslint/parser@8.71.1",
+      "ref": "@typescript-eslint/parser@8.73.0",
       "dependsOn": [
-        "eslint@10.12.0",
+        "eslint@10.15.0",
         "typescript@5.9.3",
-        "@typescript-eslint/scope-manager@8.71.1",
-        "@typescript-eslint/types@8.71.1",
-        "@typescript-eslint/typescript-estree@8.71.1",
-        "@typescript-eslint/visitor-keys@8.71.1",
+        "@typescript-eslint/scope-manager@8.73.0",
+        "@typescript-eslint/types@8.73.0",
+        "@typescript-eslint/typescript-estree@8.73.0",
+        "@typescript-eslint/visitor-keys@8.73.0",
         "debug@4.4.3"
       ]
     },
     {
-      "ref": "@typescript-eslint/project-service@8.71.1",
+      "ref": "@typescript-eslint/project-service@8.73.0",
       "dependsOn": [
         "typescript@5.9.3",
-        "@typescript-eslint/tsconfig-utils@8.71.1",
-        "@typescript-eslint/types@8.71.1",
+        "@typescript-eslint/tsconfig-utils@8.73.0",
+        "@typescript-eslint/types@8.73.0",
         "debug@4.4.3"
       ]
     },
     {
-      "ref": "@typescript-eslint/scope-manager@8.71.1",
+      "ref": "@typescript-eslint/scope-manager@8.73.0",
       "dependsOn": [
-        "@typescript-eslint/types@8.71.1",
-        "@typescript-eslint/visitor-keys@8.71.1"
+        "@typescript-eslint/types@8.73.0",
+        "@typescript-eslint/visitor-keys@8.73.0"
       ]
     },
     {
-      "ref": "@typescript-eslint/tsconfig-utils@8.71.1",
+      "ref": "@typescript-eslint/tsconfig-utils@8.73.0",
       "dependsOn": [
         "typescript@5.9.3"
       ]
     },
     {
-      "ref": "@typescript-eslint/type-utils@8.71.1",
+      "ref": "@typescript-eslint/type-utils@8.73.0",
       "dependsOn": [
-        "eslint@10.12.0",
+        "eslint@10.15.0",
         "typescript@5.9.3",
-        "@typescript-eslint/types@8.71.1",
-        "@typescript-eslint/typescript-estree@8.71.1",
-        "@typescript-eslint/utils@8.71.1",
+        "@typescript-eslint/types@8.73.0",
+        "@typescript-eslint/typescript-estree@8.73.0",
+        "@typescript-eslint/utils@8.73.0",
         "debug@4.4.3",
         "ts-api-utils@2.5.0"
       ]
     },
     {
-      "ref": "@typescript-eslint/types@8.71.1",
+      "ref": "@typescript-eslint/types@8.73.0",
       "dependsOn": []
     },
     {
-      "ref": "@typescript-eslint/typescript-estree@8.71.1",
+      "ref": "@typescript-eslint/typescript-estree@8.73.0",
       "dependsOn": [
         "typescript@5.9.3",
-        "@typescript-eslint/project-service@8.71.1",
-        "@typescript-eslint/tsconfig-utils@8.71.1",
-        "@typescript-eslint/types@8.71.1",
-        "@typescript-eslint/visitor-keys@8.71.1",
+        "@typescript-eslint/project-service@8.73.0",
+        "@typescript-eslint/tsconfig-utils@8.73.0",
+        "@typescript-eslint/types@8.73.0",
+        "@typescript-eslint/visitor-keys@8.73.0",
         "debug@4.4.3",
-        "minimatch@10.2.6",
-        "semver@7.8.5",
+        "minimatch@11.0.9",
+        "semver@7.8.6",
         "tinyglobby@0.2.17",
         "ts-api-utils@2.5.0"
       ]
     },
     {
-      "ref": "@typescript-eslint/utils@8.71.1",
+      "ref": "@typescript-eslint/utils@8.73.0",
       "dependsOn": [
-        "eslint@10.12.0",
+        "eslint@10.15.0",
         "typescript@5.9.3",
         "@eslint-community/eslint-utils@4.10.1",
-        "@typescript-eslint/scope-manager@8.71.1",
-        "@typescript-eslint/types@8.71.1",
-        "@typescript-eslint/typescript-estree@8.71.1"
+        "@typescript-eslint/scope-manager@8.73.0",
+        "@typescript-eslint/types@8.73.0",
+        "@typescript-eslint/typescript-estree@8.73.0"
       ]
     },
     {
-      "ref": "@typescript-eslint/visitor-keys@8.71.1",
+      "ref": "@typescript-eslint/visitor-keys@8.73.0",
       "dependsOn": [
-        "@typescript-eslint/types@8.71.1",
+        "@typescript-eslint/types@8.73.0",
         "eslint-visitor-keys@5.0.1"
       ]
     },
@@ -16572,7 +16544,7 @@
       "ref": "ajv@8.20.0",
       "dependsOn": [
         "fast-deep-equal@3.1.3",
-        "fast-uri@3.1.8",
+        "fast-uri@3.1.9",
         "json-schema-traverse@1.0.0",
         "require-from-string@2.0.2"
       ]
@@ -16643,7 +16615,7 @@
       "dependsOn": []
     },
     {
-      "ref": "brace-expansion@5.0.12",
+      "ref": "brace-expansion@5.0.13",
       "dependsOn": [
         "balanced-match@4.0.4"
       ]
@@ -16665,13 +16637,13 @@
         "confbox@0.2.4",
         "defu@6.1.7",
         "dotenv@17.4.2",
-        "exsolve@1.1.3",
+        "exsolve@1.2.0",
         "giget@3.3.1",
         "jiti@2.7.0",
         "ohash@2.0.12",
         "pathe@2.0.3",
         "perfect-debounce@2.1.0",
-        "pkg-types@2.3.3",
+        "pkg-types@2.4.0",
         "rc9@3.1.0"
       ]
     },
@@ -16864,7 +16836,7 @@
       "dependsOn": []
     },
     {
-      "ref": "deepmerge-ts@7.1.5",
+      "ref": "deepmerge-ts@8.0.2",
       "dependsOn": []
     },
     {
@@ -16879,10 +16851,6 @@
     },
     {
       "ref": "delayed-stream@1.0.0",
-      "dependsOn": []
-    },
-    {
-      "ref": "denque@2.1.0",
       "dependsOn": []
     },
     {
@@ -17020,12 +16988,12 @@
       "dependsOn": []
     },
     {
-      "ref": "eslint@10.12.0",
+      "ref": "eslint@10.15.0",
       "dependsOn": [
         "jiti@2.7.0",
         "@eslint-community/eslint-utils@4.10.1",
         "@eslint-community/regexpp@4.12.2",
-        "@eslint/config-array@0.23.5",
+        "@eslint/config-array@0.23.6",
         "@eslint/config-helpers@0.7.0",
         "@eslint/core@1.2.1",
         "@eslint/plugin-kit@0.7.3",
@@ -17050,7 +17018,7 @@
         "imurmurhash@0.1.4",
         "is-glob@4.0.3",
         "json-stable-stringify-without-jsonify@1.0.1",
-        "minimatch@10.2.6",
+        "minimatch@11.0.9",
         "natural-compare@1.4.0",
         "optionator@0.9.4"
       ]
@@ -17157,7 +17125,7 @@
       ]
     },
     {
-      "ref": "exsolve@1.1.3",
+      "ref": "exsolve@1.2.0",
       "dependsOn": []
     },
     {
@@ -17193,7 +17161,7 @@
       "dependsOn": []
     },
     {
-      "ref": "fast-uri@3.1.8",
+      "ref": "fast-uri@3.1.9",
       "dependsOn": []
     },
     {
@@ -17613,9 +17581,10 @@
       ]
     },
     {
-      "ref": "minimatch@10.2.6",
+      "ref": "minimatch@11.0.9",
       "dependsOn": [
-        "brace-expansion@5.0.12"
+        "@isaacs/nonrecursive-glob-match@1.1.0",
+        "brace-expansion@5.0.13"
       ]
     },
     {
@@ -17642,17 +17611,16 @@
       ]
     },
     {
-      "ref": "mysql2@3.15.3",
+      "ref": "mysql2@3.24.4",
       "dependsOn": [
+        "@types/node@24.19.1",
         "aws-ssl-profiles@1.1.2",
-        "denque@2.1.0",
         "generate-function@2.3.1",
         "iconv-lite@0.7.3",
         "long@5.3.2",
         "lru.min@1.1.5",
         "named-placeholders@1.1.6",
-        "seq-queue@0.0.5",
-        "sqlstring@2.3.3"
+        "sql-escaper@1.9.1"
       ]
     },
     {
@@ -17837,15 +17805,15 @@
       "dependsOn": []
     },
     {
-      "ref": "pkg-types@2.3.3",
+      "ref": "pkg-types@2.4.0",
       "dependsOn": [
-        "confbox@0.3.1",
-        "exsolve@1.1.3",
+        "confbox@0.3.2",
+        "exsolve@1.2.0",
         "pathe@2.0.3"
       ]
     },
     {
-      "ref": "confbox@0.3.1",
+      "ref": "confbox@0.3.2",
       "dependsOn": []
     },
     {
@@ -17887,14 +17855,14 @@
       "dependsOn": []
     },
     {
-      "ref": "prisma@7.10.0",
+      "ref": "prisma@7.10.1",
       "dependsOn": [
         "typescript@5.9.3",
-        "@prisma/config@7.10.0",
+        "@prisma/config@7.10.1",
         "@prisma/dev@0.24.17",
-        "@prisma/engines@7.10.0",
+        "@prisma/engines@7.10.1",
         "@prisma/studio-core@0.33.0",
-        "mysql2@3.15.3",
+        "mysql2@3.24.4",
         "postgres@3.4.7"
       ]
     },
@@ -18054,7 +18022,7 @@
       "dependsOn": []
     },
     {
-      "ref": "semver@7.8.5",
+      "ref": "semver@7.8.6",
       "dependsOn": []
     },
     {
@@ -18072,10 +18040,6 @@
         "range-parser@1.3.0",
         "statuses@2.0.2"
       ]
-    },
-    {
-      "ref": "seq-queue@0.0.5",
-      "dependsOn": []
     },
     {
       "ref": "serve-static@2.2.1",
@@ -18149,7 +18113,7 @@
       "dependsOn": []
     },
     {
-      "ref": "sqlstring@2.3.3",
+      "ref": "sql-escaper@1.9.1",
       "dependsOn": []
     },
     {
@@ -18255,14 +18219,14 @@
       "dependsOn": []
     },
     {
-      "ref": "typescript-eslint@8.71.1",
+      "ref": "typescript-eslint@8.73.0",
       "dependsOn": [
-        "eslint@10.12.0",
+        "eslint@10.15.0",
         "typescript@5.9.3",
-        "@typescript-eslint/eslint-plugin@8.71.1",
-        "@typescript-eslint/parser@8.71.1",
-        "@typescript-eslint/typescript-estree@8.71.1",
-        "@typescript-eslint/utils@8.71.1"
+        "@typescript-eslint/eslint-plugin@8.73.0",
+        "@typescript-eslint/parser@8.73.0",
+        "@typescript-eslint/typescript-estree@8.73.0",
+        "@typescript-eslint/utils@8.73.0"
       ]
     },
     {

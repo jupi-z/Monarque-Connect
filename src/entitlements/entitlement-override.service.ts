@@ -43,6 +43,9 @@ export class EntitlementOverrideService {
     const eventContext = currentEventContext() ?? createRequestContext();
     try {
       return await this.prisma.$transaction(async (tx) => {
+        if (input.effect !== 'DENY') {
+          await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "organizations" WHERE "id" = ${input.organizationId}::uuid FOR UPDATE`);
+        }
         const [organization, product, productModule] = await Promise.all([
           tx.organization.findUnique({ where: { id: input.organizationId }, select: { id: true, status: true } }),
           tx.productCatalog.findUnique({ where: { code: productCode }, select: { active: true } }),
@@ -53,6 +56,10 @@ export class EntitlementOverrideService {
         if (!productModule) throw new NotFoundException('Module is not registered for this product');
         if (productModule.module.isCore) throw new ConflictException('Core modules cannot receive commercial entitlement overrides');
         if (organization.status !== 'ACTIVE') throw new ConflictException('Organization is not active');
+        if (input.effect !== 'DENY') {
+          const pilotGrant = await tx.pilotAccessGrant.findFirst({ where: { organizationId: input.organizationId, productCode, status: 'GRANTED', endsAt: { gt: startsAt } }, select: { endsAt: true } });
+          if (pilotGrant && (!input.endsAt || input.endsAt > pilotGrant.endsAt)) throw new ConflictException('Allow and limit overrides must end no later than the active pilot grant');
+        }
 
         const created = await tx.organizationEntitlement.create({
           data: {

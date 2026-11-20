@@ -561,6 +561,7 @@ async function structuralProof(databaseUrl) {
       'measure_units', 'currency_definitions', 'item_variants', 'commercial_offers', 'catalog_command_receipts',
       'commercial_price_versions', 'pricing_policy_versions', 'tax_policy_versions',
       'pos_sales', 'pos_sale_lines', 'pos_sale_tenders', 'commercial_document_renders',
+      'pilot_access_grants',
     ];
     const projectionTables = ['metric_snapshots', 'insight_alerts'];
     const tables = await pool.query(
@@ -569,6 +570,35 @@ async function structuralProof(databaseUrl) {
     );
     const foundTables = new Set(tables.rows.map((row) => row.table_name));
     for (const table of expectedTables) if (!foundTables.has(table)) throw new Error(`Missing required migration-proof table ${table}`);
+
+    const pilotGrantShape = await pool.query(
+      `SELECT column_name, is_nullable FROM information_schema.columns
+       WHERE table_schema = 'public' AND table_name = 'pilot_access_grants'`,
+    );
+    const pilotGrantColumns = new Map(pilotGrantShape.rows.map((row) => [row.column_name, row.is_nullable]));
+    for (const column of ['organization_id', 'product_code', 'idempotency_key', 'request_hash', 'starts_at', 'ends_at', 'replaced_subscription_id', 'pilot_subscription_id', 'fallback_subscription_id', 'created_by_actor']) {
+      if (pilotGrantColumns.get(column) !== 'NO') throw new Error(`Pilot access migration is missing required non-null column ${column}`);
+    }
+    const pilotConstraints = await pool.query(
+      `SELECT conname, contype, convalidated FROM pg_constraint
+       WHERE conname = ANY($1::text[])`,
+      [[
+        'pilot_access_grants_replaced_subscription_id_fkey', 'pilot_access_grants_pilot_subscription_id_fkey',
+        'pilot_access_grants_fallback_subscription_id_fkey',
+      ]],
+    );
+    const pilotConstraintByName = new Map(pilotConstraints.rows.map((row) => [row.conname, row]));
+    for (const required of ['pilot_access_grants_replaced_subscription_id_fkey', 'pilot_access_grants_pilot_subscription_id_fkey', 'pilot_access_grants_fallback_subscription_id_fkey']) {
+      const constraint = pilotConstraintByName.get(required);
+      if (!constraint || constraint.convalidated !== true) throw new Error(`Pilot access migration is missing validated constraint ${required}`);
+    }
+    const pilotGrantIndexes = await pool.query(`SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND indexname = 'pilot_access_grants_organization_product_key'`);
+    if (pilotGrantIndexes.rowCount !== 1) throw new Error('Pilot access migration is missing one-grant-per-organization/product uniqueness');
+    const pilotAuditActions = await pool.query(
+      `SELECT enumlabel FROM pg_enum JOIN pg_type ON pg_type.oid = pg_enum.enumtypid WHERE pg_type.typname = 'AuditAction'`,
+    );
+    const actionLabels = new Set(pilotAuditActions.rows.map((row) => row.enumlabel));
+    for (const required of ['PILOT_ACCESS_GRANTED', 'PILOT_ACCESS_REVOKED']) if (!actionLabels.has(required)) throw new Error(`Pilot access audit action ${required} is missing`);
 
     const ledgerTables = ['sales_orders', 'invoices', 'payment_records', 'cash_movements', 'inventory_movements'];
     const ledgerColumns = await pool.query(

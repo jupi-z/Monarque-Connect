@@ -40,6 +40,7 @@ Les valeurs ci-dessous sont les droits de plan seedés dans `prisma/seed.ts`. Le
 | CONNECT | Réseau (`NETWORK_PROFILE`, `NETWORK_TRUST`, `NETWORK_DISCOVERY`, `NETWORK_CONNECTIONS`, `NETWORK_INQUIRIES`, `MESSAGING`) et `CATALOG` | 5 utilisateurs, 1 établissement |
 | OPERATIONS | CONNECT + `CRM`, `SALES`, `EXPENSES`, `DOCUMENTS`, `INTELLIGENCE_BASIC` | 15 utilisateurs, 3 établissements |
 | BUSINESS | OPERATIONS + `PURCHASES`, `INVENTORY`, `CASH`, `PROJECTS` | 50 utilisateurs, 10 établissements |
+| ENTERPRISE | BUSINESS avec la gouvernance configurable prévue par le plan | 500 utilisateurs, 100 établissements |
 
 Les versions FairScale USD seedées comportent des établissements inclus par tarif : CONNECT 1, OPERATIONS 1, BUSINESS 3; des extensions tarifaires existent. Ces valeurs commerciales sont distinctes des plafonds `MAX_ESTABLISHMENTS` du plan. Le frontend doit afficher la capacité/limite issue de l'API Billing/entitlements plutôt que déduire une capacité du prix seul.
 
@@ -79,11 +80,13 @@ Le POS CASH correspond au contrat livré; paiements électroniques, acheteur aut
 
 ## 6. Pilote gratuit de 90 jours
 
-La création d'organisation attribue le plan CONNECT actif sans échéance, selon le code actuel. Le Core expose également des overrides d'entitlements Monarque Connect à durée bornée, appliqués par un administrateur plateforme et auditables. Cette capacité peut servir à accorder manuellement des modules supplémentaires pour une fenêtre de 90 jours, sous réserve de fixer les modules et limites par participant et de vérifier le résultat via `/capabilities`, `/modules` et `/quotas`.
+La création d'organisation attribue CONNECT par défaut. Ce comportement est conservé pour l'inscription ordinaire; il ne constitue pas le provisioning des entreprises pilotes. Les overrides de modules existants ne suffisent pas à accorder ENTERPRISE, car ils ne changent ni le plan ni les capacités `MAX_USERS` et `MAX_ESTABLISHMENTS`.
 
-Ce n'est pas un workflow de « trial » commercial autonome : aucun endpoint public ne crée une souscription OPERATIONS/BUSINESS gratuite de 90 jours; aucun mécanisme ne convertit automatiquement le participant en payant. Pour respecter l'engagement du pilote, ne créer aucun checkout ni paiement, documenter les dates d'expiration des overrides, et retirer/renouveler les droits par décision explicite d'un administrateur. L'activation et la révocation doivent être vérifiées par les permissions et l'audit existants.
+Le provisioning pilote dédié est une commande de Control Plane réservée aux administrateurs plateforme : `POST /api/v1/platform/organizations/{organizationId}/pilot-access`, avec `Idempotency-Key` et un motif. Elle remplace une souscription CONNECT gratuite active par une souscription ENTERPRISE `TRIALING` de 90 jours, puis planifie le retour au plan CONNECT gratuit à la date exacte d'expiration. Elle est auditée, idempotente, limitée à un grant par organisation/produit et ne crée aucun `BillingSubscriptionTerm`, checkout, paiement ou conversion payante.
 
-Avant d'accorder des droits réels, répéter la procédure d'override sur des données synthétiques et décider les modules/limites de chaque entreprise. Le frontend ne doit jamais permettre à un participant de s'accorder un plan ou une prolongation. Cette répétition vérifie l'attribution des droits; elle n'exige pas un environnement staging.
+La commande refuse les organisations inactives, les abonnements non-CONNECT, les historiques Billing, et les overrides `ALLOW` ou `LIMIT_OVERRIDE` qui dépasseraient le terme du pilote. Les nouvelles dérogations `ALLOW`/`LIMIT_OVERRIDE` ne peuvent pas prolonger les droits au-delà de ce terme. Une commande plateforme distincte permet la révocation anticipée et le retour immédiat à CONNECT. Les suspensions globales restent prioritaires; le retour à CONNECT ne supprime ni utilisateurs, ni établissements, ni données excédant les quotas réduits. Les créations qui dépassent les limites CONNECT seront refusées après l'expiration.
+
+La consultation des droits côté client demeure exclusivement `/capabilities`, `/modules` et `/quotas`; le frontend ne peut ni choisir un plan, ni lancer, prolonger ou révoquer un grant pilote. Avant tout grant sur une vraie entreprise, vérifier l'organisation et le résultat effectif sur ces projections avec l'administrateur. Aucun moyen de paiement ne doit être demandé aux participants.
 
 ## 7. Données synthétiques
 
