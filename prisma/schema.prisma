@@ -246,6 +246,11 @@ enum SubscriptionStatus {
   CANCELED
 }
 
+enum PilotAccessGrantStatus {
+  GRANTED
+  REVOKED
+}
+
 enum EntitlementEffect {
   ALLOW
   DENY
@@ -270,6 +275,8 @@ enum AuditAction {
   INVITATION_ACCEPTED
   SUBSCRIPTION_CREATED
   SUBSCRIPTION_TRANSITIONED
+  PILOT_ACCESS_GRANTED
+  PILOT_ACCESS_REVOKED
   MODULE_ACTIVATION_CHANGED
   ENTITLEMENT_OVERRIDE_SET
   QUOTA_RESERVED
@@ -947,6 +954,7 @@ model ProductCatalog {
   commercialDocumentRenderJobs CommercialDocumentRenderJob[]
   outboxEvents OutboxEvent[]
   publicCatalogPublications PublicCatalogPublication[]
+  pilotAccessGrants PilotAccessGrant[]
 
   @@map("product_catalog")
 }
@@ -1240,6 +1248,7 @@ model Organization {
   invitations                       Invitation[]
   auditEvents                       AuditEvent[]
   subscriptions                     Subscription[]
+  pilotAccessGrants                 PilotAccessGrant[]
   moduleActivations                 OrganizationModuleActivation[]
   quotaUsages                       OrganizationQuotaUsage[]
   quotaReservations                 QuotaReservation[]
@@ -1396,11 +1405,41 @@ model Subscription {
   product        ProductCatalog           @relation(fields: [productCode], references: [code], onDelete: Restrict)
   planVersion    PlanVersion              @relation(fields: [productCode, planVersionId], references: [productCode, id], onDelete: Restrict)
   billingTerm    BillingSubscriptionTerm?
+  pilotGrantReplacedBy  PilotAccessGrant? @relation("PilotGrantReplacedSubscription")
+  pilotGrantTrialFor    PilotAccessGrant? @relation("PilotGrantTrialSubscription")
+  pilotGrantFallbackFor PilotAccessGrant? @relation("PilotGrantFallbackSubscription")
 
   @@unique([id, productCode])
   @@index([organizationId, productCode, status, startsAt, endsAt], map: "subscriptions_organization_product_status_period_idx")
   @@index([planVersionId])
   @@map("subscriptions")
+}
+
+model PilotAccessGrant {
+  id                     String                 @id @db.Uuid
+  organizationId         String                 @map("organization_id") @db.Uuid
+  productCode            String                 @default("MONARQUE_CONNECT") @map("product_code") @db.VarChar(64)
+  idempotencyKey         String                 @map("idempotency_key") @db.VarChar(200)
+  requestHash            String                 @map("request_hash") @db.Char(64)
+  status                 PilotAccessGrantStatus @default(GRANTED)
+  startsAt               DateTime               @map("starts_at") @db.Timestamptz(6)
+  endsAt                 DateTime               @map("ends_at") @db.Timestamptz(6)
+  replacedSubscriptionId String                 @unique(map: "pilot_access_grants_replaced_subscription_key") @map("replaced_subscription_id") @db.Uuid
+  pilotSubscriptionId    String                 @unique(map: "pilot_access_grants_pilot_subscription_key") @map("pilot_subscription_id") @db.Uuid
+  fallbackSubscriptionId String                 @unique(map: "pilot_access_grants_fallback_subscription_key") @map("fallback_subscription_id") @db.Uuid
+  reason                 String                 @db.VarChar(500)
+  createdByActor         String                 @map("created_by_actor") @db.VarChar(160)
+  createdAt              DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  revokedAt              DateTime?              @map("revoked_at") @db.Timestamptz(6)
+  organization           Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  product                ProductCatalog         @relation(fields: [productCode], references: [code], onDelete: Restrict)
+  replacedSubscription   Subscription           @relation("PilotGrantReplacedSubscription", fields: [replacedSubscriptionId], references: [id], onDelete: Restrict)
+  pilotSubscription      Subscription           @relation("PilotGrantTrialSubscription", fields: [pilotSubscriptionId], references: [id], onDelete: Restrict)
+  fallbackSubscription   Subscription           @relation("PilotGrantFallbackSubscription", fields: [fallbackSubscriptionId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, productCode], map: "pilot_access_grants_organization_product_key")
+  @@index([organizationId, productCode, status, endsAt], map: "pilot_access_grants_organization_product_status_ends_idx")
+  @@map("pilot_access_grants")
 }
 
 model BillingSubscriptionTerm {

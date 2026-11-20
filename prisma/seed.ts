@@ -367,10 +367,16 @@ async function seedReferenceDataOnce(prisma: Prisma.TransactionClient): Promise<
 }
 
 export async function seedReferenceData(prisma: PrismaClient): Promise<void> {
-  await prisma.$transaction(async (transaction) => {
-    await transaction.$queryRaw<Array<{ lock: string }>>`SELECT pg_advisory_xact_lock(749218, 1)::text AS lock`;
-    await seedReferenceDataOnce(transaction);
-  });
+  // The transaction starts before it can acquire the cross-process advisory lock.
+  // Concurrent seed invocations therefore need a budget for both lock contention
+  // and the full idempotent reference-data pass.
+  await prisma.$transaction(
+    async (transaction) => {
+      await transaction.$queryRaw<Array<{ lock: string }>>`SELECT pg_advisory_xact_lock(749218, 1)::text AS lock`;
+      await seedReferenceDataOnce(transaction);
+    },
+    { maxWait: 30_000, timeout: 30_000 },
+  );
 }
 
 export async function main(): Promise<void> {

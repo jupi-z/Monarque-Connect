@@ -82,7 +82,7 @@ if (process.argv.includes('--write')) {
   await fs.writeFile(contractUrl, output, 'utf8');
   console.log(`Generated C7 merchant contract with ${foundIds.size} operations.`);
 } else {
-  const checkedIn = await fs.readFile(contractUrl, 'utf8');
+  const checkedIn = (await fs.readFile(contractUrl, 'utf8')).replace(/\r\n/g, '\n');
   if (checkedIn !== output) throw new Error('C7 merchant OpenAPI contract is stale; run npm run contracts:c7:merchant:generate');
   console.log(`C7 merchant contract is synchronized (${foundIds.size} operations).`);
 }

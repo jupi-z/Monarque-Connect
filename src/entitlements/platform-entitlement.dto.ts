@@ -30,3 +30,10 @@ export class SetPlatformEntitlementDto {
   @IsObject()
   limits?: Record<string, unknown>;
 }
+
+export class PilotAccessReasonDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(500)
+  reason!: string;
+}

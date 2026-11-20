@@ -46,12 +46,13 @@ const seqQueue = bom.components.find((component) => component.name === 'seq-queu
 const seqQueueLock = lock.packages?.['node_modules/seq-queue'];
 const seqQueueLicenseSource = seqQueue?.properties?.find((property) => property.name === 'monarque:license-evidence')?.value;
 const seqQueueIntegrity = seqQueue?.properties?.find((property) => property.name === 'monarque:license-evidence:archive-integrity')?.value;
-if (
+if (seqQueueLock && (
   seqQueue?.licenses?.[0]?.license?.id !== 'MIT' ||
   seqQueueLicenseSource !== 'https://registry.npmjs.org/seq-queue/-/seq-queue-0.0.5.tgz' ||
-  !seqQueueLock?.integrity ||
+  !seqQueueLock.integrity ||
   seqQueueIntegrity !== seqQueueLock.integrity
-) {
+)) {
   throw new Error('SBOM does not record the reviewed seq-queue@0.0.5 archive/license evidence');
 }
+if (!seqQueueLock && seqQueue) throw new Error('SBOM contains seq-queue@0.0.5 although it is absent from the package lock');
 console.log(`SBOM is current: ${expectedPackages.size} unique locked npm components and the bundled font.`);

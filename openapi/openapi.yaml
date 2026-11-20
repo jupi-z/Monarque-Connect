@@ -4265,6 +4265,68 @@ paths:
       responses:
         "200": { description: Entitlement override applied }
 
+  /platform/organizations/{organizationId}/pilot-access:
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+    get:
+      tags: [Platform]
+      operationId: platformGetOrganizationPilotAccess
+      responses:
+        "200":
+          description: Current complimentary pilot grant and its fixed expiry
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PilotAccessGrant" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      tags: [Platform]
+      operationId: platformGrantOrganizationPilotAccess
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PilotAccessReasonRequest" }
+      responses:
+        "201":
+          description: Fixed 90-day Enterprise pilot grant with a scheduled free Connect fallback; no billing or automatic conversion
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PilotAccessGrant" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+    # Early revocation is explicit; the scheduled free Connect subscription is replaced immediately.
+  /platform/organizations/{organizationId}/pilot-access/revoke:
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+    post:
+      tags: [Platform]
+      operationId: platformRevokeOrganizationPilotAccess
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PilotAccessReasonRequest" }
+      responses:
+        "201":
+          description: Pilot access revoked and free Connect fallback made effective
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PilotAccessGrant" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
   /platform/organizations/{organizationId}/status:
     parameters:
       - $ref: "#/components/parameters/OrganizationId"
@@ -6084,6 +6146,30 @@ components:
         limits:
           type: object
           additionalProperties: true
+    PilotAccessReasonRequest:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 1, maxLength: 500 }
+    PilotAccessGrant:
+      type: object
+      additionalProperties: false
+      required: [id, productCode, planCode, status, state, startsAt, endsAt, durationDays, fallbackPlanCode, billing, autoConversion, createdAt, revokedAt]
+      properties:
+        id: { type: string, format: uuid }
+        productCode: { type: string, const: MONARQUE_CONNECT }
+        planCode: { type: string, const: ENTERPRISE }
+        status: { type: string, enum: [GRANTED, REVOKED] }
+        state: { type: string, enum: [ACTIVE, SCHEDULED, ENDED, REVOKED] }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        durationDays: { type: integer, const: 90 }
+        fallbackPlanCode: { type: string, const: CONNECT }
+        billing: { type: string, const: NOT_CREATED }
+        autoConversion: { type: boolean, const: false }
+        createdAt: { type: string, format: date-time }
+        revokedAt: { type: [string, 'null'], format: date-time }
     SalesDecimal:
       type: string
       pattern: "^-?[0-9]+(?:\\.[0-9]{1,4})?$"
