@@ -177,6 +177,22 @@ describe('Identity and tenancy integration', () => {
     expect(quotas).toEqual(expect.arrayContaining([expect.objectContaining({ quotaCode: 'MAX_USERS', limit: '5' })]));
   });
 
+  it('exposes project read and write permissions without granting writes to read-only members', async () => {
+    const owner = await auth.register({ email: 'project-capabilities@example.com', password: 'correct horse battery staple', firstName: 'Project', lastName: 'Owner' });
+    const created = await organizations.create({ userId: owner.id, sessionId: '00000000-0000-0000-0000-000000000008' }, {
+      businessTypeCode: 'COMMERCE_DISTRIBUTION', name: 'Project capabilities tenant', handle: 'project-capabilities-tenant', defaultCurrency: 'EUR', establishmentName: 'Head office',
+    }) as { id: string };
+    const principal = { userId: owner.id, sessionId: '00000000-0000-0000-0000-000000000008' };
+    const ownerCapabilities = await organizations.capabilities(principal, created.id) as { permissions: string[] };
+    expect(ownerCapabilities.permissions).toEqual(expect.arrayContaining(['projects:read', 'projects:write']));
+
+    const membership = await prisma.membership.findUniqueOrThrow({ where: { organizationId_userId: { organizationId: created.id, userId: owner.id } } });
+    await prisma.membership.update({ where: { id: membership.id }, data: { role: 'VIEWER' } });
+    const viewerCapabilities = await organizations.capabilities(principal, created.id) as { permissions: string[] };
+    expect(viewerCapabilities.permissions).toContain('projects:read');
+    expect(viewerCapabilities.permissions).not.toContain('projects:write');
+  });
+
   it('authorizes product modules from PostgreSQL without crossing product, tenant, or establishment boundaries', async () => {
     const owner = await auth.register({ email: 'product-auth@example.com', password: 'correct horse battery staple', firstName: 'Product', lastName: 'Owner' });
     const other = await auth.register({ email: 'product-auth-other@example.com', password: 'correct horse battery staple', firstName: 'Other', lastName: 'Tenant' });
