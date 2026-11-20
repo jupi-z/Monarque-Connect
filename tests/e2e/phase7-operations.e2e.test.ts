@@ -124,6 +124,35 @@ describe('Phase 7 Operations HTTP E2E', () => {
     await request(server()).post(`/api/v1/organizations/${organizationId}/inventory/transfers`).set('Authorization', `Bearer ${token}`).set('Idempotency-Key', 'phase7-inventory-not-found').send({ establishmentId, sourceWarehouseId: randomUUID(), destinationWarehouseId: destination.id, itemId: item.id, quantity: '1.000000', occurredAt: '2026-10-14T12:06:00.000Z', reason: 'Not found' }).expect(404);
   });
 
+  it('filters pending goods receipts by selected establishment scope when no query filter is supplied', async () => {
+    const secondary = await prisma.establishment.create({ data: { id: randomUUID(), organizationId, code: `SCOPE-${Date.now()}`, name: 'Scope secondary', type: 'BRANCH' } });
+    const supplier = await prisma.businessParty.findFirstOrThrow({ where: { organizationId, type: 'SUPPLIER' }, select: { id: true, displayName: true } });
+
+    const createPendingReceipt = async (targetEstablishmentId: string, suffix: string): Promise<string> => {
+      const purchaseOrderId = randomUUID();
+      const purchaseOrderLineId = randomUUID();
+      const receiptId = randomUUID();
+      const receiptLineId = randomUUID();
+      await prisma.purchaseOrder.create({ data: { id: purchaseOrderId, organizationId, establishmentId: targetEstablishmentId, number: `SCOPE-PO-${suffix}`, status: 'CONFIRMED', supplierPartyId: supplier.id, supplierKind: 'LOCAL_PARTY', supplierDisplayNameSnapshot: supplier.displayName, currency: 'EUR', totalNet: '1', totalTax: '0', totalGross: '1', lines: { create: { id: purchaseOrderLineId, lineIndex: 1, itemId: null, itemNameSnapshot: 'Non-stock scope fixture', unitSnapshot: 'EA', quantityOrdered: '1', unitPrice: '1', discountAmount: '0', taxMode: 'EXCLUSIVE', taxRate: '0', netAmount: '1', taxAmount: '0', grossAmount: '1' } } } });
+      await prisma.goodsReceipt.create({ data: { id: receiptId, organizationId, establishmentId: targetEstablishmentId, purchaseOrderId, number: `SCOPE-GR-${suffix}`, status: 'CONFIRMED', receivedAt: new Date('2026-11-20T00:00:00.000Z'), lines: { create: { id: receiptLineId, purchaseOrderLineId, lineIndex: 1, itemId: null, itemNameSnapshot: 'Non-stock scope fixture', unitSnapshot: 'EA', quantity: '1' } } } });
+      await prisma.goodsReceiptInventoryLink.create({ data: { id: randomUUID(), organizationId, establishmentId: targetEstablishmentId, goodsReceiptId: receiptId, status: 'PENDING_ASSIGNMENT', sourceRevision: 'EVENT_STREAM', decisionSource: 'EVENT_ASSIGNMENT', reason: 'Scope fixture' } });
+      return receiptId;
+    };
+
+    const primaryReceiptId = await createPendingReceipt(establishmentId, 'MAIN');
+    const secondaryReceiptId = await createPendingReceipt(secondary.id, 'SECONDARY');
+    const scopedToken = await registerAndLogin(`phase7-scoped-${Date.now()}@example.com`, 'Phase7 Scoped');
+    const scopedUser = await prisma.user.findFirstOrThrow({ where: { email: { startsWith: 'phase7-scoped-' } }, select: { id: true } });
+    const membershipId = randomUUID();
+    await prisma.membership.create({ data: { id: membershipId, organizationId, userId: scopedUser.id, role: 'OPERATIONS', scopeMode: 'SELECTED_ESTABLISHMENTS', scopeLinks: { create: { establishmentId } } } });
+
+    const allPending = bodyOf<{ items: Array<{ goodsReceiptId: string }> }>(await request(server()).get(`/api/v1/organizations/${organizationId}/inventory/goods-receipts/pending`).set('Authorization', `Bearer ${token}`).expect(200));
+    expect(allPending.items.map((item) => item.goodsReceiptId)).toEqual(expect.arrayContaining([primaryReceiptId, secondaryReceiptId]));
+    const scopedPending = bodyOf<{ items: Array<{ goodsReceiptId: string }> }>(await request(server()).get(`/api/v1/organizations/${organizationId}/inventory/goods-receipts/pending`).set('Authorization', `Bearer ${scopedToken}`).expect(200));
+    expect(scopedPending.items.map((item) => item.goodsReceiptId)).toContain(primaryReceiptId);
+    expect(scopedPending.items.map((item) => item.goodsReceiptId)).not.toContain(secondaryReceiptId);
+  });
+
   async function registerAndLogin(email: string, name: string): Promise<string> {
     const [firstName, lastName] = name.split(' ');
     const registration = await request(server()).post('/api/v1/auth/register').send({ email, password, firstName, lastName }).expect(201);
