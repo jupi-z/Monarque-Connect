@@ -18,13 +18,18 @@ export class GoodsReceiptInventoryService {
   async listPending(principal: AuthPrincipal, organizationId: string, query: PendingGoodsReceiptInventoryQuery): Promise<unknown> {
     const context = await this.authorization.requireModule(principal, organizationId, 'INVENTORY', 'inventory:read');
     if (query.establishmentId) await this.authorization.assertEstablishment(context, query.establishmentId);
+    const establishmentIds = query.establishmentId
+      ? [query.establishmentId]
+      : context.scopeMode === 'SELECTED_ESTABLISHMENTS'
+        ? Array.from(context.establishmentIds)
+        : undefined;
     const limit = query.limit ?? 20;
     const cursor = query.cursor ? this.decodeCursor(query.cursor) : undefined;
     const rows = await this.prisma.goodsReceiptInventoryLink.findMany({
       where: {
         organizationId,
         status: 'PENDING_ASSIGNMENT',
-        ...(query.establishmentId ? { establishmentId: query.establishmentId } : {}),
+        ...(establishmentIds ? { establishmentId: { in: establishmentIds } } : {}),
         ...(cursor ? { OR: [{ createdAt: { gt: new Date(cursor.createdAt) } }, { createdAt: new Date(cursor.createdAt), id: { gt: cursor.id } }] } : {}),
       },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
