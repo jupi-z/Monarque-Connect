@@ -53,7 +53,7 @@ Invoke-Step 'Start disposable PostgreSQL container' {
       -e AWS_ACCESS_KEY_ID=monarque-ci `
       -e AWS_SECRET_ACCESS_KEY=monarque-ci-only-secret-32-bytes `
       -p 127.0.0.1::8333 `
-      ghcr.io/chrislusf/seaweedfs:4.53 server -dir=/data -filer -s3 -ip.bind=0.0.0.0
+      ghcr.io/chrislusf/seaweedfs:4.53 server -dir=/data -filer -s3 '-ip.bind=0.0.0.0'
     if ($LASTEXITCODE -ne 0) { throw 'Could not start the disposable S3-compatible object store.' }
     $script:objectStoreStarted = $true
     $objectStorePortMapping = docker port $objectStoreContainerName '8333/tcp'
@@ -67,7 +67,10 @@ Invoke-Step 'Start disposable PostgreSQL container' {
       try {
         $response = Invoke-WebRequest -UseBasicParsing -Uri "$env:C5_S3_ENDPOINT/" -TimeoutSec 2
         if ($response.StatusCode -ne 0) { break }
-      } catch { }
+      } catch {
+        # An unauthenticated GET to the S3 root can return HTTP 403 while the listener is healthy.
+        if ($_.Exception.Response) { $response = $_.Exception.Response }
+      }
       Start-Sleep -Seconds 1
     }
     if (-not $response) { docker logs $objectStoreContainerName; throw 'Disposable object store did not become ready within 30 seconds.' }
