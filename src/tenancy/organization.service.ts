@@ -267,6 +267,6 @@ export class OrganizationService {
   }
 
   private permissions(context: AuthorizationContext): string[] {
-    return ['organization:read', 'establishments:read', 'capabilities:read', ...(this.authorization.can(context, 'organization:write') ? ['organization:write'] : []), ...(this.authorization.can(context, 'establishments:write') ? ['establishments:write'] : []), ...(this.authorization.can(context, 'memberships:write') ? ['memberships:write'] : [])];
+    return ['organization:read', 'establishments:read', 'capabilities:read', ...(this.authorization.can(context, 'organization:write') ? ['organization:write'] : []), ...(this.authorization.can(context, 'establishments:write') ? ['establishments:write'] : []), ...(this.authorization.can(context, 'memberships:write') ? ['memberships:write'] : []), ...(this.authorization.can(context, 'projects:read') ? ['projects:read'] : []), ...(this.authorization.can(context, 'projects:write') ? ['projects:write'] : [])];
   }
 }
