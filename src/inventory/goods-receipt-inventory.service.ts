@@ -11,6 +11,39 @@ import type { GoodsReceiptInventoryAssignmentDto, GoodsReceiptInventoryImportDto
 
 type EventContext = { requestId: string; correlationId: string };
 
+const pendingSelect = {
+  id: true,
+  organizationId: true,
+  establishmentId: true,
+  goodsReceiptId: true,
+  warehouseId: true,
+  status: true,
+  sourceRevision: true,
+  createdAt: true,
+  updatedAt: true,
+  goodsReceipt: {
+    select: {
+      id: true,
+      number: true,
+      receivedAt: true,
+      purchaseOrder: { select: { id: true, number: true, supplierDisplayNameSnapshot: true } },
+      lines: {
+        orderBy: { lineIndex: 'asc' },
+        select: {
+          id: true,
+          itemId: true,
+          itemNameSnapshot: true,
+          unitSnapshot: true,
+          quantity: true,
+          item: { select: { active: true, trackInventory: true } },
+        },
+      },
+    },
+  },
+} as const;
+
+type PendingGoodsReceiptInventoryRow = Prisma.GoodsReceiptInventoryLinkGetPayload<{ select: typeof pendingSelect }>;
+
 @Injectable()
 export class GoodsReceiptInventoryService {
   constructor(private readonly prisma: PrismaService, private readonly authorization: AuthorizationService, private readonly outbox: PrismaOutboxWriter) {}
@@ -34,9 +67,9 @@ export class GoodsReceiptInventoryService {
       },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       take: limit + 1,
-      select: this.select,
+      select: pendingSelect,
     });
-    const items = rows.slice(0, limit).map((row) => this.serialize(row));
+    const items = rows.slice(0, limit).map((row) => this.serializePending(row));
     const next = rows.length > limit ? rows[limit] : undefined;
     return { items, nextCursor: next ? this.encodeCursor({ createdAt: next.createdAt.toISOString(), id: next.id }) : null };
   }
@@ -148,6 +181,35 @@ export class GoodsReceiptInventoryService {
 
   private readonly select = { id: true, organizationId: true, establishmentId: true, goodsReceiptId: true, warehouseId: true, status: true, sourceRevision: true, createdAt: true, updatedAt: true } as const;
   private readonly linkSelect = { id: true, organizationId: true, establishmentId: true, goodsReceiptId: true, warehouseId: true, status: true, sourceRevision: true, createdAt: true, updatedAt: true } as const;
+  private serializePending(row: PendingGoodsReceiptInventoryRow): unknown {
+    return {
+      id: row.id,
+      organizationId: row.organizationId,
+      establishmentId: row.establishmentId,
+      goodsReceiptId: row.goodsReceiptId,
+      warehouseId: row.warehouseId,
+      status: row.status,
+      sourceRevision: row.sourceRevision,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+      receipt: {
+        id: row.goodsReceipt.id,
+        number: row.goodsReceipt.number,
+        receivedAt: row.goodsReceipt.receivedAt.toISOString(),
+        purchaseOrderId: row.goodsReceipt.purchaseOrder.id,
+        purchaseOrderNumber: row.goodsReceipt.purchaseOrder.number,
+        supplierDisplayName: row.goodsReceipt.purchaseOrder.supplierDisplayNameSnapshot,
+        lines: row.goodsReceipt.lines.map((line) => ({
+          id: line.id,
+          itemId: line.itemId,
+          name: line.itemNameSnapshot,
+          unit: line.unitSnapshot,
+          quantity: line.quantity.toFixed(6),
+          inventoryTrackable: Boolean(line.itemId && line.item?.active && line.item.trackInventory),
+        })),
+      },
+    };
+  }
   private serialize(row: { id: string; organizationId: string; establishmentId: string; goodsReceiptId: string; warehouseId: string | null; status: GoodsReceiptInventoryLinkStatus; sourceRevision: string; createdAt: Date; updatedAt: Date }): unknown { return { ...row, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString() }; }
   private eventContext(): EventContext { const current = currentEventContext(); return current?.requestId ? { requestId: current.requestId, correlationId: current.correlationId } : createRequestContext(); }
   private requireKey(value: string | undefined): string { if (!value?.trim() || value.length > 200 || /[\r\n]/.test(value)) throw new BadRequestException('Idempotency-Key is required and invalid'); return value.trim(); }

@@ -91,14 +91,28 @@ describe('Phase 7 Operations HTTP E2E', () => {
     const party = bodyOf<{ id: string }>(await request(server()).post(`/api/v1/organizations/${organizationId}/parties`).set('Authorization', `Bearer ${token}`).send({ type: 'SUPPLIER', displayName: 'Phase 7 E2E supplier' }).expect(201));
     const rfq = bodyOf<{ id: string; recipients: Array<{ id: string }>; lines: Array<{ id: string }> }>(await request(server()).post(`/api/v1/organizations/${organizationId}/supplier-rfqs`).set('Authorization', `Bearer ${token}`).set('Idempotency-Key', 'phase7-operations-rfq-create').send({ establishmentId, title: 'Phase 7 E2E sourcing', currency: 'EUR', lines: [{ itemId: item.id, descriptionSnapshot: 'Phase 7 E2E item', unitSnapshot: 'EA', quantity: '2' }], recipients: [{ localPartyId: party.id }] }).expect(201));
     await request(server()).post(`/api/v1/organizations/${organizationId}/supplier-rfqs/${rfq.id}/send`).set('Authorization', `Bearer ${token}`).set('Idempotency-Key', 'phase7-operations-rfq-send').expect(200);
-    const order = bodyOf<{ id: string; lines: Array<{ id: string }> }>(await request(server()).post(`/api/v1/organizations/${organizationId}/purchase-orders`).set('Authorization', `Bearer ${token}`).set('Idempotency-Key', 'phase7-operations-order-create').send({ establishmentId, sourceSupplierRfqId: rfq.id, sourceRecipientId: rfq.recipients[0]!.id, currency: 'EUR', lines: [{ sourceRfqLineId: rfq.lines[0]!.id, descriptionSnapshot: 'Phase 7 E2E item', unitSnapshot: 'EA', quantity: '2', unitPrice: '10', taxMode: 'EXCLUSIVE', taxRate: '0' }] }).expect(201));
+    const order = bodyOf<{ id: string; number: string; lines: Array<{ id: string }> }>(await request(server()).post(`/api/v1/organizations/${organizationId}/purchase-orders`).set('Authorization', `Bearer ${token}`).set('Idempotency-Key', 'phase7-operations-order-create').send({ establishmentId, sourceSupplierRfqId: rfq.id, sourceRecipientId: rfq.recipients[0]!.id, currency: 'EUR', lines: [{ sourceRfqLineId: rfq.lines[0]!.id, descriptionSnapshot: 'Phase 7 E2E item', unitSnapshot: 'EA', quantity: '2', unitPrice: '10', taxMode: 'EXCLUSIVE', taxRate: '0' }] }).expect(201));
     await request(server()).post(`/api/v1/organizations/${organizationId}/purchase-orders/${order.id}/send`).set('Authorization', `Bearer ${token}`).set('Idempotency-Key', 'phase7-operations-order-send').expect(200);
     await request(server()).post(`/api/v1/organizations/${organizationId}/purchase-orders/${order.id}/confirm`).set('Authorization', `Bearer ${token}`).set('Idempotency-Key', 'phase7-operations-order-confirm').expect(200);
     const receipt = bodyOf<{ id: string; lines: Array<{ id: string }> }>(await request(server()).post(`/api/v1/organizations/${organizationId}/purchase-orders/${order.id}/receipts`).set('Authorization', `Bearer ${token}`).set('Idempotency-Key', 'phase7-operations-receipt-create').send({ receivedAt: '2026-10-14T12:00:00.000Z', reference: 'PHASE7-E2E-GR', lines: [{ purchaseOrderLineId: order.lines[0]!.id, quantity: '2' }] }).expect(201));
     await request(server()).post(`/api/v1/organizations/${organizationId}/purchase-orders/${order.id}/receipts/${receipt.id}/confirm`).set('Authorization', `Bearer ${token}`).set('Idempotency-Key', 'phase7-operations-receipt-confirm').expect(200);
 
     for (let attempt = 0; attempt < 5; attempt += 1) if ((await worker.processBatch({ workerId: `phase7-operations-e2e-${attempt}` })) === 0) break;
-    const pending = bodyOf<{ items: Array<{ goodsReceiptId: string }> }>(await request(server()).get(`/api/v1/organizations/${organizationId}/inventory/goods-receipts/pending?establishmentId=${establishmentId}`).set('Authorization', `Bearer ${token}`).expect(200));
+    const pending = bodyOf<{ items: Array<{ goodsReceiptId: string; receipt?: { number: string; purchaseOrderId: string; purchaseOrderNumber: string; supplierDisplayName: string; lines: Array<{ id: string; itemId: string | null; name: string; unit: string; quantity: string; inventoryTrackable: boolean }> } }> }>(await request(server()).get(`/api/v1/organizations/${organizationId}/inventory/goods-receipts/pending?establishmentId=${establishmentId}`).set('Authorization', `Bearer ${token}`).expect(200));
+    const pendingReceipt = pending.items.find((entry) => entry.goodsReceiptId === receipt.id);
+    expect(pendingReceipt).toBeDefined();
+    const receiptSummary = pendingReceipt?.receipt;
+    expect(receiptSummary).toBeDefined();
+    if (!receiptSummary) throw new Error('Pending receipt context is required');
+    expect(receiptSummary.number.length).toBeGreaterThan(0);
+    expect(receiptSummary).toMatchObject({ purchaseOrderId: order.id, purchaseOrderNumber: order.number, supplierDisplayName: 'Phase 7 E2E supplier' });
+    expect(receiptSummary.lines).toHaveLength(1);
+    const receiptLine = receiptSummary.lines[0];
+    expect(receiptLine?.id.length).toBeGreaterThan(0);
+    expect(receiptLine).toMatchObject({ itemId: item.id, name: 'Phase 7 E2E item', unit: 'EA', quantity: '2.000000', inventoryTrackable: true });
+    expect(receiptSummary).not.toHaveProperty('notes');
+    expect(receiptSummary).not.toHaveProperty('supplierEmail');
+    expect(receiptSummary).not.toHaveProperty('supplierPhone');
     expect(pending.items.some((entry) => entry.goodsReceiptId === receipt.id)).toBe(true);
 
     await request(server()).post(`/api/v1/organizations/${organizationId}/inventory/goods-receipts/${receipt.id}/assignment`).set('Authorization', `Bearer ${token}`).set('Idempotency-Key', 'phase7-operations-receipt-assignment').send({ establishmentId, warehouseId: warehouse.id, reason: 'Explicit E2E assignment' }).expect(200);

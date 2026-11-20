@@ -7061,8 +7061,46 @@ components:
       additionalProperties: false
       required: [items, nextCursor]
       properties:
-        items: { type: array, items: { $ref: "#/components/schemas/GoodsReceiptInventoryLink" } }
+        items: { type: array, items: { $ref: "#/components/schemas/PendingGoodsReceiptInventory" } }
         nextCursor: { type: [string, 'null'] }
+    PendingGoodsReceiptInventory:
+      type: object
+      additionalProperties: false
+      required: [id, organizationId, establishmentId, goodsReceiptId, warehouseId, status, sourceRevision, createdAt, updatedAt, receipt]
+      properties:
+        id: { type: string, format: uuid }
+        organizationId: { type: string, format: uuid }
+        establishmentId: { type: string, format: uuid }
+        goodsReceiptId: { type: string, format: uuid }
+        warehouseId: { type: [string, 'null'], format: uuid }
+        status: { $ref: "#/components/schemas/GoodsReceiptInventoryLinkStatus" }
+        sourceRevision: { type: string, maxLength: 80 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        receipt: { $ref: "#/components/schemas/PendingGoodsReceiptInventoryReceipt" }
+    PendingGoodsReceiptInventoryReceipt:
+      type: object
+      additionalProperties: false
+      required: [id, number, receivedAt, purchaseOrderId, purchaseOrderNumber, supplierDisplayName, lines]
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: string, maxLength: 32 }
+        receivedAt: { type: string, format: date-time }
+        purchaseOrderId: { type: string, format: uuid }
+        purchaseOrderNumber: { type: string, maxLength: 32 }
+        supplierDisplayName: { type: string, maxLength: 160 }
+        lines: { type: array, items: { $ref: "#/components/schemas/PendingGoodsReceiptInventoryLine" } }
+    PendingGoodsReceiptInventoryLine:
+      type: object
+      additionalProperties: false
+      required: [id, itemId, name, unit, quantity, inventoryTrackable]
+      properties:
+        id: { type: string, format: uuid }
+        itemId: { type: [string, 'null'], format: uuid }
+        name: { type: string, maxLength: 160 }
+        unit: { type: string, maxLength: 32 }
+        quantity: { $ref: "#/components/schemas/OperationsQuantity" }
+        inventoryTrackable: { type: boolean }
     AssignGoodsReceiptInventoryRequest:
       type: object
       additionalProperties: false

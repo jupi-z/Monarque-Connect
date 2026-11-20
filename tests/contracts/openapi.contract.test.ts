@@ -178,6 +178,21 @@ describe('Phase 7 Operations OpenAPI contract', () => {
     expect(requiredSchema(schemas, 'ReconcileInventoryRequest').required).toEqual(expect.arrayContaining(['establishmentId', 'warehouseId', 'itemId', 'observedQuantity']));
   });
 
+  it('declares the minimal receipt context needed for an explicit inventory assignment', async () => {
+    const spec = await loadSpec();
+    const page = requiredSchema(spec.components.schemas, 'PendingGoodsReceiptInventoryPage');
+    expect(page.properties?.items).toMatchObject({ type: 'array', items: { $ref: '#/components/schemas/PendingGoodsReceiptInventory' } });
+    const pending = requiredSchema(spec.components.schemas, 'PendingGoodsReceiptInventory');
+    expect(pending.properties?.receipt?.$ref).toBe('#/components/schemas/PendingGoodsReceiptInventoryReceipt');
+    const receipt = requiredSchema(spec.components.schemas, 'PendingGoodsReceiptInventoryReceipt');
+    expect(receipt.required).toEqual(expect.arrayContaining(['number', 'purchaseOrderId', 'purchaseOrderNumber', 'supplierDisplayName', 'lines']));
+    expect(receipt.properties).not.toHaveProperty('notes');
+    expect(receipt.properties).not.toHaveProperty('supplierEmail');
+    const line = requiredSchema(spec.components.schemas, 'PendingGoodsReceiptInventoryLine');
+    expect(line.required).toEqual(expect.arrayContaining(['itemId', 'name', 'unit', 'quantity', 'inventoryTrackable']));
+    expect(line.properties?.quantity?.$ref).toBe('#/components/schemas/OperationsQuantity');
+  });
+
   it('matches the transfer response emitted by the Inventory service', async () => {
     const spec = await loadSpec();
     const transfer = requiredSchema(spec.components.schemas, 'InventoryTransfer');
