@@ -2332,6 +2332,7 @@ model CashMovementIdempotencyKey {
 model Lead {
   id               String          @id @db.Uuid
   organizationId   String          @map("organization_id") @db.Uuid
+  convertedOpportunityId String?     @map("converted_opportunity_id") @db.Uuid
   partyId          String?         @map("party_id") @db.Uuid
   networkInquiryId String?         @map("network_inquiry_id") @db.Uuid
   status           LeadStatus      @default(NEW)
@@ -2344,8 +2345,11 @@ model Lead {
   createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
   organization     Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  convertedOpportunity Opportunity? @relation("LeadConvertedOpportunity", fields: [convertedOpportunityId, organizationId], references: [id, organizationId], onDelete: Restrict)
   networkInquiry   NetworkInquiry? @relation("NetworkInquiryLead", fields: [networkInquiryId], references: [id], onDelete: Restrict)
 
+  @@unique([id, organizationId])
+  @@unique([convertedOpportunityId, organizationId])
   @@unique([networkInquiryId])
   @@index([organizationId, status, createdAt, id])
   @@index([organizationId, active, createdAt, id])
@@ -2368,6 +2372,7 @@ model Opportunity {
   createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
   organization     Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  convertedFromLead Lead?             @relation("LeadConvertedOpportunity")
   establishment    Establishment     @relation(fields: [establishmentId, organizationId], references: [id, organizationId], onDelete: Restrict)
   networkInquiry   NetworkInquiry?   @relation("NetworkInquiryOpportunity", fields: [networkInquiryId], references: [id], onDelete: Restrict)
   projects         Project[]

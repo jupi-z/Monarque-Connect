@@ -228,6 +228,63 @@ describe('CRM leads and opportunities', () => {
     await expect(prisma.outboxEvent.count({ where: { aggregateType: 'Lead', aggregateId: leadId, eventType: 'crm.lead.status_changed' } })).resolves.toBe(1);
   });
 
+  it('atomically converts a qualified lead to one linked opportunity and replays the exact result', async () => {
+    const created = await request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/leads`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', crypto.randomUUID()).send({ displayName: 'Atelier à convertir' }).expect(201);
+    const leadId = bodyOf<{ id: string }>(created).id;
+    await request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/leads/${leadId}/status`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', crypto.randomUUID()).send({ status: 'QUALIFIED' }).expect(200);
+    const route = `/api/v1/organizations/${organizationId}/leads/${leadId}/convert-to-opportunity`;
+    const key = crypto.randomUUID();
+    const payload = { establishmentId: primaryEstablishmentId, name: 'Atelier — nouvelle opportunité' };
+    const initialOpportunityCount = await prisma.opportunity.count({ where: { organizationId } });
+    const first = await request(serverOf(app)).post(route).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', key).send(payload).expect(201);
+    const result = bodyOf<{ lead: { id: string; status: string; convertedOpportunityId: string }; opportunity: { id: string; organizationId: string; establishmentId: string; status: string; name: string } }>(first);
+    expect(result.lead).toMatchObject({ id: leadId, status: 'CONVERTED', convertedOpportunityId: result.opportunity.id });
+    expect(result.opportunity).toMatchObject({ organizationId, establishmentId: primaryEstablishmentId, status: 'OPEN', name: payload.name });
+    const replay = await request(serverOf(app)).post(route).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', key).send(payload).expect(201);
+    expect(bodyOf<typeof result>(replay)).toMatchObject({ lead: { id: leadId, convertedOpportunityId: result.opportunity.id }, opportunity: { id: result.opportunity.id } });
+    await request(serverOf(app)).post(route).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', key).send({ ...payload, name: 'Autre demande' }).expect(409);
+    const sameConversionNewKey = await request(serverOf(app)).post(route).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', crypto.randomUUID()).send(payload).expect(201);
+    expect(bodyOf<typeof result>(sameConversionNewKey).opportunity.id).toBe(result.opportunity.id);
+    await request(serverOf(app)).post(route).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', crypto.randomUUID()).send({ establishmentId: secondaryEstablishmentId, name: payload.name }).expect(409);
+    await expect(prisma.opportunity.count({ where: { organizationId } })).resolves.toBe(initialOpportunityCount + 1);
+    await expect(prisma.lead.count({ where: { id: leadId, organizationId, status: 'CONVERTED', convertedOpportunityId: result.opportunity.id } })).resolves.toBe(1);
+    await expect(prisma.auditEvent.count({ where: { organizationId, action: 'LEAD_STATUS_CHANGED', targetType: 'Lead', targetId: leadId } })).resolves.toBe(1);
+    await expect(prisma.auditEvent.count({ where: { organizationId, action: 'OPPORTUNITY_CREATED', targetType: 'Opportunity', targetId: result.opportunity.id } })).resolves.toBe(1);
+    await expect(prisma.outboxEvent.count({ where: { organizationId, aggregateType: 'Lead', aggregateId: leadId, eventType: 'crm.lead.status_changed' } })).resolves.toBe(1);
+    await expect(prisma.outboxEvent.count({ where: { organizationId, aggregateType: 'Opportunity', aggregateId: result.opportunity.id, eventType: 'crm.opportunity.created' } })).resolves.toBe(1);
+  });
+
+  it('rejects unqualified and out-of-scope lead conversions without partial writes', async () => {
+    const created = await request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/leads`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', crypto.randomUUID()).send({ displayName: 'Lead non qualifié' }).expect(201);
+    const leadId = bodyOf<{ id: string }>(created).id;
+    const route = `/api/v1/organizations/${organizationId}/leads/${leadId}/convert-to-opportunity`;
+    const before = await prisma.opportunity.count({ where: { organizationId } });
+    await request(serverOf(app)).post(route).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', crypto.randomUUID()).send({ establishmentId: primaryEstablishmentId }).expect(409);
+    await request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/leads/${leadId}/status`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', crypto.randomUUID()).send({ status: 'QUALIFIED' }).expect(200);
+    await request(serverOf(app)).post(route).set('Authorization', `Bearer ${scopedToken}`).set('Idempotency-Key', crypto.randomUUID()).send({ establishmentId: secondaryEstablishmentId }).expect(403);
+    await expect(prisma.opportunity.count({ where: { organizationId } })).resolves.toBe(before);
+    await expect(prisma.lead.findFirst({ where: { id: leadId, organizationId }, select: { status: true, convertedOpportunityId: true } })).resolves.toMatchObject({ status: 'QUALIFIED', convertedOpportunityId: null });
+  });
+
+  it('serializes concurrent conversions of one lead without duplicate opportunities or events', async () => {
+    const created = await request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/leads`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', crypto.randomUUID()).send({ displayName: 'Lead concurrent' }).expect(201);
+    const leadId = bodyOf<{ id: string }>(created).id;
+    await request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/leads/${leadId}/status`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', crypto.randomUUID()).send({ status: 'QUALIFIED' }).expect(200);
+    const route = `/api/v1/organizations/${organizationId}/leads/${leadId}/convert-to-opportunity`;
+    const payload = { establishmentId: primaryEstablishmentId };
+    const responses = await Promise.all([
+      request(serverOf(app)).post(route).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', crypto.randomUUID()).send(payload),
+      request(serverOf(app)).post(route).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', crypto.randomUUID()).send(payload),
+    ]);
+    expect(responses.map((response) => response.status)).toEqual([201, 201]);
+    const first = bodyOf<{ opportunity: { id: string } }>(responses[0]);
+    const second = bodyOf<{ opportunity: { id: string } }>(responses[1]);
+    expect(second.opportunity.id).toBe(first.opportunity.id);
+    await expect(prisma.opportunity.count({ where: { organizationId, id: first.opportunity.id } })).resolves.toBe(1);
+    await expect(prisma.auditEvent.count({ where: { organizationId, action: 'OPPORTUNITY_CREATED', targetType: 'Opportunity', targetId: first.opportunity.id } })).resolves.toBe(1);
+    await expect(prisma.outboxEvent.count({ where: { organizationId, aggregateType: 'Lead', aggregateId: leadId, eventType: 'crm.lead.status_changed' } })).resolves.toBe(1);
+  });
+
   it('allows only one effective concurrent opportunity transition', async () => {
     const created = await expectCreated(request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/opportunities`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', crypto.randomUUID()).send({ establishmentId: primaryEstablishmentId, name: 'Race opportunity' }), 'owner creates race opportunity', prisma, organizationId);
     const opportunityId = bodyOf<{ id: string }>(created).id;

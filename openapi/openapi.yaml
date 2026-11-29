@@ -1443,6 +1443,34 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
 
+  /organizations/{organizationId}/leads/{leadId}/convert-to-opportunity:
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - name: leadId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - $ref: "#/components/parameters/IdempotencyKey"
+    post:
+      tags: [CRM]
+      operationId: convertLeadToOpportunity
+      description: Atomically creates one organization-scoped opportunity from a qualified lead, links the records, and marks the lead converted. The opportunity is scoped to an authorized active establishment. This operation does not create a quote or order.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ConvertLeadToOpportunityRequest" }
+      responses:
+        "201":
+          description: Lead and opportunity created or idempotently replayed as a conversion result.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LeadOpportunityConversion" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
   /organizations/{organizationId}/opportunities/{opportunityId}/status:
     parameters:
       - $ref: "#/components/parameters/OrganizationId"
@@ -5022,6 +5050,7 @@ components:
         id: { type: string, format: uuid }
         organizationId: { type: string, format: uuid }
         partyId: { type: [string, 'null'], format: uuid }
+        convertedOpportunityId: { type: [string, 'null'], format: uuid }
         networkInquiryId: { type: [string, 'null'], format: uuid }
         status: { $ref: "#/components/schemas/LeadStatus" }
         source: { type: string, enum: [DIRECT, NETWORK_INQUIRY] }
@@ -5043,6 +5072,20 @@ components:
         email: { type: string, format: email }
         phone: { type: string, maxLength: 40 }
         notes: { type: string, maxLength: 5000 }
+    ConvertLeadToOpportunityRequest:
+      type: object
+      additionalProperties: false
+      required: [establishmentId]
+      properties:
+        establishmentId: { type: string, format: uuid }
+        name: { type: string, minLength: 1, maxLength: 160 }
+    LeadOpportunityConversion:
+      type: object
+      additionalProperties: false
+      required: [lead, opportunity]
+      properties:
+        lead: { $ref: "#/components/schemas/Lead" }
+        opportunity: { $ref: "#/components/schemas/Opportunity" }
     LeadPage:
       type: object
       additionalProperties: false

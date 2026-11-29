@@ -148,9 +148,9 @@ export class LeadService {
     return (current === 'NEW' && (next === 'QUALIFIED' || next === 'DISMISSED')) || (current === 'QUALIFIED' && (next === 'CONVERTED' || next === 'DISMISSED'));
   }
 
-  private readonly select = { id: true, organizationId: true, partyId: true, networkInquiryId: true, status: true, source: true, displayName: true, email: true, phone: true, notes: true, active: true, createdAt: true, updatedAt: true } as const;
+  private readonly select = { id: true, organizationId: true, convertedOpportunityId: true, partyId: true, networkInquiryId: true, status: true, source: true, displayName: true, email: true, phone: true, notes: true, active: true, createdAt: true, updatedAt: true } as const;
 
-  private serialize(lead: { id: string; organizationId: string; partyId: string | null; networkInquiryId: string | null; status: LeadStatus; source: string; displayName: string; email: string | null; phone: string | null; notes: string | null; active: boolean; createdAt: Date; updatedAt: Date }): unknown {
+  private serialize(lead: { id: string; organizationId: string; convertedOpportunityId: string | null; partyId: string | null; networkInquiryId: string | null; status: LeadStatus; source: string; displayName: string; email: string | null; phone: string | null; notes: string | null; active: boolean; createdAt: Date; updatedAt: Date }): unknown {
     return { ...lead, createdAt: lead.createdAt.toISOString(), updatedAt: lead.updatedAt.toISOString() };
   }
 

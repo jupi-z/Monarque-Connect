@@ -70,3 +70,14 @@ export class TransitionLeadDto {
   @IsIn(['NEW', 'QUALIFIED', 'CONVERTED', 'DISMISSED'])
   status!: 'NEW' | 'QUALIFIED' | 'CONVERTED' | 'DISMISSED';
 }
+
+export class ConvertLeadToOpportunityDto {
+  @IsUUID()
+  establishmentId!: string;
+
+  @IsOptional()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(160)
+  name?: string;
+}
