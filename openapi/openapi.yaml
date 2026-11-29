@@ -505,6 +505,12 @@ paths:
     post:
       tags: [Parties]
       operationId: createParty
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: Optional for backward compatibility; replays the same creation for this actor and organization, and conflicts if reused with different party data.
+          schema: { type: string, minLength: 16, maxLength: 200 }
       requestBody:
         required: true
         content:
@@ -516,6 +522,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/BusinessParty" }
+        "400": { $ref: "#/components/responses/BadRequest" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "409": { $ref: "#/components/responses/Conflict" }
 
