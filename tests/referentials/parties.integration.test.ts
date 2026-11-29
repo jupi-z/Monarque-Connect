@@ -97,6 +97,54 @@ describe('Business parties referential', () => {
     await expect(prisma.outboxEvent.findFirst({ where: { aggregateType: 'BusinessParty', aggregateId: party.id, eventType: 'business_party.created' } })).resolves.not.toBeNull();
   });
 
+  it('replays an idempotent party create and rejects reuse with a different payload', async () => {
+    const server = app.getHttpServer() as unknown as Parameters<typeof request>[0];
+    const key = 'party-create-idempotency-001';
+    const path = `/api/v1/organizations/${organizationId}/parties`;
+    const payload = { type: 'CUSTOMER', displayName: 'Replay Customer', email: 'Replay@Example.test' };
+    const first = await request(server).post(path).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', key).send(payload).expect(201);
+    const replay = await request(server).post(path).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', key).send({ ...payload, email: 'replay@example.test' }).expect(201);
+    expect(bodyOf<{ id: string }>(replay).id).toBe(bodyOf<{ id: string }>(first).id);
+    await expect(prisma.businessParty.count({ where: { organizationId, displayName: 'Replay Customer' } })).resolves.toBe(1);
+    await expect(prisma.auditEvent.count({ where: { targetType: 'BusinessParty', targetId: bodyOf<{ id: string }>(first).id, action: 'BUSINESS_PARTY_CREATED' } })).resolves.toBe(1);
+    await expect(prisma.outboxEvent.count({ where: { aggregateType: 'BusinessParty', aggregateId: bodyOf<{ id: string }>(first).id, eventType: 'business_party.created' } })).resolves.toBe(1);
+    await request(server).post(path).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', key).send({ ...payload, displayName: 'Different Customer' }).expect(409);
+    await expect(prisma.businessParty.count({ where: { organizationId, displayName: { in: ['Replay Customer', 'Different Customer'] } } })).resolves.toBe(1);
+  });
+
+  it('serializes concurrent party creates with the same actor, key, and payload', async () => {
+    const server = app.getHttpServer() as unknown as Parameters<typeof request>[0];
+    const path = `/api/v1/organizations/${organizationId}/parties`;
+    const key = 'party-create-concurrency-001';
+    const payload = { type: 'CUSTOMER', displayName: 'Concurrent Idempotent Customer' };
+    const responses = await Promise.all([
+      request(server).post(path).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', key).send(payload),
+      request(server).post(path).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', key).send(payload),
+    ]);
+    expect(responses.map((response) => response.status)).toEqual([201, 201]);
+    const ids = responses.map((response) => bodyOf<{ id: string }>(response).id);
+    const partyId = ids[0]!;
+    expect(partyId).toBe(ids[1]);
+    await expect(prisma.businessParty.count({ where: { organizationId, displayName: payload.displayName } })).resolves.toBe(1);
+    await expect(prisma.auditEvent.count({ where: { targetType: 'BusinessParty', targetId: partyId, action: 'BUSINESS_PARTY_CREATED' } })).resolves.toBe(1);
+  });
+
+  it('requires current CRM authorization before replaying a previously created party', async () => {
+    const server = app.getHttpServer() as unknown as Parameters<typeof request>[0];
+    const key = 'party-create-auth-replay-001';
+    const path = `/api/v1/organizations/${organizationId}/parties`;
+    const payload = { type: 'CUSTOMER', displayName: 'Authorized Replay Customer' };
+    const created = await request(server).post(path).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', key).send(payload).expect(201);
+    const moduleKey = { organizationId_productCode_moduleCode: { productCode: 'MONARQUE_CONNECT', organizationId, moduleCode: 'CRM' } };
+    await prisma.organizationModuleActivation.upsert({ where: moduleKey, update: { enabled: false }, create: { id: crypto.randomUUID(), organizationId, moduleCode: 'CRM', enabled: false } });
+    try {
+      await request(server).post(path).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', key).send(payload).expect(403);
+    } finally {
+      await prisma.organizationModuleActivation.update({ where: moduleKey, data: { enabled: true } });
+    }
+    expect(bodyOf<{ id: string }>(created).id).toBeTruthy();
+  });
+
   it('excludes inactive parties by default while allowing an explicit inactive filter', async () => {
     const server = app.getHttpServer() as unknown as Parameters<typeof request>[0];
     const created = await request(server).post(`/api/v1/organizations/${organizationId}/parties`).set('Authorization', `Bearer ${ownerToken}`).send({ type: 'SUPPLIER', displayName: 'Inactive Supplier' }).expect(201);
