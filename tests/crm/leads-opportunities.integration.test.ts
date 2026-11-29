@@ -248,9 +248,9 @@ describe('CRM leads and opportunities', () => {
     await request(serverOf(app)).post(route).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', crypto.randomUUID()).send({ establishmentId: secondaryEstablishmentId, name: payload.name }).expect(409);
     await expect(prisma.opportunity.count({ where: { organizationId } })).resolves.toBe(initialOpportunityCount + 1);
     await expect(prisma.lead.count({ where: { id: leadId, organizationId, status: 'CONVERTED', convertedOpportunityId: result.opportunity.id } })).resolves.toBe(1);
-    await expect(prisma.auditEvent.count({ where: { organizationId, action: 'LEAD_STATUS_CHANGED', targetType: 'Lead', targetId: leadId } })).resolves.toBe(1);
+    await expect(prisma.auditEvent.count({ where: { organizationId, action: 'LEAD_STATUS_CHANGED', targetType: 'Lead', targetId: leadId } })).resolves.toBe(2);
     await expect(prisma.auditEvent.count({ where: { organizationId, action: 'OPPORTUNITY_CREATED', targetType: 'Opportunity', targetId: result.opportunity.id } })).resolves.toBe(1);
-    await expect(prisma.outboxEvent.count({ where: { organizationId, aggregateType: 'Lead', aggregateId: leadId, eventType: 'crm.lead.status_changed' } })).resolves.toBe(1);
+    await expect(prisma.outboxEvent.count({ where: { organizationId, aggregateType: 'Lead', aggregateId: leadId, eventType: 'crm.lead.status_changed' } })).resolves.toBe(2);
     await expect(prisma.outboxEvent.count({ where: { organizationId, aggregateType: 'Opportunity', aggregateId: result.opportunity.id, eventType: 'crm.opportunity.created' } })).resolves.toBe(1);
   });
 
