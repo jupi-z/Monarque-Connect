@@ -77,6 +77,7 @@ export class ConvertLeadToOpportunityDto {
 
   @IsOptional()
   @IsString()
+  @Transform(({ value }: { value: unknown }) => typeof value === 'string' ? value.trim() : value)
   @MinLength(1)
   @MaxLength(160)
   name?: string;

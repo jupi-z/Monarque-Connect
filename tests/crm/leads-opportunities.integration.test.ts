@@ -259,6 +259,7 @@ describe('CRM leads and opportunities', () => {
     const leadId = bodyOf<{ id: string }>(created).id;
     const route = `/api/v1/organizations/${organizationId}/leads/${leadId}/convert-to-opportunity`;
     const before = await prisma.opportunity.count({ where: { organizationId } });
+    await request(serverOf(app)).post(route).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', crypto.randomUUID()).send({ establishmentId: primaryEstablishmentId, name: '   ' }).expect(400);
     await request(serverOf(app)).post(route).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', crypto.randomUUID()).send({ establishmentId: primaryEstablishmentId }).expect(409);
     await request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/leads/${leadId}/status`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', crypto.randomUUID()).send({ status: 'QUALIFIED' }).expect(200);
     await request(serverOf(app)).post(route).set('Authorization', `Bearer ${scopedToken}`).set('Idempotency-Key', crypto.randomUUID()).send({ establishmentId: secondaryEstablishmentId }).expect(403);
