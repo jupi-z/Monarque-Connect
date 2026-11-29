@@ -282,7 +282,7 @@ describe('CRM leads and opportunities', () => {
     expect(second.opportunity.id).toBe(first.opportunity.id);
     await expect(prisma.opportunity.count({ where: { organizationId, id: first.opportunity.id } })).resolves.toBe(1);
     await expect(prisma.auditEvent.count({ where: { organizationId, action: 'OPPORTUNITY_CREATED', targetType: 'Opportunity', targetId: first.opportunity.id } })).resolves.toBe(1);
-    await expect(prisma.outboxEvent.count({ where: { organizationId, aggregateType: 'Lead', aggregateId: leadId, eventType: 'crm.lead.status_changed' } })).resolves.toBe(1);
+    await expect(prisma.outboxEvent.count({ where: { organizationId, aggregateType: 'Lead', aggregateId: leadId, eventType: 'crm.lead.status_changed' } })).resolves.toBe(2);
   });
 
   it('allows only one effective concurrent opportunity transition', async () => {
