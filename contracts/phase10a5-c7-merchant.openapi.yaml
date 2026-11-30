@@ -2693,6 +2693,9 @@ components:
         establishmentId:
           type: string
           format: uuid
+        opportunityId:
+          type: string
+          format: uuid
         partyId:
           type: string
           format: uuid
@@ -2735,6 +2738,10 @@ components:
         establishmentId:
           type: string
           format: uuid
+        opportunityId:
+          type: string
+          format: uuid
+          nullable: true
         number:
           type: string
           pattern: ^Q-[0-9]{4}-[0-9]{6}$

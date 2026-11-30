@@ -2373,11 +2373,13 @@ model Opportunity {
   updatedAt        DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
   organization     Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   convertedFromLead Lead?             @relation("LeadConvertedOpportunity")
+  quotes            Quote[]
   establishment    Establishment     @relation(fields: [establishmentId, organizationId], references: [id, organizationId], onDelete: Restrict)
   networkInquiry   NetworkInquiry?   @relation("NetworkInquiryOpportunity", fields: [networkInquiryId], references: [id], onDelete: Restrict)
   projects         Project[]
 
   @@unique([id, organizationId])
+  @@unique([id, organizationId, establishmentId], map: "opportunities_id_organization_establishment_key")
   @@unique([networkInquiryId])
   @@index([organizationId, establishmentId, status, createdAt, id])
   @@index([organizationId, active, createdAt, id])
@@ -3056,6 +3058,7 @@ model Quote {
   number          String         @unique @db.VarChar(32)
   status          QuoteStatus    @default(DRAFT)
   partyId         String?        @map("party_id") @db.Uuid
+  opportunityId   String?        @map("opportunity_id") @db.Uuid
   currency        String         @db.Char(3)
   validUntil      DateTime?      @map("valid_until") @db.Date
   totalNet        Decimal        @map("total_net") @db.Decimal(19, 4)
@@ -3068,6 +3071,7 @@ model Quote {
   organization    Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   establishment   Establishment  @relation(fields: [establishmentId, organizationId], references: [id, organizationId], onDelete: Restrict)
   party           BusinessParty? @relation(fields: [partyId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  opportunity     Opportunity?   @relation(fields: [opportunityId, organizationId, establishmentId], references: [id, organizationId, establishmentId], onDelete: Restrict, map: "quotes_opportunity_scope_fkey")
   lines           QuoteLine[]
   sourceOrders    SalesOrder[]
 
@@ -3075,6 +3079,7 @@ model Quote {
   @@unique([organizationId, idempotencyKey])
   @@index([organizationId, establishmentId, status, createdAt, id])
   @@index([organizationId, partyId, createdAt])
+  @@index([organizationId, opportunityId], map: "quotes_organization_opportunity_idx")
   @@map("quotes")
 }
 
