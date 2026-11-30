@@ -11,6 +11,19 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Validate pilot deployment Compose manifests
+      shell: bash
+      run: |
+        set -euo pipefail
+        ENV_FILE="deploy/monarque-connect/.env"
+        test ! -e "$ENV_FILE"
+        cp deploy/monarque-connect/.env.example "$ENV_FILE"
+        trap 'rm -f "$ENV_FILE"' EXIT
+        docker compose -f deploy/monarque-connect/compose.yml config --quiet
+        docker compose \
+          -f deploy/monarque-connect/compose.yml \
+          -f deploy/monarque-connect/compose.with-object-storage.yml \
+          config --quiet
     - name: Start per-run isolated PostgreSQL
       shell: bash
       run: |
