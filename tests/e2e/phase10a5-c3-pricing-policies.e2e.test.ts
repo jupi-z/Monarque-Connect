@@ -63,6 +63,23 @@ describe('C3 tenant pricing and tax policy HTTP boundary', () => {
     await expect(prisma.pricingPolicyVersion.delete({ where: { id: first.id } })).rejects.toThrow();
   });
 
+  it('reads only the explicitly scoped effective policy and exposes an unconfigured state without fallback', async () => {
+    const tenant = await createTenant(app, prisma);
+    const route = `/api/v1/organizations/${tenant.organizationId}/pricing/policy-versions/effective`;
+    const read = () => request(serverOf(app)).get(route).query({ productCode: 'MONARQUE_CONNECT' }).set('Authorization', `Bearer ${tenant.ownerToken}`);
+
+    const unconfigured = bodyOf<{ configured: boolean; policy: null }>(await read().expect(200));
+    expect(unconfigured).toMatchObject({ organizationId: tenant.organizationId, productCode: 'MONARQUE_CONNECT', configured: false, policy: null });
+    await request(serverOf(app)).post(`/api/v1/organizations/${tenant.organizationId}/pricing/policy-versions`)
+      .set('Authorization', `Bearer ${tenant.ownerToken}`).set('Idempotency-Key', `c3-policy-read-${randomUUID()}`)
+      .send(pricingPolicyPayload()).expect(201);
+    const configured = bodyOf<{ configured: boolean; policy: { organizationId: string; productCode: string; allowedCurrencies: string[] } }>(await read().expect(200));
+    expect(configured).toMatchObject({ configured: true, policy: { organizationId: tenant.organizationId, productCode: 'MONARQUE_CONNECT', allowedCurrencies: ['CDF', 'USD'] } });
+
+    await request(serverOf(app)).get(route).query({ productCode: 'ZAMUREK' }).set('Authorization', `Bearer ${tenant.ownerToken}`).expect(403);
+    await request(serverOf(app)).get(route).query({ productCode: 'MONARQUE_CONNECT' }).expect(401);
+  });
+
   it('serializes concurrent policy version creation for one tenant/product/code', async () => {
     const tenant = await createTenant(app, prisma);
     const payload = { ...pricingPolicyPayload(`CONCURRENT_${randomUUID().replaceAll('-', '').slice(0, 12).toUpperCase()}`), effectiveFrom: new Date(Date.now() + 60_000).toISOString() };

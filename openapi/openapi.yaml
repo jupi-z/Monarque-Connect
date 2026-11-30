@@ -828,6 +828,32 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "409": { $ref: "#/components/responses/Conflict" }
 
+  /organizations/{organizationId}/pricing/policy-versions/effective:
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+    get:
+      tags: [Pricing]
+      operationId: getEffectivePricingPolicy
+      x-runtime-status: implemented
+      x-required-principal: STAFF
+      x-required-roles: [OWNER, ADMIN]
+      x-required-permissions: [pricing:policy:manage]
+      x-product-entitlement-required: true
+      description: Returns the effective immutable policy for the explicitly selected product, or configured=false when none exists. Does not fall back to another product.
+      parameters:
+        - name: productCode
+          in: query
+          required: true
+          schema: { type: string, pattern: "^[A-Z][A-Z0-9_]{1,63}$" }
+      responses:
+        "200":
+          description: Effective policy state for the requested organization and product.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EffectivePricingPolicyState" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
   /organizations/{organizationId}/pricing/discount-rule-versions:
     parameters:
       - $ref: "#/components/parameters/OrganizationId"
@@ -5588,6 +5614,19 @@ components:
         discountRuleCodes: { type: array, items: { type: string } }
         taxPolicyCodes: { type: array, items: { type: string } }
         createdAt: { type: string, format: date-time }
+    EffectivePricingPolicyState:
+      type: object
+      additionalProperties: false
+      required: [organizationId, productCode, configured, policy]
+      properties:
+        organizationId: { type: string, format: uuid }
+        productCode: { type: string, pattern: "^[A-Z][A-Z0-9_]{1,63}$" }
+        configured: { type: boolean }
+        policy:
+          anyOf:
+            - $ref: "#/components/schemas/PricingPolicyVersion"
+            - type: "null"
+        configurationError: { type: string, enum: [AMBIGUOUS_EFFECTIVE_POLICY] }
     CreatePricingQuote:
       type: object
       additionalProperties: false

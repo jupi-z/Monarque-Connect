@@ -27,6 +27,22 @@ export class PricingPolicyService {
     private readonly outbox: PrismaOutboxWriter,
   ) {}
 
+  async getEffectivePricingPolicy(principal: AuthPrincipal, organizationId: string, rawProductCode: string): Promise<unknown> {
+    const productCode = this.product(rawProductCode);
+    await this.authorization.requireModuleForProduct(principal, organizationId, productCode, 'CATALOG', 'pricing:policy:manage');
+    const now = new Date();
+    const versions = await this.prisma.pricingPolicyVersion.findMany({
+      where: { organizationId, productCode, effectiveFrom: { lte: now } },
+      orderBy: [{ effectiveFrom: 'desc' }, { version: 'desc' }, { code: 'asc' }],
+    });
+    const policy = versions[0];
+    if (!policy) return { organizationId, productCode, configured: false, policy: null };
+    if (versions.some((version) => version.effectiveFrom.getTime() === policy.effectiveFrom.getTime() && version.code !== policy.code)) {
+      return { organizationId, productCode, configured: false, policy: null, configurationError: 'AMBIGUOUS_EFFECTIVE_POLICY' };
+    }
+    return { organizationId, productCode, configured: true, policy: this.serializePricingPolicy(policy) };
+  }
+
   async createPricingPolicyVersion(principal: AuthPrincipal, organizationId: string, input: CreatePricingPolicyVersionDto, rawKey?: string): Promise<unknown> {
     const productCode = this.product(input.productCode);
     const key = this.requireKey(rawKey);
