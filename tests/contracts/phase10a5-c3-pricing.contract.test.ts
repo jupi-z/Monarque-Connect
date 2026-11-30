@@ -142,10 +142,11 @@ describe('C3 catalog and pricing OpenAPI contract', () => {
   it('scopes effective pricing policy reads to an explicitly requested product and privileged staff', async () => {
     const spec = await loadRuntime();
     const read = operation(spec, 'GET /organizations/{organizationId}/pricing/policy-versions/effective');
-    expect(read['x-required-principal']).toBe('STAFF');
-    expect(read['x-required-roles']).toEqual(['OWNER', 'ADMIN']);
-    expect(read['x-required-permissions']).toEqual(['pricing:policy:manage']);
-    expect(read['x-product-entitlement-required']).toBe(true);
+    const extensions = read as unknown as Record<string, unknown>;
+    expect(extensions['x-required-principal']).toBe('STAFF');
+    expect(extensions['x-required-roles']).toEqual(['OWNER', 'ADMIN']);
+    expect(extensions['x-required-permissions']).toEqual(['pricing:policy:manage']);
+    expect(extensions['x-product-entitlement-required']).toBe(true);
     expect(read.parameters?.some((parameter) => parameter.name === 'productCode' && parameter.in === 'query' && parameter.required)).toBe(true);
     expect(schemaRef(read.responses?.['200']?.content?.['application/json']?.schema)).toBe('#/components/schemas/EffectivePricingPolicyState');
   });
