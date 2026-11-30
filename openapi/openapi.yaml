@@ -6509,6 +6509,7 @@ components:
         id: { type: string, format: uuid }
         organizationId: { type: string, format: uuid }
         establishmentId: { type: string, format: uuid }
+        opportunityId: { type: string, format: uuid, nullable: true }
         number: { type: string, pattern: "^Q-[0-9]{4}-[0-9]{6}$" }
         partyId: { type: string, format: uuid }
         status: { $ref: "#/components/schemas/QuoteStatus" }
@@ -6526,6 +6527,7 @@ components:
       required: [establishmentId, partyId, validUntil, currency, lines]
       properties:
         establishmentId: { type: string, format: uuid }
+        opportunityId: { type: string, format: uuid }
         partyId: { type: string, format: uuid }
         validUntil: { type: string, format: date }
         currency: { type: string, pattern: "^[A-Z]{3}$" }
@@ -6536,6 +6538,7 @@ components:
       required: [establishmentId, partyId, validUntil, productCode, pricingQuoteId]
       properties:
         establishmentId: { type: string, format: uuid }
+        opportunityId: { type: string, format: uuid }
         partyId: { type: string, format: uuid }
         validUntil: { type: string, format: date }
         productCode: { type: string, pattern: "^[A-Z0-9_]{1,64}$" }
