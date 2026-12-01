@@ -14,11 +14,12 @@ import { EventReceiptConsumer } from './event-receipt.consumer.js';
 import { IntelligenceProjectionModule } from '../intelligence/intelligence-projection.module.js';
 import { IntelligenceConsumer } from '../intelligence/intelligence.consumer.js';
 
-function createDispatcher(consumer: FoundationProbeConsumer, goodsReceiptInventory: GoodsReceiptInventoryConsumer, eventReceipt: EventReceiptConsumer, intelligence: IntelligenceConsumer): EventDispatcher {
+export function createDispatcher(consumer: FoundationProbeConsumer, goodsReceiptInventory: GoodsReceiptInventoryConsumer, eventReceipt: EventReceiptConsumer, intelligence: IntelligenceConsumer): EventDispatcher {
   const dispatcher = new EventDispatcher();
   dispatcher.register(consumer.consumerName, 'foundation.probe.recorded', 1, consumer.handle.bind(consumer));
   dispatcher.register(goodsReceiptInventory.consumerName, 'purchases.goods_receipt.confirmed.v1', 1, goodsReceiptInventory.handle.bind(goodsReceiptInventory));
   dispatcher.register(goodsReceiptInventory.consumerName, 'purchases.goods_receipt.corrected.v1', 1, goodsReceiptInventory.handle.bind(goodsReceiptInventory));
+  dispatcher.register(eventReceipt.consumerName, 'purchases.goods_receipt.created.v1', 1, eventReceipt.handle.bind(eventReceipt));
   dispatcher.register(eventReceipt.consumerName, 'inventory.movement.created', 1, eventReceipt.handle.bind(eventReceipt));
   dispatcher.register(eventReceipt.consumerName, 'inventory.goods_receipt.assigned', 1, eventReceipt.handle.bind(eventReceipt));
   dispatcher.register(eventReceipt.consumerName, 'inventory.goods_receipt.imported', 1, eventReceipt.handle.bind(eventReceipt));

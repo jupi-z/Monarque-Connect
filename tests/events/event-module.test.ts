@@ -1,7 +1,9 @@
 import 'reflect-metadata';
-import { describe, expect, it } from 'vitest';
-import { EventModule } from '../../src/events/event.module.js';
+import { describe, expect, it, vi } from 'vitest';
+import { createDispatcher, EventModule } from '../../src/events/event.module.js';
 import { EventWorker } from '../../src/events/event-worker.js';
+import { EventDispatcher } from '../../src/events/event-dispatcher.js';
+import type { ClaimedOutboxEvent, EventDbClient } from '../../src/events/outbox.repository.js';
 import { OutboxRepository } from '../../src/events/outbox.repository.js';
 import { PrismaFoundationProbeService } from '../../src/events/prisma-foundation-probe.service.js';
 
@@ -17,5 +19,24 @@ describe('EventModule', () => {
       (typeof provider === 'object' && provider !== null && 'provide' in provider && provider.provide === EventWorker),
     )).toBe(true);
     expect(controllers ?? []).toHaveLength(0);
+  });
+
+  it('records goods receipt creation events without running inventory confirmation', async () => {
+    const probe = { consumerName: 'foundation-probe-projection', handle: vi.fn() };
+    const inventory = { consumerName: 'inventory-goods-receipt', handle: vi.fn() };
+    const receipts = { consumerName: 'inventory-event-sink', handle: vi.fn().mockResolvedValue(undefined) };
+    const intelligence = { consumerName: 'intelligence-projection', eventTypes: [], handle: vi.fn() };
+    const dispatcher = createDispatcher(probe as never, inventory as never, receipts as never, intelligence as never);
+    const event = {
+      id: '123e4567-e89b-42d3-a456-426614174010',
+      eventType: 'purchases.goods_receipt.created.v1',
+      eventVersion: 1,
+    } as ClaimedOutboxEvent;
+    const client = { query: vi.fn() } as unknown as EventDbClient;
+
+    expect(dispatcher).toBeInstanceOf(EventDispatcher);
+    await expect(dispatcher.dispatch(client, event)).resolves.toEqual(['inventory-event-sink']);
+    expect(receipts.handle).toHaveBeenCalledWith(client, event);
+    expect(inventory.handle).not.toHaveBeenCalled();
   });
 });
