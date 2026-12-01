@@ -2,7 +2,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { randomUUID, generateKeyPair } from 'node:crypto';
 import { promisify } from 'node:util';
 import { exportPKCS8, exportSPKI } from 'jose';
-import { Test } from '@nestjs/testing';
 import { PrismaService } from '../../src/database/prisma.service.js';
 import { EventWorker } from '../../src/events/event-worker.js';
 import { GoodsReceiptInventoryService } from '../../src/inventory/goods-receipt-inventory.service.js';
@@ -12,6 +11,7 @@ describe('GoodsReceipt to Inventory integration', () => {
   let prisma: PrismaService;
   let worker: EventWorker;
   let inventory: GoodsReceiptInventoryService;
+  let closeApplication: (() => Promise<void>) | undefined;
   let organizationId: string;
   let establishmentId: string;
   let warehouseId: string;
@@ -29,9 +29,10 @@ describe('GoodsReceipt to Inventory integration', () => {
     process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL ?? 'postgresql://postgres:postgres@localhost:5432/monarque_connect_phase7_task3_test';
     process.env.JWT_ISSUER = 'phase7-goods-receipt-test'; process.env.JWT_AUDIENCE = 'phase7-goods-receipt-api'; process.env.JWT_KEY_ID = 'phase7-goods-receipt';
     process.env.JWT_PRIVATE_KEY_PEM = await exportPKCS8(privateKey); process.env.JWT_PUBLIC_KEY_PEM = await exportSPKI(publicKey);
-    const { AppModule } = await import('../../src/app.module.js');
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
-    prisma = moduleRef.get(PrismaService); worker = moduleRef.get(EventWorker); inventory = moduleRef.get(GoodsReceiptInventoryService);
+    const { createEventWorkerApplication } = await import('../../src/events/event-worker.application.js');
+    const runtime = await createEventWorkerApplication();
+    closeApplication = () => runtime.application.close();
+    prisma = runtime.application.get(PrismaService); worker = runtime.worker; inventory = runtime.application.get(GoodsReceiptInventoryService);
     await prisma.eventConsumerReceipt.deleteMany();
     await prisma.outboxEvent.deleteMany();
     await seedReferenceData(prisma);
@@ -70,7 +71,7 @@ describe('GoodsReceipt to Inventory integration', () => {
     await prisma.businessParty.deleteMany({ where: { organizationId } });
     await prisma.organization.delete({ where: { id: organizationId } });
     await prisma.user.delete({ where: { id: actor.userId } });
-    await prisma.$disconnect();
+    await closeApplication?.();
   });
 
   it('keeps receipt facts pending, applies one assignment, replays idempotently, and posts corrections', async () => {
