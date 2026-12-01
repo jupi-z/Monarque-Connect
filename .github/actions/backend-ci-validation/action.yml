@@ -154,6 +154,13 @@ runs:
     - name: Run PostgreSQL integration tests
       shell: bash
       run: npm run test:integration -- --pool=forks --maxWorkers=1 --no-file-parallelism --testTimeout=30000 --hookTimeout=60000
+    - name: Capture isolated S3 diagnostics after integration failure
+      if: ${{ failure() }}
+      shell: bash
+      run: |
+        CONTAINER_NAME="monarque-ci-s3-${{ inputs.ci-resource-suffix }}"
+        docker logs --tail 200 "$CONTAINER_NAME" 2>&1 \
+          | sed -E 's/monarque-ci-only-secret-32-bytes/[REDACTED]/g; s/monarque-ci/[REDACTED]/g' || true
     - name: Prepare isolated HTTP E2E database
       shell: bash
       run: |

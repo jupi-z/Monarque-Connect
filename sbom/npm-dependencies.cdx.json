@@ -43,7 +43,7 @@
     "properties": [
       {
         "name": "monarque:source:package-lock-sha256",
-        "value": "c4473cd18920b534108b3ed30bf6ee5cec776e7082149823142a03d57e46e947"
+        "value": "7b595312c6e9648a7943c8d3a690c8937605e4e4d407ad202a377e2ccb105dd5"
       }
     ]
   },
@@ -6991,23 +6991,23 @@
       ]
     },
     {
-      "bom-ref": "cross-spawn@7.0.6",
+      "bom-ref": "cross-spawn@7.1.2",
       "type": "library",
       "name": "cross-spawn",
-      "version": "7.0.6",
+      "version": "7.1.2",
       "scope": "required",
-      "purl": "pkg:npm/cross-spawn@7.0.6",
+      "purl": "pkg:npm/cross-spawn@7.1.2",
       "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.0.6.tgz"
+          "url": "https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.1.2.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "b95d903963f69d6ceccb668ca7c69189b862f5d9731791e0879487681f4e893184c834e2249cb1d2ecb9d505ddc966ed00736e6b85c9cd429c6b73b3294777bc"
+          "content": "f013cadabfac2960bcb038a74702f0ac532ada55d3041c33618101f4b882ce77ccbab3a2e053af41f96add738b186f873dd3125697be93fb3debe02d0c43a03e"
         }
       ],
       "licenses": [
@@ -16746,11 +16746,11 @@
       "ref": "cross-env@10.1.0",
       "dependsOn": [
         "@epic-web/invariant@1.0.0",
-        "cross-spawn@7.0.6"
+        "cross-spawn@7.1.2"
       ]
     },
     {
-      "ref": "cross-spawn@7.0.6",
+      "ref": "cross-spawn@7.1.2",
       "dependsOn": [
         "path-key@3.1.1",
         "shebang-command@2.0.0",
@@ -17002,7 +17002,7 @@
         "@humanwhocodes/retry@0.4.3",
         "@types/estree@1.0.9",
         "ajv@6.15.0",
-        "cross-spawn@7.0.6",
+        "cross-spawn@7.1.2",
         "debug@4.4.3",
         "escape-string-regexp@4.0.0",
         "eslint-scope@9.1.2",
@@ -17226,7 +17226,7 @@
     {
       "ref": "foreground-child@3.3.1",
       "dependsOn": [
-        "cross-spawn@7.0.6",
+        "cross-spawn@7.1.2",
         "signal-exit@4.1.0"
       ]
     },
