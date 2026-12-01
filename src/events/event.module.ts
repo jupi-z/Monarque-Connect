@@ -14,7 +14,12 @@ import { EventReceiptConsumer } from './event-receipt.consumer.js';
 import { IntelligenceProjectionModule } from '../intelligence/intelligence-projection.module.js';
 import { IntelligenceConsumer } from '../intelligence/intelligence.consumer.js';
 
-export function createDispatcher(consumer: FoundationProbeConsumer, goodsReceiptInventory: GoodsReceiptInventoryConsumer, eventReceipt: EventReceiptConsumer, intelligence: IntelligenceConsumer): EventDispatcher {
+export function createDispatcher(
+  consumer: Pick<FoundationProbeConsumer, 'consumerName' | 'handle'>,
+  goodsReceiptInventory: Pick<GoodsReceiptInventoryConsumer, 'consumerName' | 'handle'>,
+  eventReceipt: Pick<EventReceiptConsumer, 'consumerName' | 'handle'>,
+  intelligence: Pick<IntelligenceConsumer, 'consumerName' | 'eventTypes' | 'handle'>,
+): EventDispatcher {
   const dispatcher = new EventDispatcher();
   dispatcher.register(consumer.consumerName, 'foundation.probe.recorded', 1, consumer.handle.bind(consumer));
   dispatcher.register(goodsReceiptInventory.consumerName, 'purchases.goods_receipt.confirmed.v1', 1, goodsReceiptInventory.handle.bind(goodsReceiptInventory));
