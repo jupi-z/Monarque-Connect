@@ -3,6 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 import { EventDatabase } from './event-database.js';
 import { EventDispatcher } from './event-dispatcher.js';
 import { EventWorker } from './event-worker.js';
+import { JsonEventWorkerObserver } from './event-observability.js';
 import { FoundationProbeConsumer } from './foundation-probe.consumer.js';
 import { FoundationProbeService } from './foundation-probe.service.js';
 import { OutboxRepository } from './outbox.repository.js';
@@ -55,6 +56,7 @@ function createDispatcher(consumer: FoundationProbeConsumer, goodsReceiptInvento
   providers: [
     EventDatabase,
     OutboxRepository,
+    JsonEventWorkerObserver,
     PrismaFoundationProbeService,
     FoundationProbeConsumer,
     GoodsReceiptInventoryConsumer,
@@ -67,9 +69,9 @@ function createDispatcher(consumer: FoundationProbeConsumer, goodsReceiptInvento
     },
     {
       provide: EventWorker,
-      inject: [EventDatabase, OutboxRepository, EventDispatcher],
-      useFactory: (database: EventDatabase, repository: OutboxRepository, dispatcher: EventDispatcher) =>
-        new EventWorker(database.pool, repository, dispatcher),
+      inject: [EventDatabase, OutboxRepository, EventDispatcher, JsonEventWorkerObserver],
+      useFactory: (database: EventDatabase, repository: OutboxRepository, dispatcher: EventDispatcher, observer: JsonEventWorkerObserver) =>
+        new EventWorker(database.pool, repository, dispatcher, observer),
     },
   ],
   exports: [EventDatabase, OutboxRepository, OutboxWriterModule, PrismaFoundationProbeService, FoundationProbeService, EventDispatcher, EventWorker],

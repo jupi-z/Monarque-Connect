@@ -5,12 +5,16 @@ import { createEventWorkerApplication } from './event-worker.application.js';
 const { application, worker } = await createEventWorkerApplication();
 let stopping = false;
 let activeBatch: Promise<number> | undefined;
+let stopPromise: Promise<void> | undefined;
 
 async function stop(): Promise<void> {
-  if (stopping) return;
+  if (stopPromise) return stopPromise;
   stopping = true;
-  if (activeBatch) await activeBatch;
-  await application.close();
+  stopPromise = (async () => {
+    if (activeBatch) await activeBatch;
+    await application.close();
+  })();
+  await stopPromise;
 }
 
 process.once('SIGINT', () => void stop());
