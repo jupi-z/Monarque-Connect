@@ -31,7 +31,7 @@ describe('EventModule', () => {
       handle: handler(),
     };
     const inventory = {
-      consumerName: 'inventory-goods-receipt',
+      consumerName: 'inventory-goods-receipt' as const,
       handle: handler(),
     };
     const receipts = {
@@ -39,7 +39,7 @@ describe('EventModule', () => {
       handle: handler(),
     };
     const intelligence = {
-      consumerName: 'intelligence-projection',
+      consumerName: 'intelligence-projection' as const,
       eventTypes: [],
       handle: handler(),
     };
