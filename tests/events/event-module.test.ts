@@ -26,7 +26,7 @@ describe('EventModule', () => {
     const inventory = { consumerName: 'inventory-goods-receipt', handle: vi.fn() };
     const receipts = { consumerName: 'inventory-event-sink', handle: vi.fn().mockResolvedValue(undefined) };
     const intelligence = { consumerName: 'intelligence-projection', eventTypes: [], handle: vi.fn() };
-    const dispatcher = createDispatcher(probe as never, inventory as never, receipts as never, intelligence as never);
+    const dispatcher = createDispatcher(probe, inventory, receipts, intelligence);
     const event = {
       id: '123e4567-e89b-42d3-a456-426614174010',
       eventType: 'purchases.goods_receipt.created.v1',
