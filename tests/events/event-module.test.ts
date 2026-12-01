@@ -22,22 +22,26 @@ describe('EventModule', () => {
   });
 
   it('records goods receipt creation events without running inventory confirmation', async () => {
+    const handler = () => vi.fn((...args: [EventDbClient, ClaimedOutboxEvent]) => {
+      void args;
+      return Promise.resolve();
+    });
     const probe = {
       consumerName: 'foundation-probe-projection',
-      handle: vi.fn(async (_client: EventDbClient, _event: ClaimedOutboxEvent): Promise<void> => undefined),
+      handle: handler(),
     };
     const inventory = {
       consumerName: 'inventory-goods-receipt',
-      handle: vi.fn(async (_client: EventDbClient, _event: ClaimedOutboxEvent): Promise<void> => undefined),
+      handle: handler(),
     };
     const receipts = {
       consumerName: 'inventory-event-sink',
-      handle: vi.fn(async (_client: EventDbClient, _event: ClaimedOutboxEvent): Promise<void> => undefined),
+      handle: handler(),
     };
     const intelligence = {
       consumerName: 'intelligence-projection',
       eventTypes: [],
-      handle: vi.fn(async (_client: EventDbClient, _event: ClaimedOutboxEvent): Promise<void> => undefined),
+      handle: handler(),
     };
     const dispatcher = createDispatcher(probe, inventory, receipts, intelligence);
     const event = {
