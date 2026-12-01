@@ -588,7 +588,7 @@ describe('C3 tenant pricing and tax policy HTTP boundary', () => {
 
     const route = `/api/v1/organizations/${tenant.organizationId}/pricing/quotes`;
     const key = `pricing-quote-${randomUUID()}`;
-    const command = { productCode: 'MONARQUE_CONNECT', offerId: offer.id, quantity: '2', unitCode: 'KG', targetCurrency: 'USD' };
+    const command = { productCode: 'MONARQUE_CONNECT', offerId: offer.id, quantity: '2', unitCode: 'KG', targetCurrency: 'USD', channelCode: 'POS' };
     const firstResponse = await request(server)
       .post(route)
       .set('Authorization', `Bearer ${tenant.ownerToken}`)
@@ -605,6 +605,24 @@ describe('C3 tenant pricing and tax policy HTTP boundary', () => {
       targetTotal: '40.00',
       validity: 'VALID',
     });
+    const channelSpecificOffer = bodyOf<{ id: string }>(await request(server)
+      .post(`/api/v1/organizations/${tenant.organizationId}/catalog/offers`)
+      .set('Authorization', `Bearer ${tenant.ownerToken}`)
+      .set('Idempotency-Key', `quote-web-offer-${randomUUID()}`)
+      .send({ productCode: 'MONARQUE_CONNECT', itemId: item.id, channelCode: 'WEB', sellUnitCode: 'KG' })
+      .expect(201));
+    await request(server)
+      .post(`/api/v1/organizations/${tenant.organizationId}/catalog/offers/${channelSpecificOffer.id}/price-versions`)
+      .set('Authorization', `Bearer ${tenant.ownerToken}`)
+      .set('Idempotency-Key', `quote-web-price-${randomUUID()}`)
+      .send({ amount: '20', currencyCode: 'USD', priceUnitCode: 'KG' })
+      .expect(201);
+    await request(server)
+      .post(route)
+      .set('Authorization', `Bearer ${tenant.ownerToken}`)
+      .set('Idempotency-Key', `pricing-quote-wrong-channel-${randomUUID()}`)
+      .send({ ...command, offerId: channelSpecificOffer.id })
+      .expect(404);
     expect(await prisma.pricingQuote.count({ where: { organizationId: tenant.organizationId } })).toBe(1);
     expect(await prisma.pricingQuoteLine.count({ where: { organizationId: tenant.organizationId, quoteId: first.id } })).toBe(1);
     expect(await prisma.salesOrder.count({ where: { organizationId: tenant.organizationId } })).toBe(0);
