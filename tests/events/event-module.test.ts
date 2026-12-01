@@ -27,7 +27,7 @@ describe('EventModule', () => {
       return Promise.resolve();
     });
     const probe = {
-      consumerName: 'foundation-probe-projection',
+      consumerName: 'foundation-probe-projection' as const,
       handle: handler(),
     };
     const inventory = {
