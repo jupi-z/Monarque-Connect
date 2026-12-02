@@ -201,6 +201,19 @@ export class PosService {
         }
         if (terminal.status !== 'ACTIVE') throw new ConflictException('POS terminal is inactive');
         if (account.status !== 'ACTIVE') throw new ConflictException('Cash account is inactive');
+        const activeSession = await tx.cashSession.findFirst({
+          where: {
+            organizationId,
+            status: 'OPEN',
+            OR: [
+              { operatorUserId: principal.userId },
+              { terminalId },
+              { cashAccountId },
+            ],
+          },
+          select: { operatorUserId: true, terminalId: true, cashAccountId: true },
+        });
+        if (activeSession) this.throwOpenSessionConflict(activeSession, principal.userId, terminalId, cashAccountId);
         const session = await tx.cashSession.create({
           data: {
             id, organizationId, establishmentId, productCode, terminalId, cashAccountId, operatorUserId: principal.userId,
@@ -218,10 +231,49 @@ export class PosService {
         return this.serializeSession(session);
       });
     } catch (error) {
-      if (this.isUnique(error)) return this.replaySessionCommand(principal, organizationId, productCode, 'POS_SESSION_OPEN', key, hash);
+      if (this.isUnique(error)) {
+        const command = await this.prisma.cashSessionIdempotencyKey.findUnique({
+          where: { organizationId_actorUserId_operation_key: { organizationId, actorUserId: principal.userId, operation: 'POS_SESSION_OPEN', key } },
+          select: { cashSessionId: true },
+        });
+        if (command) return this.replaySessionCommand(principal, organizationId, productCode, 'POS_SESSION_OPEN', key, hash);
+
+        const activeSession = await this.prisma.cashSession.findFirst({
+          where: {
+            organizationId,
+            status: 'OPEN',
+            OR: [
+              { operatorUserId: principal.userId },
+              { terminalId },
+              { cashAccountId },
+            ],
+          },
+          select: { operatorUserId: true, terminalId: true, cashAccountId: true },
+        });
+        if (activeSession) this.throwOpenSessionConflict(activeSession, principal.userId, terminalId, cashAccountId);
+        throw new ConflictException({ code: 'POS_SESSION_CONCURRENT_CONFLICT', message: 'A conflicting cash session change was committed concurrently. Refresh and try again.' });
+      }
       if (this.isForeignKey(error)) throw new ConflictException('Cash session scope is invalid');
       throw error;
     }
+  }
+
+  private throwOpenSessionConflict(
+    activeSession: { operatorUserId: string; terminalId: string; cashAccountId: string },
+    operatorUserId: string,
+    terminalId: string,
+    cashAccountId: string,
+  ): never {
+    if (activeSession.operatorUserId === operatorUserId) {
+      throw new ConflictException({ code: 'POS_OPERATOR_SESSION_ALREADY_OPEN', message: 'Close your existing cash session before opening another one.' });
+    }
+    if (activeSession.terminalId === terminalId) {
+      throw new ConflictException({ code: 'POS_TERMINAL_SESSION_ALREADY_OPEN', message: 'This POS terminal already has an open cash session.' });
+    }
+    if (activeSession.cashAccountId === cashAccountId) {
+      throw new ConflictException({ code: 'POS_CASH_ACCOUNT_SESSION_ALREADY_OPEN', message: 'This cash account is already used by an open POS session.' });
+    }
+    throw new ConflictException({ code: 'POS_SESSION_CONFLICT', message: 'An incompatible cash session is already open.' });
   }
 
   async listSessions(principal: AuthPrincipal, organizationId: string, query: PosSessionListQuery): Promise<unknown> {
