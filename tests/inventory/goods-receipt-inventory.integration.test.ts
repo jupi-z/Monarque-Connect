@@ -143,7 +143,8 @@ describe('GoodsReceipt to Inventory integration', () => {
 
     await expect(inventory.assign(actor, organizationId, mixedReceiptId, { establishmentId, warehouseId, reason: 'Mixed receipt integration test' }, 'goods-receipt-mixed-assignment')).resolves.toMatchObject({ status: 'ASSIGNED', warehouseId });
     await expect(prisma.inventoryMovement.count({ where: { organizationId, sourceId: mixedReceiptId } })).resolves.toBe(1);
-    await expect(prisma.inventoryMovement.findMany({ where: { organizationId, sourceId: mixedReceiptId }, select: { itemId: true, quantityDelta: true, sourceLineId: true } })).resolves.toEqual([{ itemId: mixedItemId, quantityDelta: new Prisma.Decimal('1.000000'), sourceLineId: trackedLineId }]);
+    const mixedMovements = await prisma.inventoryMovement.findMany({ where: { organizationId, sourceId: mixedReceiptId }, select: { itemId: true, quantityDelta: true, sourceLineId: true } });
+    expect(mixedMovements.map((movement) => ({ ...movement, quantityDelta: movement.quantityDelta.toFixed(6) }))).toEqual([{ itemId: mixedItemId, quantityDelta: '1.000000', sourceLineId: trackedLineId }]);
     await expect(inventory.assign(actor, organizationId, mixedReceiptId, { establishmentId, warehouseId, reason: 'Replay' }, 'goods-receipt-mixed-assignment-replay')).resolves.toMatchObject({ status: 'ASSIGNED', warehouseId });
     await expect(prisma.inventoryMovement.count({ where: { organizationId, sourceId: mixedReceiptId } })).resolves.toBe(1);
   });
