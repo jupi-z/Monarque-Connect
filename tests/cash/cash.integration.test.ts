@@ -142,6 +142,10 @@ describe('Phase 7 Cash ledger', () => {
     await expect(movements.create(actor, organizationId, { ...movement, direction: 'OUT', amount: '39.0000' }, `cash-expense-wrong-amount-${fixtureKey}`)).rejects.toThrow(/expense source is invalid/i);
     await expect(movements.create(actor, organizationId, { ...movement, direction: 'IN', amount: '40.0000' }, `cash-expense-wrong-direction-${fixtureKey}`)).rejects.toThrow(/expense source is invalid/i);
 
+    await movements.create(actor, organizationId, {
+      establishmentId, cashAccountId: accountId, direction: 'IN', amount: '40.0000',
+      occurredAt: '2026-10-14T10:02:30.000Z', reason: 'Synthetic cash funding for expense-source test',
+    }, `cash-expense-funding-${fixtureKey}`);
     await expect(movements.create(actor, organizationId, { ...movement, direction: 'OUT', amount: '40.0000' }, `cash-expense-exact-${fixtureKey}`)).resolves.toMatchObject({
       sourceType: 'EXPENSE', sourceId: expenseId, direction: 'OUT', amount: '40.0000',
     });
