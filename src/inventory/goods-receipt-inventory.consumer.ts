@@ -56,13 +56,17 @@ export class GoodsReceiptInventoryConsumer {
     );
     if (consumed.rowCount === 0) return;
 
+    const hasCatalogItem = resolved.lines.some((line) => line.itemId !== null);
+    const hasReceiptLines = resolved.lines.length > 0;
+    const noCatalogItemReason = 'No catalog item is linked to this receipt; Inventory posting is not applicable';
+
     const link = await client.query<{ id: string; warehouse_id: string | null }>(
       `INSERT INTO goods_receipt_inventory_links
        (id, organization_id, establishment_id, goods_receipt_id, status, source_revision, decision_source, reason, updated_at)
-       VALUES ($1, $2, $3, $4, 'PENDING_ASSIGNMENT', 'EVENT_STREAM', 'EVENT_ASSIGNMENT', $5, now())
+       VALUES ($1, $2, $3, $4, $5, 'EVENT_STREAM', $6, $7, now())
        ON CONFLICT (goods_receipt_id, organization_id) DO NOTHING
        RETURNING id, warehouse_id`,
-      [randomUUID(), event.organizationId, payload.establishmentId, payload.goodsReceiptId, 'Awaiting explicit warehouse assignment'],
+      [randomUUID(), event.organizationId, payload.establishmentId, payload.goodsReceiptId, hasCatalogItem || !hasReceiptLines ? 'PENDING_ASSIGNMENT' : 'NOT_APPLICABLE', hasCatalogItem || !hasReceiptLines ? 'EVENT_ASSIGNMENT' : 'NO_CATALOG_ITEM', hasCatalogItem || !hasReceiptLines ? 'Awaiting explicit warehouse assignment' : noCatalogItemReason],
     );
     const linkRow = link.rows[0] ?? (await client.query<{ id: string; warehouse_id: string | null }>(
       `SELECT id, warehouse_id FROM goods_receipt_inventory_links WHERE goods_receipt_id = $1 AND organization_id = $2 FOR UPDATE`,
@@ -80,6 +84,14 @@ export class GoodsReceiptInventoryConsumer {
       );
     }
     if (linkRow.warehouse_id) await this.applyEntries(client, event, { goodsReceiptId: payload.goodsReceiptId, establishmentId: receiptRow.establishment_id, sourceRevision: resolved.sourceRevision, lines: resolved.lines }, linkRow.id, linkRow.warehouse_id, receiptRow.received_at);
+    if (!hasCatalogItem && hasReceiptLines && event.eventType === 'purchases.goods_receipt.confirmed.v1' && link.rows.length === 1) {
+      await client.query(
+        `INSERT INTO audit_events
+         (id, action, actor_user_id, organization_id, establishment_id, target_type, target_id, request_id, correlation_id, metadata_json)
+         VALUES ($1, 'GOODS_RECEIPT_INVENTORY_NOT_APPLICABLE', $2, $3, $4, 'GoodsReceiptInventoryLink', $5, $6, $7, $8::jsonb)`,
+        [randomUUID(), event.actorId, event.organizationId, receiptRow.establishment_id, linkRow.id, event.requestId, event.correlationId, JSON.stringify({ goodsReceiptId: payload.goodsReceiptId, disposition: 'NOT_APPLICABLE', reason: noCatalogItemReason, inventoryMovementsCreated: 0 })],
+      );
+    }
   }
 
   private async resolveFacts(client: EventDbClient, eventType: string, payload: ParsedPayload, organizationId: string, eventId: string): Promise<{ sourceRevision: string; lines: EventLine[] }> {
@@ -156,7 +168,9 @@ export class GoodsReceiptInventoryConsumer {
     );
     const actorId = event.actorId ?? event.aggregateId;
     for (const entry of entries.rows) {
-      if (!entry.item_id) throw new PermanentEventError('Goods receipt line has no inventory item');
+      // Free-text purchase lines remain part of the receipt history, but cannot
+      // produce inventory movements without a canonical catalog item.
+      if (!entry.item_id) continue;
       await client.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [`${event.organizationId}:${warehouseId}:${entry.item_id}`]);
       const valid = await client.query(
         `SELECT 1 FROM warehouses w

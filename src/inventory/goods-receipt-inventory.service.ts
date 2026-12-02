@@ -86,6 +86,7 @@ export class GoodsReceiptInventoryService {
       if (receipt.status !== 'CONFIRMED') throw new ConflictException('Only a confirmed receipt can be assigned to Inventory');
       const link = await tx.goodsReceiptInventoryLink.findUnique({ where: { goodsReceiptId_organizationId: { goodsReceiptId, organizationId } }, select: this.linkSelect });
       if (!link) throw new NotFoundException('Goods receipt inventory link not found; use historical import when no event is available');
+      if (link.status === 'NOT_APPLICABLE') throw new ConflictException('Goods receipt has no catalog-linked items; Inventory assignment is not applicable');
       if (link.status !== 'PENDING_ASSIGNMENT') {
         if (link.warehouseId !== input.warehouseId) throw new ConflictException('Goods receipt is already assigned to another warehouse');
         return this.serialize(link);
@@ -110,11 +111,13 @@ export class GoodsReceiptInventoryService {
       if (receipt.establishmentId !== input.establishmentId) throw new ConflictException('Receipt establishment does not match import');
       if (receipt.status !== 'CONFIRMED') throw new ConflictException('Only a confirmed receipt can be imported into Inventory');
       const existing = await tx.goodsReceiptInventoryLink.findUnique({ where: { goodsReceiptId_organizationId: { goodsReceiptId, organizationId } }, select: this.linkSelect });
+      if (existing?.status === 'NOT_APPLICABLE') throw new ConflictException('Goods receipt has no catalog-linked items; Inventory import is not applicable');
       if (existing?.status === 'IMPORTED') return this.serialize(existing);
       if (existing?.status === 'ASSIGNED') {
         if (existing.warehouseId !== input.warehouseId) throw new ConflictException('Goods receipt is already assigned to another warehouse');
         return this.serialize(existing);
       }
+      if (!receipt.lines.some((line) => line.itemId !== null)) throw new ConflictException('Goods receipt has no catalog-linked items; Inventory import is not applicable');
       const pendingEvent = await tx.outboxEvent.findFirst({
         where: {
           organizationId,

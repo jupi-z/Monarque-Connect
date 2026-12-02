@@ -121,6 +121,37 @@ describe('GoodsReceipt to Inventory integration', () => {
     await expect(prisma.inventoryMovement.count({ where: { organizationId, sourceId: importReceiptId } })).resolves.toBe(1);
   });
 
+  it('disposes of a confirmed free-text-only receipt without creating stock or leaving it pending', async () => {
+    const noCatalogReceiptId = randomUUID(); const noCatalogLineId = randomUUID(); const orderId = randomUUID(); const orderLineId = randomUUID();
+    const supplierParty = await prisma.businessParty.findFirstOrThrow({ where: { organizationId, type: 'SUPPLIER' }, select: { id: true } });
+    await prisma.purchaseOrder.create({ data: { id: orderId, organizationId, establishmentId, number: 'PO-TEST-NO-CATALOG', status: 'CONFIRMED', supplierPartyId: supplierParty.id, supplierKind: 'LOCAL_PARTY', supplierDisplayNameSnapshot: 'Supplier', currency: 'EUR', totalNet: '5', totalTax: '0', totalGross: '5', lines: { create: { id: orderLineId, lineIndex: 1, itemId: null, itemNameSnapshot: 'Free-text supply', unitSnapshot: 'piece', quantityOrdered: '1', unitPrice: '5', discountAmount: '0', taxMode: 'EXCLUSIVE', taxRate: '0', netAmount: '5', taxAmount: '0', grossAmount: '5' } } } });
+    await prisma.goodsReceipt.create({ data: { id: noCatalogReceiptId, organizationId, establishmentId, purchaseOrderId: orderId, number: 'GR-TEST-NO-CATALOG', status: 'CONFIRMED', receivedAt: new Date(), lines: { create: { id: noCatalogLineId, purchaseOrderLineId: orderLineId, lineIndex: 1, itemId: null, itemNameSnapshot: 'Free-text supply', unitSnapshot: 'piece', quantity: '1' } } } });
+    const confirmationEventId = randomUUID();
+    await prisma.outboxEvent.create({ data: { id: confirmationEventId, eventType: 'purchases.goods_receipt.confirmed.v1', eventVersion: 1, occurredAt: new Date(), organizationId, establishmentId, actorType: 'USER', actorId: actor.userId, aggregateType: 'GoodsReceipt', aggregateId: noCatalogReceiptId, correlationId: randomUUID(), dataClassification: 'CONFIDENTIAL', purpose: 'purchases-goods-receipt', payloadJson: { goodsReceiptId: noCatalogReceiptId, purchaseOrderId: orderId, establishmentId, sourceRevision: 'CONFIRMED', lines: [{ goodsReceiptLineId: noCatalogLineId, itemId: null, deltaQuantity: '1.000000' }] } } });
+
+    await worker.processBatch({ workerId: 'goods-receipt-no-catalog' });
+
+    await expect(prisma.outboxEvent.findUniqueOrThrow({ where: { id: confirmationEventId } })).resolves.toMatchObject({ status: 'PROCESSED' });
+    const link = await prisma.goodsReceiptInventoryLink.findUniqueOrThrow({ where: { goodsReceiptId_organizationId: { goodsReceiptId: noCatalogReceiptId, organizationId } } });
+    expect(link).toMatchObject({ status: 'NOT_APPLICABLE', decisionSource: 'NO_CATALOG_ITEM', warehouseId: null });
+    await expect(prisma.goodsReceiptInventoryEntry.count({ where: { organizationId, goodsReceiptId: noCatalogReceiptId, itemId: null, inventoryMovementId: null } })).resolves.toBe(1);
+    await expect(prisma.inventoryMovement.count({ where: { organizationId, sourceId: noCatalogReceiptId } })).resolves.toBe(0);
+    const pending = await inventory.listPending(actor, organizationId, { limit: 100 }) as { items: Array<{ goodsReceiptId: string }> };
+    expect(pending.items.some((entry) => entry.goodsReceiptId === noCatalogReceiptId)).toBe(false);
+    await expect(inventory.assign(actor, organizationId, noCatalogReceiptId, { establishmentId, warehouseId, reason: 'Must remain outside inventory' }, 'goods-receipt-no-catalog-assign')).rejects.toThrow('no catalog-linked items');
+    await expect(inventory.importHistorical(actor, organizationId, noCatalogReceiptId, { establishmentId, warehouseId, reason: 'Must remain outside inventory' }, 'goods-receipt-no-catalog-import')).rejects.toThrow('no catalog-linked items');
+    await expect(prisma.auditEvent.count({ where: { organizationId, action: 'GOODS_RECEIPT_INVENTORY_NOT_APPLICABLE', targetId: link.id } })).resolves.toBe(1);
+
+    const correctionId = randomUUID();
+    await prisma.goodsReceiptCorrection.create({ data: { id: correctionId, organizationId, goodsReceiptId: noCatalogReceiptId, reason: 'Synthetic correction without catalog item', createdByUserId: actor.userId } });
+    await prisma.goodsReceiptCorrectionLine.create({ data: { id: randomUUID(), organizationId, correctionId, goodsReceiptId: noCatalogReceiptId, goodsReceiptLineId: noCatalogLineId, deltaQuantity: '-0.250000' } });
+    const correctionEventId = randomUUID();
+    await prisma.outboxEvent.create({ data: { id: correctionEventId, eventType: 'purchases.goods_receipt.corrected.v1', eventVersion: 1, occurredAt: new Date(), organizationId, establishmentId, actorType: 'USER', actorId: actor.userId, aggregateType: 'GoodsReceipt', aggregateId: noCatalogReceiptId, correlationId: randomUUID(), dataClassification: 'CONFIDENTIAL', purpose: 'purchases-goods-receipt', payloadJson: { goodsReceiptId: noCatalogReceiptId, purchaseOrderId: orderId, establishmentId, sourceRevision: correctionId, lines: [{ goodsReceiptLineId: noCatalogLineId, itemId: null, deltaQuantity: '-0.250000' }] } } });
+    await worker.processBatch({ workerId: 'goods-receipt-no-catalog-correction' });
+    await expect(prisma.outboxEvent.findUniqueOrThrow({ where: { id: correctionEventId } })).resolves.toMatchObject({ status: 'PROCESSED' });
+    await expect(prisma.inventoryMovement.count({ where: { organizationId, sourceId: noCatalogReceiptId } })).resolves.toBe(0);
+  });
+
   it('rejects historical import while a receipt event is pending', async () => {
     const pendingReceiptId = randomUUID(); const pendingLineId = randomUUID(); const orderId = randomUUID(); const orderLineId = randomUUID();
     const supplierPartyId = await prisma.businessParty.findFirstOrThrow({ where: { organizationId, type: 'SUPPLIER' }, select: { id: true } });
