@@ -126,6 +126,8 @@ describe('Phase 7 Cash HTTP E2E', () => {
       .send({ productCode: 'MONARQUE_CONNECT', establishmentId: targetEstablishmentId, terminalId, cashAccountId: targetCashAccountId, openingCount: '0.0000' });
 
     const primarySession = bodyOf<{ id: string }>(await openSession(establishmentId, primaryTerminalId, cashAccountId, 'phase7-cash-open-primary-session-1').expect(201));
+    const replayedPrimarySession = bodyOf<{ id: string }>(await openSession(establishmentId, primaryTerminalId, cashAccountId, 'phase7-cash-open-primary-session-1').expect(201));
+    expect(replayedPrimarySession.id).toBe(primarySession.id);
     const blockedSecondary = await openSession(secondaryEstablishmentId, secondaryTerminalId, secondaryAccount.id, 'phase7-cash-open-secondary-session-1').expect(409);
     expect(blockedSecondary.body).toMatchObject({ code: 'POS_OPERATOR_SESSION_ALREADY_OPEN' });
     expect(blockedSecondary.body.detail).toMatch(/existing cash session/i);
@@ -158,7 +160,7 @@ describe('Phase 7 Cash HTTP E2E', () => {
       .set('Idempotency-Key', 'phase7-cash-close-raced-session-1')
       .send({ countedAmount: '0.0000' })
       .expect(200);
-  });
+  }, 30000);
 
   async function registerAndLogin(email: string, name: string): Promise<string> {
     const [firstName, lastName] = name.split(' ');
