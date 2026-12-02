@@ -65,6 +65,7 @@ export class GoodsReceiptInventoryConsumer {
       : { rows: [], rowCount: 0 };
     const trackableItemIds = new Set(trackableItems.rows.map((item) => item.id));
     const inventoryLines = resolved.lines.filter((line) => line.itemId !== null && trackableItemIds.has(line.itemId));
+    const projectionLines = resolved.lines.filter((line) => line.itemId === null || trackableItemIds.has(line.itemId));
     const hasInventoryLines = inventoryLines.length > 0;
     const hasReceiptLines = resolved.lines.length > 0;
     const noCatalogItemReason = 'No inventory-tracked catalog item is linked to this receipt; Inventory posting is not applicable';
@@ -83,7 +84,7 @@ export class GoodsReceiptInventoryConsumer {
     )).rows[0];
     if (!linkRow) throw new Error('Goods receipt inventory link was not created');
 
-    for (const line of inventoryLines) {
+    for (const line of projectionLines) {
       await client.query(
         `INSERT INTO goods_receipt_inventory_entries
          (id, organization_id, link_id, goods_receipt_id, goods_receipt_line_id, item_id, source_event_id, source_revision, delta_quantity)

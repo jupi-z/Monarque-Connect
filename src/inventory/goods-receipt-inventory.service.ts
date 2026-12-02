@@ -117,8 +117,12 @@ export class GoodsReceiptInventoryService {
         if (existing.warehouseId !== input.warehouseId) throw new ConflictException('Goods receipt is already assigned to another warehouse');
         return this.serialize(existing);
       }
-      const trackableItemIds = await this.inventoryTrackedItemIds(tx, organizationId, receipt.lines.flatMap((line) => line.itemId ? [line.itemId] : []));
-      if (trackableItemIds.size === 0) throw new ConflictException('Goods receipt has no inventory-tracked catalog items; Inventory import is not applicable');
+      const candidateItemIds = receipt.lines.flatMap((line) => line.itemId ? [line.itemId] : []);
+      const trackableItemIds = await this.inventoryTrackedItemIds(tx, organizationId, candidateItemIds);
+      if (trackableItemIds.size === 0) {
+        const reason = candidateItemIds.length > 0 ? 'no inventory-tracked catalog items' : 'no catalog-linked items';
+        throw new ConflictException(`Goods receipt has ${reason}; Inventory import is not applicable`);
+      }
       const pendingEvent = await tx.outboxEvent.findFirst({
         where: {
           organizationId,

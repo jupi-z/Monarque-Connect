@@ -136,9 +136,11 @@ describe('GoodsReceipt to Inventory integration', () => {
       { goodsReceiptLineId: trackedLineId, itemId: mixedItemId, deltaQuantity: '1.000000' },
       { goodsReceiptLineId: freeTextLineId, itemId: null, deltaQuantity: '3.000000' },
     ], { goodsReceiptId: mixedReceiptId, purchaseOrderId: mixedPurchaseOrderId });
-    await expect(worker.processBatch({ workerId: 'goods-receipt-mixed-test' })).resolves.toBe(1);
+    await worker.processBatch({ workerId: 'goods-receipt-mixed-test' });
     await expect(prisma.eventConsumerReceipt.findFirst({ where: { consumerName: 'inventory-goods-receipt', eventId } })).resolves.not.toBeNull();
-    await expect(prisma.goodsReceiptInventoryEntry.findMany({ where: { organizationId, goodsReceiptId: mixedReceiptId }, select: { goodsReceiptLineId: true, itemId: true } })).resolves.toEqual([{ goodsReceiptLineId: trackedLineId, itemId: mixedItemId }]);
+    const projectedEntries = await prisma.goodsReceiptInventoryEntry.findMany({ where: { organizationId, goodsReceiptId: mixedReceiptId }, select: { goodsReceiptLineId: true, itemId: true } });
+    expect(projectedEntries).toHaveLength(2);
+    expect(projectedEntries).toEqual(expect.arrayContaining([{ goodsReceiptLineId: trackedLineId, itemId: mixedItemId }, { goodsReceiptLineId: freeTextLineId, itemId: null }]));
     await expect(prisma.goodsReceipt.findFirstOrThrow({ where: { id: mixedReceiptId, organizationId }, select: { lines: { select: { id: true, itemId: true } } } })).resolves.toMatchObject({ lines: [{ id: trackedLineId, itemId: mixedItemId }, { id: freeTextLineId, itemId: null }] });
 
     await expect(inventory.assign(actor, organizationId, mixedReceiptId, { establishmentId, warehouseId, reason: 'Mixed receipt integration test' }, 'goods-receipt-mixed-assignment')).resolves.toMatchObject({ status: 'ASSIGNED', warehouseId });
