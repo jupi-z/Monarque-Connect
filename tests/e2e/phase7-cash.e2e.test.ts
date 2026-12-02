@@ -115,7 +115,7 @@ describe('Phase 7 Cash HTTP E2E', () => {
       .set('Authorization', `Bearer ${token}`)
       .set('Idempotency-Key', `phase7-cash-terminal-${suffix}-${secondaryEstablishmentId}`)
       .send({ productCode: 'MONARQUE_CONNECT', establishmentId: targetEstablishmentId, code: `POS-${suffix}-${secondaryEstablishmentId.slice(0, 6).toUpperCase()}`, name: `POS ${suffix}` })
-      .expect(201));
+      .expect(201)).id;
 
     const primaryTerminalId = await createTerminal(establishmentId, 'MAIN');
     const secondaryTerminalId = await createTerminal(secondaryEstablishmentId, 'SECOND');
