@@ -171,7 +171,7 @@ describe('Phase 7 Operations OpenAPI contract', () => {
     expect(requiredSchema(schemas, 'ExpenseStatus').enum).toEqual(['DRAFT', 'RECORDED', 'VOID']);
     expect(requiredSchema(schemas, 'CashAccountStatus').enum).toEqual(['ACTIVE', 'INACTIVE']);
     expect(requiredSchema(schemas, 'CashMovementDirection').enum).toEqual(['IN', 'OUT']);
-    expect(requiredSchema(schemas, 'GoodsReceiptInventoryLinkStatus').enum).toEqual(['PENDING_ASSIGNMENT', 'ASSIGNED', 'IMPORTED']);
+    expect(requiredSchema(schemas, 'GoodsReceiptInventoryLinkStatus').enum).toEqual(['PENDING_ASSIGNMENT', 'ASSIGNED', 'IMPORTED', 'NOT_APPLICABLE']);
     expect(requiredProperty(requiredSchema(schemas, 'Expense'), 'status').$ref).toBe('#/components/schemas/ExpenseStatus');
     expect(requiredProperty(requiredSchema(schemas, 'CashAccount'), 'status').$ref).toBe('#/components/schemas/CashAccountStatus');
     expect(requiredProperty(requiredSchema(schemas, 'GoodsReceiptInventoryLink'), 'status').$ref).toBe('#/components/schemas/GoodsReceiptInventoryLinkStatus');

@@ -7133,7 +7133,7 @@ components:
             quantityDelta: { $ref: "#/components/schemas/OperationsQuantity" }
     GoodsReceiptInventoryLinkStatus:
       type: string
-      enum: [PENDING_ASSIGNMENT, ASSIGNED, IMPORTED]
+      enum: [PENDING_ASSIGNMENT, ASSIGNED, IMPORTED, NOT_APPLICABLE]
     GoodsReceiptInventoryLink:
       type: object
       additionalProperties: false
