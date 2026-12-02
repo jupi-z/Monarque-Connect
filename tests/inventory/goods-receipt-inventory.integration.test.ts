@@ -110,6 +110,44 @@ describe('GoodsReceipt to Inventory integration', () => {
     await expect(prisma.goodsReceiptInventoryEntry.count({ where: { organizationId, goodsReceiptId: receiptId, inventoryMovementId: { not: null } } })).resolves.toBe(2);
   });
 
+  it('assigns only tracked catalog lines from a mixed catalog and free-text receipt', async () => {
+    const mixedReceiptId = randomUUID(); const mixedPurchaseOrderId = randomUUID();
+    const trackedLineId = randomUUID(); const freeTextLineId = randomUUID();
+    const trackedOrderLineId = randomUUID(); const freeTextOrderLineId = randomUUID();
+    const mixedItemId = randomUUID();
+    const supplierPartyId = await prisma.businessParty.findFirstOrThrow({ where: { organizationId, type: 'SUPPLIER' }, select: { id: true } });
+    await prisma.item.create({ data: { id: mixedItemId, organizationId, type: 'PRODUCT', name: 'Mixed tracked item', unit: 'piece', referencePrice: '1', currency: 'EUR', trackInventory: true } });
+    await prisma.purchaseOrder.create({ data: {
+      id: mixedPurchaseOrderId, organizationId, establishmentId, number: 'PO-TEST-MIXED', status: 'CONFIRMED', supplierPartyId: supplierPartyId.id, supplierKind: 'LOCAL_PARTY', supplierDisplayNameSnapshot: 'Supplier', currency: 'EUR', totalNet: '11', totalTax: '0', totalGross: '11',
+      lines: { create: [
+        { id: trackedOrderLineId, lineIndex: 1, itemId: mixedItemId, itemNameSnapshot: 'Mixed tracked item', unitSnapshot: 'piece', quantityOrdered: '1', unitPrice: '5', discountAmount: '0', taxMode: 'EXCLUSIVE', taxRate: '0', netAmount: '5', taxAmount: '0', grossAmount: '5' },
+        { id: freeTextOrderLineId, lineIndex: 2, itemNameSnapshot: 'Free-text consumable', unitSnapshot: 'piece', quantityOrdered: '3', unitPrice: '2', discountAmount: '0', taxMode: 'EXCLUSIVE', taxRate: '0', netAmount: '6', taxAmount: '0', grossAmount: '6' },
+      ] },
+    } });
+    await prisma.goodsReceipt.create({ data: {
+      id: mixedReceiptId, organizationId, establishmentId, purchaseOrderId: mixedPurchaseOrderId, number: 'GR-TEST-MIXED', status: 'CONFIRMED', receivedAt: new Date('2026-12-02T08:00:00.000Z'),
+      lines: { create: [
+        { id: trackedLineId, purchaseOrderLineId: trackedOrderLineId, lineIndex: 1, itemId: mixedItemId, itemNameSnapshot: 'Mixed tracked item', unitSnapshot: 'piece', quantity: '1' },
+        { id: freeTextLineId, purchaseOrderLineId: freeTextOrderLineId, lineIndex: 2, itemNameSnapshot: 'Free-text consumable', unitSnapshot: 'piece', quantity: '3' },
+      ] },
+    } });
+
+    const eventId = await insertEvent('purchases.goods_receipt.confirmed.v1', 'CONFIRMED', [
+      { goodsReceiptLineId: trackedLineId, itemId: mixedItemId, deltaQuantity: '1.000000' },
+      { goodsReceiptLineId: freeTextLineId, itemId: null, deltaQuantity: '3.000000' },
+    ], { goodsReceiptId: mixedReceiptId, purchaseOrderId: mixedPurchaseOrderId });
+    await expect(worker.processBatch({ workerId: 'goods-receipt-mixed-test' })).resolves.toBe(1);
+    await expect(prisma.eventConsumerReceipt.findFirst({ where: { consumerName: 'inventory-goods-receipt', eventId } })).resolves.not.toBeNull();
+    await expect(prisma.goodsReceiptInventoryEntry.findMany({ where: { organizationId, goodsReceiptId: mixedReceiptId }, select: { goodsReceiptLineId: true, itemId: true } })).resolves.toEqual([{ goodsReceiptLineId: trackedLineId, itemId: mixedItemId }]);
+    await expect(prisma.goodsReceipt.findFirstOrThrow({ where: { id: mixedReceiptId, organizationId }, select: { lines: { select: { id: true, itemId: true } } } })).resolves.toMatchObject({ lines: [{ id: trackedLineId, itemId: mixedItemId }, { id: freeTextLineId, itemId: null }] });
+
+    await expect(inventory.assign(actor, organizationId, mixedReceiptId, { establishmentId, warehouseId, reason: 'Mixed receipt integration test' }, 'goods-receipt-mixed-assignment')).resolves.toMatchObject({ status: 'ASSIGNED', warehouseId });
+    await expect(prisma.inventoryMovement.count({ where: { organizationId, sourceId: mixedReceiptId } })).resolves.toBe(1);
+    await expect(prisma.inventoryMovement.findMany({ where: { organizationId, sourceId: mixedReceiptId }, select: { itemId: true, quantityDelta: true, sourceLineId: true } })).resolves.toEqual([{ itemId: mixedItemId, quantityDelta: new Prisma.Decimal('1.000000'), sourceLineId: trackedLineId }]);
+    await expect(inventory.assign(actor, organizationId, mixedReceiptId, { establishmentId, warehouseId, reason: 'Replay' }, 'goods-receipt-mixed-assignment-replay')).resolves.toMatchObject({ status: 'ASSIGNED', warehouseId });
+    await expect(prisma.inventoryMovement.count({ where: { organizationId, sourceId: mixedReceiptId } })).resolves.toBe(1);
+  });
+
   it('imports a confirmed receipt without an event exactly once', async () => {
     const importReceiptId = randomUUID(); const importLineId = randomUUID(); const orderId = randomUUID(); const orderLineId = randomUUID();
     const supplierPartyId = await prisma.businessParty.findFirstOrThrow({ where: { organizationId, type: 'SUPPLIER' }, select: { id: true } });
@@ -166,9 +204,9 @@ describe('GoodsReceipt to Inventory integration', () => {
     await prisma.purchaseOrder.delete({ where: { id: orderId } });
   });
 
-  async function insertEvent(eventType: string, sourceRevision: string, lines: Array<{ goodsReceiptLineId: string; itemId: string | null; deltaQuantity: string }>): Promise<string> {
+  async function insertEvent(eventType: string, sourceRevision: string, lines: Array<{ goodsReceiptLineId: string; itemId: string | null; deltaQuantity: string }>, target = { goodsReceiptId: receiptId, purchaseOrderId }): Promise<string> {
     const id = randomUUID();
-    await prisma.outboxEvent.create({ data: { id, eventType, eventVersion: 1, occurredAt: new Date(), organizationId, establishmentId, actorType: 'USER', actorId: actor.userId, aggregateType: 'GoodsReceipt', aggregateId: receiptId, correlationId: randomUUID(), dataClassification: 'CONFIDENTIAL', purpose: 'purchases-goods-receipt', payloadJson: { goodsReceiptId: receiptId, purchaseOrderId, establishmentId, sourceRevision, lines } } });
+    await prisma.outboxEvent.create({ data: { id, eventType, eventVersion: 1, occurredAt: new Date(), organizationId, establishmentId, actorType: 'USER', actorId: actor.userId, aggregateType: 'GoodsReceipt', aggregateId: target.goodsReceiptId, correlationId: randomUUID(), dataClassification: 'CONFIDENTIAL', purpose: 'purchases-goods-receipt', payloadJson: { goodsReceiptId: target.goodsReceiptId, purchaseOrderId: target.purchaseOrderId, establishmentId, sourceRevision, lines } } });
     return id;
   }
 });

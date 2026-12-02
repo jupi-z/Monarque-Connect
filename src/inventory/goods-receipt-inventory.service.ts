@@ -117,7 +117,8 @@ export class GoodsReceiptInventoryService {
         if (existing.warehouseId !== input.warehouseId) throw new ConflictException('Goods receipt is already assigned to another warehouse');
         return this.serialize(existing);
       }
-      if (!receipt.lines.some((line) => line.itemId !== null)) throw new ConflictException('Goods receipt has no catalog-linked items; Inventory import is not applicable');
+      const trackableItemIds = await this.inventoryTrackedItemIds(tx, organizationId, receipt.lines.flatMap((line) => line.itemId ? [line.itemId] : []));
+      if (trackableItemIds.size === 0) throw new ConflictException('Goods receipt has no inventory-tracked catalog items; Inventory import is not applicable');
       const pendingEvent = await tx.outboxEvent.findFirst({
         where: {
           organizationId,
@@ -137,7 +138,7 @@ export class GoodsReceiptInventoryService {
         : await tx.goodsReceiptInventoryLink.create({ data: { id: randomUUID(), organizationId, establishmentId: receipt.establishmentId, goodsReceiptId, warehouseId: input.warehouseId, status: 'IMPORTED', sourceRevision: 'HISTORICAL_IMPORT', decisionSource: 'HISTORICAL_IMPORT', reason: this.requireReason(input.reason), assignedByUserId: principal.userId, assignedAt: new Date(), idempotencyKey: key }, select: this.linkSelect });
       const historicalEntryCount = await tx.goodsReceiptInventoryEntry.count({ where: { organizationId, goodsReceiptId, sourceRevision: 'HISTORICAL_IMPORT' } });
       if (historicalEntryCount === 0) {
-        await tx.goodsReceiptInventoryEntry.createMany({ data: receipt.lines.map((line) => ({ id: randomUUID(), organizationId, linkId: link.id, goodsReceiptId, goodsReceiptLineId: line.id, itemId: line.itemId, sourceRevision: 'HISTORICAL_IMPORT', deltaQuantity: line.quantity.toFixed(6) })) });
+        await tx.goodsReceiptInventoryEntry.createMany({ data: receipt.lines.filter((line) => line.itemId !== null && trackableItemIds.has(line.itemId)).map((line) => ({ id: randomUUID(), organizationId, linkId: link.id, goodsReceiptId, goodsReceiptLineId: line.id, itemId: line.itemId, sourceRevision: 'HISTORICAL_IMPORT', deltaQuantity: line.quantity.toFixed(6) })) });
       }
       await this.applyEntries(tx, organizationId, link, receipt, principal.userId, event, input.reason);
       await this.recordLinkMutation(tx, 'GOODS_RECEIPT_INVENTORY_IMPORTED', 'inventory.goods_receipt.imported', principal, organizationId, receipt.establishmentId, link.id, event, { goodsReceiptId, warehouseId: input.warehouseId, reason: input.reason.trim(), sourceRevision: 'HISTORICAL_IMPORT' });
@@ -149,11 +150,13 @@ export class GoodsReceiptInventoryService {
     if (!link.warehouseId) throw new ConflictException('Goods receipt inventory link has no warehouse');
     const entries = await tx.goodsReceiptInventoryEntry.findMany({ where: { organizationId, linkId: link.id, inventoryMovementId: null }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] });
     for (const entry of entries) {
-      if (!entry.itemId) throw new ConflictException('Goods receipt line has no inventory-tracked item');
+      if (!entry.itemId) continue;
       await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`${organizationId}:${link.warehouseId}:${entry.itemId}`}, 0))`);
       const warehouse = await tx.warehouse.findFirst({ where: { id: link.warehouseId, organizationId, establishmentId: receipt.establishmentId, active: true }, select: { id: true } });
-      const item = await tx.item.findFirst({ where: { id: entry.itemId, organizationId, active: true, trackInventory: true }, select: { id: true } });
-      if (!warehouse || !item) throw new NotFoundException('Inventory warehouse or item not found');
+      const item = await tx.item.findFirst({ where: { id: entry.itemId, organizationId }, select: { id: true, active: true, trackInventory: true } });
+      if (!item) throw new NotFoundException('Inventory item not found in organization');
+      if (!item.trackInventory) continue;
+      if (!warehouse || !item.active) throw new NotFoundException('Inventory warehouse or item not found');
       const balance = await tx.inventoryBalance.findUnique({ where: { organizationId_warehouseId_itemId: { organizationId, warehouseId: link.warehouseId, itemId: entry.itemId } } });
       const next = (balance?.quantity ?? new Prisma.Decimal(0)).add(entry.deltaQuantity);
       if (next.lt(0)) throw new ConflictException('Goods receipt correction would make inventory negative');
@@ -180,6 +183,12 @@ export class GoodsReceiptInventoryService {
 
   private async lockReceipt(tx: Prisma.TransactionClient, organizationId: string, goodsReceiptId: string): Promise<void> {
     await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`goods-receipt-inventory:${organizationId}:${goodsReceiptId}`}, 0))`);
+  }
+
+  private async inventoryTrackedItemIds(tx: Prisma.TransactionClient, organizationId: string, itemIds: string[]): Promise<Set<string>> {
+    if (itemIds.length === 0) return new Set();
+    const items = await tx.item.findMany({ where: { organizationId, id: { in: [...new Set(itemIds)] }, trackInventory: true }, select: { id: true } });
+    return new Set(items.map((item) => item.id));
   }
 
   private readonly select = { id: true, organizationId: true, establishmentId: true, goodsReceiptId: true, warehouseId: true, status: true, sourceRevision: true, createdAt: true, updatedAt: true } as const;

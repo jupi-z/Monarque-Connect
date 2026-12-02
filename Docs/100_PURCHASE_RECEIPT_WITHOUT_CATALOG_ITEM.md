@@ -19,3 +19,7 @@ The inventory event consumer previously created `PENDING_ASSIGNMENT` links and i
 This change does not decide whether a physical good should be stock tracked. It addresses only receipt lines that have no canonical catalog item identifier. Users must select/link a catalog item when inventory tracking is required. Product tracking configuration is a separate catalog decision.
 
 The database migration is additive and does not delete receipt facts or inventory entries. Forward recovery is to correct the code/migration and deploy a new additive migration; no historical migration is rewritten.
+
+## Mixed-receipt follow-up (2026-12-02)
+
+Production browser verification found that a receipt containing both an inventory-tracked catalog item and a free-text line was still blocked by the frontend, while the Core assignment path rejected a legacy null-item projection entry. The follow-up keeps every purchase and receipt line intact, but creates/applies inventory projection entries only for catalog items whose `trackInventory` flag is true. Free-text and non-tracked catalog lines remain visible on the receipt and produce no inventory movement. A receipt with no trackable lines remains `NOT_APPLICABLE`. The Core integration test verifies the mixed case, one stock movement for the tracked line, no movement for the free-text line, and idempotent replay.
