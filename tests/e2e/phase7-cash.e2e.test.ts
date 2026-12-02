@@ -134,8 +134,9 @@ describe('Phase 7 Cash HTTP E2E', () => {
     expect(replayedPrimarySession.id).toBe(primarySession.id);
     const blockedSecondary = await openSession(secondaryEstablishmentId, secondaryTerminalId, secondaryAccount.id, 'phase7-cash-open-secondary-session-1');
     expect(blockedSecondary.status, JSON.stringify(blockedSecondary.body)).toBe(409);
-    expect(blockedSecondary.body).toMatchObject({ code: 'POS_OPERATOR_SESSION_ALREADY_OPEN' });
-    expect(blockedSecondary.body.detail).toMatch(/existing cash session/i);
+    const blockedProblem = bodyOf<{ code: string; detail: string }>(blockedSecondary);
+    expect(blockedProblem).toMatchObject({ code: 'POS_OPERATOR_SESSION_ALREADY_OPEN' });
+    expect(blockedProblem.detail).toMatch(/existing cash session/i);
     await expect(prisma.cashSession.count({ where: { organizationId, status: 'OPEN' } })).resolves.toBe(1);
     await expect(prisma.cashSessionIdempotencyKey.count({ where: { organizationId, operation: 'POS_SESSION_OPEN' } })).resolves.toBe(1);
     await expect(prisma.cashMovement.count({ where: { organizationId, cashSessionId: primarySession.id } })).resolves.toBe(0);
