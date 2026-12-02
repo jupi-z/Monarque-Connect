@@ -107,6 +107,46 @@ describe('Phase 7 Cash ledger', () => {
     await expect(prisma.cashMovement.count({ where: { organizationId, cashAccountId: accountId } })).resolves.toBe(1);
   });
 
+  it('requires payment-record cash movements to match the payment amount and inbound direction', async () => {
+    const invoiceId = randomUUID();
+    const paymentId = randomUUID();
+    await prisma.invoice.create({ data: {
+      id: invoiceId, organizationId, establishmentId, productCode: 'MONARQUE_CONNECT', number: `CS-${fixtureKey.slice(0, 20)}`,
+      status: 'ISSUED', currency: 'EUR', issuedAt: new Date('2026-10-14T09:00:00.000Z'),
+      totalNet: '50.0000', totalTax: '0.0000', totalGross: '50.0000',
+    } });
+    await prisma.paymentRecord.create({ data: {
+      id: paymentId, organizationId, establishmentId, productCode: 'MONARQUE_CONNECT', invoiceId,
+      amount: '50.0000', currency: 'EUR', methodCode: 'CASH', status: 'RECORDED', recordedByUserId: actor.userId,
+    } });
+
+    const linked = { sourceType: 'PAYMENT_RECORD' as const, sourceId: paymentId };
+    const movement = { establishmentId, cashAccountId: accountId, occurredAt: '2026-10-14T10:02:00.000Z', reason: 'Invoice payment', ...linked };
+    await expect(movements.create(actor, organizationId, { ...movement, direction: 'IN', amount: '49.0000' }, `cash-payment-wrong-amount-${fixtureKey}`)).rejects.toThrow(/payment record source is invalid/i);
+    await expect(movements.create(actor, organizationId, { ...movement, direction: 'OUT', amount: '50.0000' }, `cash-payment-wrong-direction-${fixtureKey}`)).rejects.toThrow(/payment record source is invalid/i);
+
+    await expect(movements.create(actor, organizationId, { ...movement, direction: 'IN', amount: '50.0000' }, `cash-payment-exact-${fixtureKey}`)).resolves.toMatchObject({
+      sourceType: 'PAYMENT_RECORD', sourceId: paymentId, direction: 'IN', amount: '50.0000',
+    });
+  });
+
+  it('requires expense cash movements to match the expense amount and outbound direction', async () => {
+    const expenseId = randomUUID();
+    await prisma.expense.create({ data: {
+      id: expenseId, organizationId, establishmentId, status: 'RECORDED', description: 'Cash source fixture', category: 'OTHER',
+      amount: '40.0000', currency: 'EUR', expenseDate: new Date('2026-10-14T00:00:00.000Z'), createdByUserId: actor.userId,
+    } });
+
+    const linked = { sourceType: 'EXPENSE' as const, sourceId: expenseId };
+    const movement = { establishmentId, cashAccountId: accountId, occurredAt: '2026-10-14T10:03:00.000Z', reason: 'Recorded expense', ...linked };
+    await expect(movements.create(actor, organizationId, { ...movement, direction: 'OUT', amount: '39.0000' }, `cash-expense-wrong-amount-${fixtureKey}`)).rejects.toThrow(/expense source is invalid/i);
+    await expect(movements.create(actor, organizationId, { ...movement, direction: 'IN', amount: '40.0000' }, `cash-expense-wrong-direction-${fixtureKey}`)).rejects.toThrow(/expense source is invalid/i);
+
+    await expect(movements.create(actor, organizationId, { ...movement, direction: 'OUT', amount: '40.0000' }, `cash-expense-exact-${fixtureKey}`)).resolves.toMatchObject({
+      sourceType: 'EXPENSE', sourceId: expenseId, direction: 'OUT', amount: '40.0000',
+    });
+  });
+
   it('rejects insufficient outputs and compensates an immutable movement', async () => {
     await movements.create(actor, organizationId, { establishmentId, cashAccountId: accountId, direction: 'IN', amount: '100.0000', occurredAt: '2026-10-14T10:01:00.000Z', reason: 'Correction scenario funding' }, `cash-correction-funding-${fixtureKey}`);
     await expect(movements.create(actor, organizationId, { establishmentId, cashAccountId: accountId, direction: 'OUT', amount: '101.0000', occurredAt: '2026-10-14T10:01:00.000Z', reason: 'Too much' }, 'cash-too-much')).rejects.toThrow(/insufficient|balance/i);
