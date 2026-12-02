@@ -119,16 +119,21 @@ describe('Phase 7 Cash HTTP E2E', () => {
 
     const primaryTerminalId = await createTerminal(establishmentId, 'MAIN');
     const secondaryTerminalId = await createTerminal(secondaryEstablishmentId, 'SECOND');
-    const openSession = async (targetEstablishmentId: string, terminalId: string, targetCashAccountId: string, key: string) => request(server())
+    const openSession = async (targetEstablishmentId: string, terminalId: string, targetCashAccountId: string, key: string): Promise<Response> => await request(server())
       .post(`/api/v1/organizations/${organizationId}/pos/sessions`)
       .set('Authorization', `Bearer ${token}`)
       .set('Idempotency-Key', key)
       .send({ productCode: 'MONARQUE_CONNECT', establishmentId: targetEstablishmentId, terminalId, cashAccountId: targetCashAccountId, openingCount: '0.0000' });
 
-    const primarySession = bodyOf<{ id: string }>(await openSession(establishmentId, primaryTerminalId, cashAccountId, 'phase7-cash-open-primary-session-1').expect(201));
-    const replayedPrimarySession = bodyOf<{ id: string }>(await openSession(establishmentId, primaryTerminalId, cashAccountId, 'phase7-cash-open-primary-session-1').expect(201));
+    const primaryResponse = await openSession(establishmentId, primaryTerminalId, cashAccountId, 'phase7-cash-open-primary-session-1');
+    expect(primaryResponse.status, JSON.stringify(primaryResponse.body)).toBe(201);
+    const primarySession = bodyOf<{ id: string }>(primaryResponse);
+    const replayResponse = await openSession(establishmentId, primaryTerminalId, cashAccountId, 'phase7-cash-open-primary-session-1');
+    expect(replayResponse.status, JSON.stringify(replayResponse.body)).toBe(201);
+    const replayedPrimarySession = bodyOf<{ id: string }>(replayResponse);
     expect(replayedPrimarySession.id).toBe(primarySession.id);
-    const blockedSecondary = await openSession(secondaryEstablishmentId, secondaryTerminalId, secondaryAccount.id, 'phase7-cash-open-secondary-session-1').expect(409);
+    const blockedSecondary = await openSession(secondaryEstablishmentId, secondaryTerminalId, secondaryAccount.id, 'phase7-cash-open-secondary-session-1');
+    expect(blockedSecondary.status, JSON.stringify(blockedSecondary.body)).toBe(409);
     expect(blockedSecondary.body).toMatchObject({ code: 'POS_OPERATOR_SESSION_ALREADY_OPEN' });
     expect(blockedSecondary.body.detail).toMatch(/existing cash session/i);
     await expect(prisma.cashSession.count({ where: { organizationId, status: 'OPEN' } })).resolves.toBe(1);
@@ -148,7 +153,7 @@ describe('Phase 7 Cash HTTP E2E', () => {
     ]);
     expect(raced.map((response) => response.status).sort()).toEqual([201, 409]);
     const rejected = raced.find((response) => response.status === 409);
-    expect(rejected?.body.code).toBe('POS_OPERATOR_SESSION_ALREADY_OPEN');
+    expect(bodyOf<{ code: string }>(rejected!).code).toBe('POS_OPERATOR_SESSION_ALREADY_OPEN');
     await expect(prisma.cashSession.count({ where: { organizationId, status: 'OPEN' } })).resolves.toBe(1);
     await expect(prisma.cashSessionIdempotencyKey.count({ where: { organizationId, operation: 'POS_SESSION_OPEN' } })).resolves.toBe(2);
 
