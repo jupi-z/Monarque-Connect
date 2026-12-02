@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { generateKeyPair } from 'node:crypto';
+import { generateKeyPair, randomUUID } from 'node:crypto';
 import { promisify } from 'node:util';
 import { exportPKCS8, exportSPKI } from 'jose';
 import { Test } from '@nestjs/testing';
@@ -92,6 +92,81 @@ describe('Phase 7 Cash HTTP E2E', () => {
   it('blocks cross-tenant reads over HTTP', async () => {
     await request(server()).get(`/api/v1/organizations/${organizationId}/cash-accounts`).set('Authorization', `Bearer ${otherToken}`).expect(403);
   });
+
+  it('explains an existing operator session and preserves the database concurrency guard', async () => {
+    const secondaryEstablishmentId = randomUUID();
+    await prisma.establishment.create({ data: {
+      id: secondaryEstablishmentId,
+      organizationId,
+      code: `SECOND-${secondaryEstablishmentId.slice(0, 8).toUpperCase()}`,
+      name: 'Secondary office',
+      type: 'OFFICE',
+    } });
+
+    const secondaryAccount = bodyOf<{ id: string }>(await request(server())
+      .post(`/api/v1/organizations/${organizationId}/cash-accounts`)
+      .set('Authorization', `Bearer ${token}`)
+      .set('Idempotency-Key', `phase7-cash-secondary-account-${secondaryEstablishmentId}`)
+      .send({ establishmentId: secondaryEstablishmentId, code: `SECOND-${secondaryEstablishmentId.slice(0, 8).toUpperCase()}`, name: 'Secondary cash', currency: 'EUR' })
+      .expect(201));
+
+    const createTerminal = async (targetEstablishmentId: string, suffix: string): Promise<string> => bodyOf<{ id: string }>(await request(server())
+      .post(`/api/v1/organizations/${organizationId}/pos/terminals`)
+      .set('Authorization', `Bearer ${token}`)
+      .set('Idempotency-Key', `phase7-cash-terminal-${suffix}-${secondaryEstablishmentId}`)
+      .send({ productCode: 'MONARQUE_CONNECT', establishmentId: targetEstablishmentId, code: `POS-${suffix}-${secondaryEstablishmentId.slice(0, 6).toUpperCase()}`, name: `POS ${suffix}` })
+      .expect(201)).id;
+
+    const primaryTerminalId = await createTerminal(establishmentId, 'MAIN');
+    const secondaryTerminalId = await createTerminal(secondaryEstablishmentId, 'SECOND');
+    const openSession = async (targetEstablishmentId: string, terminalId: string, targetCashAccountId: string, key: string): Promise<Response> => await request(server())
+      .post(`/api/v1/organizations/${organizationId}/pos/sessions`)
+      .set('Authorization', `Bearer ${token}`)
+      .set('Idempotency-Key', key)
+      .send({ productCode: 'MONARQUE_CONNECT', establishmentId: targetEstablishmentId, terminalId, cashAccountId: targetCashAccountId, openingCount: '0.0000' });
+
+    const primaryResponse = await openSession(establishmentId, primaryTerminalId, cashAccountId, 'phase7-cash-open-primary-session-1');
+    expect(primaryResponse.status, JSON.stringify(primaryResponse.body)).toBe(201);
+    const primarySession = bodyOf<{ id: string }>(primaryResponse);
+    const replayResponse = await openSession(establishmentId, primaryTerminalId, cashAccountId, 'phase7-cash-open-primary-session-1');
+    expect(replayResponse.status, JSON.stringify(replayResponse.body)).toBe(201);
+    const replayedPrimarySession = bodyOf<{ id: string }>(replayResponse);
+    expect(replayedPrimarySession.id).toBe(primarySession.id);
+    const blockedSecondary = await openSession(secondaryEstablishmentId, secondaryTerminalId, secondaryAccount.id, 'phase7-cash-open-secondary-session-1');
+    expect(blockedSecondary.status, JSON.stringify(blockedSecondary.body)).toBe(409);
+    const blockedProblem = bodyOf<{ code: string; detail: string }>(blockedSecondary);
+    expect(blockedProblem).toMatchObject({ code: 'POS_OPERATOR_SESSION_ALREADY_OPEN' });
+    expect(blockedProblem.detail).toMatch(/existing cash session/i);
+    await expect(prisma.cashSession.count({ where: { organizationId, status: 'OPEN' } })).resolves.toBe(1);
+    await expect(prisma.cashSessionIdempotencyKey.count({ where: { organizationId, operation: 'POS_SESSION_OPEN' } })).resolves.toBe(1);
+    await expect(prisma.cashMovement.count({ where: { organizationId, cashSessionId: primarySession.id } })).resolves.toBe(0);
+
+    await request(server())
+      .post(`/api/v1/organizations/${organizationId}/pos/sessions/${primarySession.id}/close`)
+      .set('Authorization', `Bearer ${token}`)
+      .set('Idempotency-Key', 'phase7-cash-close-primary-session-1')
+      .send({ countedAmount: '0.0000' })
+      .expect(200);
+
+    const raced = await Promise.all([
+      openSession(establishmentId, primaryTerminalId, cashAccountId, 'phase7-cash-open-race-session-1'),
+      openSession(secondaryEstablishmentId, secondaryTerminalId, secondaryAccount.id, 'phase7-cash-open-race-session-2'),
+    ]);
+    expect(raced.map((response) => response.status).sort()).toEqual([201, 409]);
+    const rejected = raced.find((response) => response.status === 409);
+    expect(bodyOf<{ code: string }>(rejected!).code).toBe('POS_OPERATOR_SESSION_ALREADY_OPEN');
+    await expect(prisma.cashSession.count({ where: { organizationId, status: 'OPEN' } })).resolves.toBe(1);
+    await expect(prisma.cashSessionIdempotencyKey.count({ where: { organizationId, operation: 'POS_SESSION_OPEN' } })).resolves.toBe(2);
+
+    const accepted = raced.find((response) => response.status === 201);
+    const acceptedSession = bodyOf<{ id: string }>(accepted!);
+    await request(server())
+      .post(`/api/v1/organizations/${organizationId}/pos/sessions/${acceptedSession.id}/close`)
+      .set('Authorization', `Bearer ${token}`)
+      .set('Idempotency-Key', 'phase7-cash-close-raced-session-1')
+      .send({ countedAmount: '0.0000' })
+      .expect(200);
+  }, 30000);
 
   async function registerAndLogin(email: string, name: string): Promise<string> {
     const [firstName, lastName] = name.split(' ');
