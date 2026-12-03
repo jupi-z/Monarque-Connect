@@ -6072,6 +6072,7 @@ components:
           items: { $ref: "#/components/schemas/ModuleEntitlement" }
         permissions:
           type: array
+          description: Permissions accordées par le rôle du membership pour le rendu client uniquement. Les modules et entitlements doivent être vérifiés séparément et les API restent l’autorité.
           items: { type: string }
     ModuleEntitlement:
       type: object

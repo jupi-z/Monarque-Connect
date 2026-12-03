@@ -210,7 +210,7 @@ export class OrganizationService {
     const organization = await this.prisma.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { businessTypeCode: true, defaultCurrency: true } });
     const establishments = await this.establishments(principal, organizationId);
     const effective = await this.entitlements.resolve(organizationId);
-    return { ...effective, businessTypeCode: organization.businessTypeCode, defaultCurrency: organization.defaultCurrency, role: context.role, scopeMode: context.scopeMode, activeEstablishmentId: activeEstablishmentId ?? null, establishments, permissions: this.permissions(context) };
+    return { ...effective, businessTypeCode: organization.businessTypeCode, defaultCurrency: organization.defaultCurrency, role: context.role, scopeMode: context.scopeMode, activeEstablishmentId: activeEstablishmentId ?? null, establishments, permissions: this.authorization.permissionsFor(context) };
   }
 
   async modules(principal: AuthPrincipal, organizationId: string): Promise<unknown> {
@@ -266,7 +266,4 @@ export class OrganizationService {
     });
   }
 
-  private permissions(context: AuthorizationContext): string[] {
-    return ['organization:read', 'establishments:read', 'capabilities:read', ...(this.authorization.can(context, 'organization:write') ? ['organization:write'] : []), ...(this.authorization.can(context, 'establishments:write') ? ['establishments:write'] : []), ...(this.authorization.can(context, 'memberships:write') ? ['memberships:write'] : []), ...(this.authorization.can(context, 'projects:read') ? ['projects:read'] : []), ...(this.authorization.can(context, 'projects:write') ? ['projects:write'] : [])];
-  }
 }
