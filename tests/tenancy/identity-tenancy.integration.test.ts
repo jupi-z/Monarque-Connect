@@ -83,7 +83,7 @@ describe('Identity and tenancy integration', () => {
 
     const principal = { userId: owner.id, sessionId: '00000000-0000-0000-0000-000000000021' };
     await expect(authorization.requireModuleForProduct(principal, created.id, 'ZAMUREK', 'CATALOG', 'catalog:write')).resolves.toMatchObject({ productCode: 'ZAMUREK', organizationId: created.id });
-    await expect(authorization.requireModuleForProduct(principal, created.id, 'ZAMUREK', 'SALES', 'sales:write')).rejects.toThrow();
+    await expect(authorization.requireModuleForProduct(principal, created.id, 'ZAMUREK', 'SALES', 'catalog:write')).rejects.toThrow();
     await expect(prisma.subscription.findFirst({ where: { organizationId: created.id, productCode: 'ZAMUREK' } })).resolves.toBeNull();
   });
 
