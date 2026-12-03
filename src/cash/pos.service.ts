@@ -291,11 +291,16 @@ export class PosService {
 
   async getSession(principal: AuthPrincipal, organizationId: string, sessionId: string): Promise<unknown> {
     await this.authorization.requireMembership(principal, organizationId);
-    const session = await this.prisma.cashSession.findFirst({ where: { id: sessionId, organizationId }, select: sessionSelect });
-    if (!session) throw new NotFoundException('POS cash session not found');
-    const context = await this.authorization.requireModuleForProduct(principal, organizationId, this.product(session.productCode), 'CASH', 'pos:session:read');
-    await this.authorization.assertEstablishment(context, session.establishmentId);
-    return this.serializeSession(session);
+    return this.prisma.$transaction(async (tx) => {
+      const session = await tx.cashSession.findFirst({ where: { id: sessionId, organizationId }, select: sessionSelect });
+      if (!session) throw new NotFoundException('POS cash session not found');
+      const context = await this.authorization.requireModuleForProductInTransaction(tx, principal, organizationId, this.product(session.productCode), 'CASH', 'pos:session:read');
+      await this.authorization.assertEstablishmentInTransaction(tx, context, session.establishmentId);
+      const expected = session.status === 'OPEN'
+        ? await this.expectedSessionAmount(tx, organizationId, session.id, session.openingCount)
+        : session.expectedClosingAmount;
+      return this.serializeSession(session, expected);
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
   }
 
   async closeSession(principal: AuthPrincipal, organizationId: string, sessionId: string, input: ClosePosCashSessionDto, rawKey?: string): Promise<unknown> {
@@ -324,11 +329,7 @@ export class PosService {
         const replay = await this.sessionCommand(tx, organizationId, principal.userId, 'POS_SESSION_CLOSE', key, hash);
         if (replay) return this.sessionResponse(tx, organizationId, replay.cashSessionId);
         if (session.status !== 'OPEN') throw new ConflictException('POS cash session is already closed');
-        const [incoming, outgoing] = await Promise.all([
-          tx.cashMovement.aggregate({ where: { organizationId, cashSessionId: session.id, direction: 'IN' }, _sum: { amount: true } }),
-          tx.cashMovement.aggregate({ where: { organizationId, cashSessionId: session.id, direction: 'OUT' }, _sum: { amount: true } }),
-        ]);
-        const expected = session.openingCount.add(incoming._sum.amount ?? new Prisma.Decimal(0)).sub(outgoing._sum.amount ?? new Prisma.Decimal(0));
+        const expected = await this.expectedSessionAmount(tx, organizationId, session.id, session.openingCount);
         const variance = countedAmount.sub(expected);
         if (!variance.isZero() && (reasonCode !== 'CASH_VARIANCE' || !note)) {
           throw new BadRequestException({
@@ -404,12 +405,20 @@ export class PosService {
     return { id: row.id, organizationId: row.organizationId, establishmentId: row.establishmentId, productCode: row.productCode, code: row.code, name: row.displayName, status: row.status, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString() };
   }
 
-  private serializeSession(row: Session): unknown {
+  private async expectedSessionAmount(tx: Prisma.TransactionClient, organizationId: string, sessionId: string, openingCount: Prisma.Decimal): Promise<Prisma.Decimal> {
+    const [incoming, outgoing] = await Promise.all([
+      tx.cashMovement.aggregate({ where: { organizationId, cashSessionId: sessionId, direction: 'IN' }, _sum: { amount: true } }),
+      tx.cashMovement.aggregate({ where: { organizationId, cashSessionId: sessionId, direction: 'OUT' }, _sum: { amount: true } }),
+    ]);
+    return openingCount.add(incoming._sum.amount ?? new Prisma.Decimal(0)).sub(outgoing._sum.amount ?? new Prisma.Decimal(0));
+  }
+
+  private serializeSession(row: Session, expectedAmount: Prisma.Decimal | null = row.expectedClosingAmount): unknown {
     return {
       id: row.id, organizationId: row.organizationId, productCode: row.productCode, establishmentId: row.establishmentId,
       terminalId: row.terminalId, cashAccountId: row.cashAccountId, operatorUserId: row.operatorUserId,
       currency: row.currency.trim(), status: row.status, openedAt: row.openedAt.toISOString(), closedAt: row.closedAt?.toISOString() ?? null,
-      openingCount: row.openingCount.toFixed(4), expectedAmount: row.expectedClosingAmount?.toFixed(4) ?? null,
+      openingCount: row.openingCount.toFixed(4), expectedAmount: expectedAmount?.toFixed(4) ?? null,
       countedAmount: row.countedClosingAmount?.toFixed(4) ?? null, varianceAmount: row.closingVariance?.toFixed(4) ?? null,
       closedByUserId: row.closedByUserId, closingReasonCode: row.closingReasonCode, closingNote: row.closingNote,
     };

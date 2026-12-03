@@ -156,7 +156,8 @@ describe('C4.3 POS terminal and cash-session HTTP E2E', () => {
     const opened = bodyOf<{ id: string; openingCount: string; status: string }>(openRequests.find((response) => response.status === 201)!);
     expect(opened).toMatchObject({ openingCount: '100.0000', status: 'OPEN' });
     const sessionId = opened.id;
-    await request(server()).get(`${sessionsPath}/${sessionId}`).set('Authorization', `Bearer ${token}`).expect(200);
+    const openedDetail = await request(server()).get(`${sessionsPath}/${sessionId}`).set('Authorization', `Bearer ${token}`).expect(200);
+    expect(bodyOf<{ status: string; openingCount: string; expectedAmount: string | null }>(openedDetail)).toMatchObject({ status: 'OPEN', openingCount: '100.0000', expectedAmount: '100.0000' });
     await request(server()).get(`/api/v1/organizations/${otherOrganizationId}/pos/sessions/${sessionId}`).set('Authorization', `Bearer ${otherToken}`).expect(404);
     await request(server()).get(sessionsPath).query({ productCode: 'MONARQUE_CONNECT', establishmentId: otherEstablishmentId }).set('Authorization', `Bearer ${token}`).expect(403);
 
@@ -319,6 +320,8 @@ describe('C4.3 POS terminal and cash-session HTTP E2E', () => {
     const cashMovement = await prisma.cashMovement.findUniqueOrThrow({ where: { id: sale.cashMovementId } });
     expect(cashMovement).toMatchObject({ direction: 'IN', cashAccountId, cashSessionId: session.id, posSaleId: sale.id, sourceType: 'PAYMENT_RECORD' });
     expect(cashMovement.amount.toFixed(4)).toBe('5900.0000');
+    const openSessionDetail = await request(server()).get(`/api/v1/organizations/${organizationId}/pos/sessions/${session.id}`).set('Authorization', `Bearer ${token}`).expect(200);
+    expect(bodyOf<{ status: string; expectedAmount: string | null }>(openSessionDetail)).toMatchObject({ status: 'OPEN', expectedAmount: '5900.0000' });
     const payment = await prisma.paymentRecord.findUniqueOrThrow({ where: { id: sale.paymentRecordId } });
     expect(payment).toMatchObject({ invoiceId: sale.invoiceId, methodCode: 'CASH', status: 'RECORDED' });
     expect(payment.amount.toFixed(4)).toBe('5900.0000');

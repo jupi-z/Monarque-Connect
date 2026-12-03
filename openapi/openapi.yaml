@@ -8073,7 +8073,7 @@ components:
         openedAt: { type: string, format: date-time }
         closedAt: { type: [string, 'null'], format: date-time }
         openingCount: { type: string, pattern: '^(0|[1-9][0-9]{0,14})(\\.[0-9]{1,4})?$' }
-        expectedAmount: { type: [string, 'null'], pattern: '^-?(0|[1-9][0-9]{0,14})(\\.[0-9]{1,4})?$' }
+        expectedAmount: { type: [string, 'null'], pattern: '^-?(0|[1-9][0-9]{0,14})(\\.[0-9]{1,4})?$', description: 'For an open session, this is a read-time estimate derived from the opening count and current cash movements; closure recalculates and persists the authoritative amount. For a closed session, this is the persisted closing amount.' }
         countedAmount: { type: [string, 'null'], pattern: '^(0|[1-9][0-9]{0,14})(\\.[0-9]{1,4})?$' }
         varianceAmount: { type: [string, 'null'], pattern: '^-?(0|[1-9][0-9]{0,14})(\\.[0-9]{1,4})?$' }
         closingReasonCode: { type: [string, 'null'], enum: [BALANCED, CASH_VARIANCE, OPERATOR_HANDOFF, OTHER, null] }
