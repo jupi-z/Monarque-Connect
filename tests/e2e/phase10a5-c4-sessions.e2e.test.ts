@@ -331,6 +331,20 @@ describe('C4.3 POS terminal and cash-session HTTP E2E', () => {
       payments: await prisma.paymentRecord.count({ where: { organizationId } }), cash: await prisma.cashMovement.count({ where: { organizationId, cashSessionId: session.id } }),
       posSales: await prisma.posSale.count({ where: { organizationId } }), inventory: await prisma.inventoryMovement.count({ where: { organizationId } }),
     };
+    const ownerMembership = await prisma.membership.findFirstOrThrow({ where: { organizationId, role: 'OWNER', status: 'ACTIVE' }, select: { id: true } });
+    await prisma.membership.update({ where: { id: ownerMembership.id }, data: { role: 'VIEWER' } });
+    try {
+      // Idempotency replay must not reveal the prior sale after authorization is revoked.
+      await request(server()).post(route).set('Authorization', `Bearer ${token}`).set('Idempotency-Key', key).send(command).expect(403);
+      await expect(prisma.salesOrder.count({ where: { organizationId } })).resolves.toBe(countsAfterSale.salesOrders);
+      await expect(prisma.invoice.count({ where: { organizationId } })).resolves.toBe(countsAfterSale.invoices);
+      await expect(prisma.paymentRecord.count({ where: { organizationId } })).resolves.toBe(countsAfterSale.payments);
+      await expect(prisma.cashMovement.count({ where: { organizationId, cashSessionId: session.id } })).resolves.toBe(countsAfterSale.cash);
+      await expect(prisma.posSale.count({ where: { organizationId } })).resolves.toBe(countsAfterSale.posSales);
+      await expect(prisma.inventoryMovement.count({ where: { organizationId } })).resolves.toBe(countsAfterSale.inventory);
+    } finally {
+      await prisma.membership.update({ where: { id: ownerMembership.id }, data: { role: 'OWNER' } });
+    }
     const replay = await request(server()).post(route).set('Authorization', `Bearer ${token}`).set('Idempotency-Key', key).send(command).expect(200);
     expect(bodyOf<{ id: string }>(replay).id).toBe(sale.id);
     await request(server()).post(route).set('Authorization', `Bearer ${token}`).set('Idempotency-Key', key).send({ ...command, tender: { cashAccountId, amountTendered: '10001' } }).expect(409);
