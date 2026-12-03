@@ -23,8 +23,9 @@ export class CreateInventoryMovementDto {
   @MaxLength(2000)
   reason!: string;
 
+  @IsOptional()
   @IsDateString()
-  occurredAt!: string;
+  occurredAt?: string;
 }
 
 export type InventoryMovementCommand = {
