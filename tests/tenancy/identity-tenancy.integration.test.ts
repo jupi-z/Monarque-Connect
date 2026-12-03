@@ -61,6 +61,32 @@ describe('Identity and tenancy integration', () => {
 
   afterAll(async () => prisma.$disconnect());
 
+  it('maps only CATALOG as a ZAMUREK commercial module and allows it by explicit override without subscription', async () => {
+    const productModules = await prisma.productModule.findMany({
+      where: { productCode: 'ZAMUREK' },
+      include: { module: { select: { code: true, isCore: true } } },
+      orderBy: { moduleCode: 'asc' },
+    });
+    expect(productModules.filter(({ module }) => module.isCore).map(({ module }) => module.code)).toEqual([
+      'AUTH', 'DATA_PORTABILITY', 'ESTABLISHMENTS', 'MEMBERSHIPS', 'ORGANIZATION', 'PLATFORM_SECURITY',
+    ]);
+    expect(productModules.filter(({ module }) => !module.isCore).map(({ module }) => module.code)).toEqual(['CATALOG']);
+
+    const owner = await auth.register({ email: 'zamurek-catalog-owner@example.com', password: 'correct horse battery staple', firstName: 'Zamurek', lastName: 'Owner' });
+    const created = await organizations.create({ userId: owner.id, sessionId: '00000000-0000-0000-0000-000000000021' }, {
+      businessTypeCode: 'COMMERCE_DISTRIBUTION', name: 'ZAMUREK catalog tenant', handle: 'zamurek-catalog-tenant', defaultCurrency: 'USD', establishmentName: 'Head office',
+    }) as { id: string };
+    await prisma.organizationEntitlement.create({ data: {
+      id: crypto.randomUUID(), organizationId: created.id, productCode: 'ZAMUREK', moduleCode: 'CATALOG', effect: 'ALLOW',
+      startsAt: new Date(Date.now() - 1_000), reason: 'ZAMUREK storefront synthetic entitlement', createdByActor: 'PLATFORM:test',
+    } });
+
+    const principal = { userId: owner.id, sessionId: '00000000-0000-0000-0000-000000000021' };
+    await expect(authorization.requireModuleForProduct(principal, created.id, 'ZAMUREK', 'CATALOG', 'catalog:write')).resolves.toMatchObject({ productCode: 'ZAMUREK', organizationId: created.id });
+    await expect(authorization.requireModuleForProduct(principal, created.id, 'ZAMUREK', 'SALES', 'sales:write')).rejects.toThrow();
+    await expect(prisma.subscription.findFirst({ where: { organizationId: created.id, productCode: 'ZAMUREK' } })).resolves.toBeNull();
+  });
+
   it('registers, logs in, rotates refresh sessions, and returns the current user', async () => {
     const registered = await auth.register({ email: 'owner@example.com', password: 'correct horse battery staple', firstName: 'Owner', lastName: 'One' });
     ownerId = registered.id;
