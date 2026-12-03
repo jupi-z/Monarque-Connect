@@ -168,6 +168,7 @@ describe('Phase 7 Operations OpenAPI contract', () => {
     const spec = await loadSpec();
     const schemas = spec.components.schemas;
     expect(requiredSchema(schemas, 'InventoryMovementType').enum).toEqual(expect.arrayContaining(['RECEIPT_IN', 'SALE_OUT', 'ADJUSTMENT_IN', 'ADJUSTMENT_OUT', 'TRANSFER_IN', 'TRANSFER_OUT']));
+    expect(requiredSchema(schemas, 'CreateInventoryMovementRequest').required).not.toContain('occurredAt');
     expect(requiredSchema(schemas, 'ExpenseStatus').enum).toEqual(['DRAFT', 'RECORDED', 'VOID']);
     expect(requiredSchema(schemas, 'CashAccountStatus').enum).toEqual(['ACTIVE', 'INACTIVE']);
     expect(requiredSchema(schemas, 'CashMovementDirection').enum).toEqual(['IN', 'OUT']);

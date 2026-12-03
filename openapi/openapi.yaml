@@ -7063,7 +7063,7 @@ components:
     CreateInventoryMovementRequest:
       type: object
       additionalProperties: false
-      required: [establishmentId, warehouseId, itemId, movementType, quantityDelta, occurredAt, reason]
+      required: [establishmentId, warehouseId, itemId, movementType, quantityDelta, reason]
       properties:
         establishmentId: { type: string, format: uuid }
         warehouseId: { type: string, format: uuid }
