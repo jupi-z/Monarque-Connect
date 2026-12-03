@@ -184,13 +184,13 @@ describe('Identity and tenancy integration', () => {
     }) as { id: string };
     const principal = { userId: owner.id, sessionId: '00000000-0000-0000-0000-000000000008' };
     const ownerCapabilities = await organizations.capabilities(principal, created.id) as { permissions: string[] };
-    expect(ownerCapabilities.permissions).toEqual(expect.arrayContaining(['projects:read', 'projects:write']));
+    expect(ownerCapabilities.permissions).toEqual(expect.arrayContaining(['projects:read', 'projects:write', 'inventory:read', 'inventory:write']));
 
     const membership = await prisma.membership.findUniqueOrThrow({ where: { organizationId_userId: { organizationId: created.id, userId: owner.id } } });
     await prisma.membership.update({ where: { id: membership.id }, data: { role: 'VIEWER' } });
     const viewerCapabilities = await organizations.capabilities(principal, created.id) as { permissions: string[] };
-    expect(viewerCapabilities.permissions).toContain('projects:read');
-    expect(viewerCapabilities.permissions).not.toContain('projects:write');
+    expect(viewerCapabilities.permissions).toEqual(expect.arrayContaining(['projects:read', 'inventory:read']));
+    expect(viewerCapabilities.permissions).not.toEqual(expect.arrayContaining(['projects:write', 'inventory:write']));
   });
 
   it('authorizes product modules from PostgreSQL without crossing product, tenant, or establishment boundaries', async () => {
