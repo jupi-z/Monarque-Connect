@@ -363,10 +363,13 @@ describe('C4.3 POS terminal and cash-session HTTP E2E', () => {
     expect(stockAfterConcurrentSale.quantity.toFixed(6)).toBe('0.750000');
 
     // Distinct idempotency keys must still serialize against the same final stock.
-    const lastStockQuotes = await Promise.all(['A', 'B'].map(async (suffixPart) => bodyOf<{ id: string }>(await request(server())
-      .post(`/api/v1/organizations/${organizationId}/pricing/quotes`).set('Authorization', `Bearer ${token}`)
-      .set('Idempotency-Key', `c4-pos-last-stock-quote-${suffixPart}-${suffix}`)
-      .send({ productCode: 'MONARQUE_CONNECT', offerId: offer.id, quantity: '500', unitCode: 'G', targetCurrency: 'CDF', establishmentId }).expect(201))));
+    const lastStockQuotes: Array<{ id: string }> = [];
+    for (const suffixPart of ['A', 'B']) {
+      lastStockQuotes.push(bodyOf<{ id: string }>(await request(server())
+        .post(`/api/v1/organizations/${organizationId}/pricing/quotes`).set('Authorization', `Bearer ${token}`)
+        .set('Idempotency-Key', `c4-pos-last-stock-quote-${suffixPart}-${suffix}`)
+        .send({ productCode: 'MONARQUE_CONNECT', offerId: offer.id, quantity: '500', unitCode: 'G', targetCurrency: 'CDF', establishmentId }).expect(201)));
+    }
     const lastStockResponses = await Promise.all(lastStockQuotes.map((quote, index) => request(server()).post(route)
       .set('Authorization', `Bearer ${token}`).set('Idempotency-Key', `c4-pos-last-stock-sale-${index}-${suffix}`)
       .send({ ...command, lines: [{ pricingQuoteId: quote.id, warehouseId: warehouse.id }], tender: { cashAccountId, amountTendered: '30000' } })));
