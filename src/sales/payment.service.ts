@@ -186,6 +186,13 @@ export class PaymentService {
       const current = await tx.paymentRecord.findFirst({ where: { id: paymentId, organizationId }, select: paymentSelect });
       if (!current) throw new NotFoundException();
       if (current.status !== 'RECORDED' || current.reversalOfId) throw new ConflictException('Payment is already reversed');
+      const linkedCashMovement = await tx.cashMovement.findFirst({
+        where: { organizationId, sourceType: 'PAYMENT_RECORD', sourceId: current.id },
+        select: { id: true },
+      });
+      if (linkedCashMovement) {
+        throw new ConflictException('A cash payment cannot be reversed without a linked cash-refund workflow');
+      }
       const invoice = await tx.invoice.findFirst({ where: { id: current.invoiceId, organizationId }, select: { establishmentId: true, status: true, totalGross: true } });
       if (!invoice) throw new NotFoundException();
       const updatedOriginal = await tx.paymentRecord.update({ where: { id: current.id }, data: { status: 'REVERSED', reversedAt: new Date() }, select: paymentSelect });

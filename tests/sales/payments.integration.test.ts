@@ -87,6 +87,7 @@ describe('Sales payments', () => {
     await expect(prisma.paymentRecord.count({ where: { invoiceId } })).resolves.toBe(1);
     await expect(prisma.cashMovement.count({ where: { id: first.cashMovementId, sourceType: 'PAYMENT_RECORD', sourceId: first.id, cashSessionId, direction: 'IN', amount: '10.0000', currency: 'EUR', productCode: 'MONARQUE_CONNECT' } })).resolves.toBe(1);
     await expect(getInvoice(invoiceId)).resolves.toMatchObject({ status: 'PARTIALLY_PAID', paidAmount: '10.0000', outstandingAmount: '20.0000' });
+    await request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/payments/${first.id}/reverse`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', 'cash-reversal-needs-refund').expect(409);
 
     await request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/invoices/${invoiceId}/cash-receipts`).set(headers).send({ ...payload, amount: '11.0000' }).expect(409);
     await request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/invoices/${invoiceId}/payments`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', 'generic-cash-must-not-bypass').send({ amount: '1.0000', currency: 'EUR', methodCode: 'CASH', paidAt: '2026-10-13T12:00:00.000Z' }).expect(409);
