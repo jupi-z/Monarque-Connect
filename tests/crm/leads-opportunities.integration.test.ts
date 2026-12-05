@@ -119,6 +119,7 @@ describe('CRM leads and opportunities', () => {
     await request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/leads`).set('Authorization', `Bearer ${ownerToken}`).send({ displayName: 'Missing key' }).expect(400);
     await request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/leads`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', 'short').send({ displayName: 'Short key' }).expect(400);
     await request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/leads`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', crypto.randomUUID()).send({ displayName: '   ' }).expect(400);
+    await request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/leads`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', crypto.randomUUID()).send({ displayName: 'Spoofed principal attempt', organizationId: crypto.randomUUID(), establishmentId: crypto.randomUUID(), productCode: 'ZAMUREK', actorType: 'PLATFORM', userId: crypto.randomUUID() }).expect(400);
     await expect(prisma.lead.count({ where: { organizationId } })).resolves.toBe(existingLeads);
   });
 
