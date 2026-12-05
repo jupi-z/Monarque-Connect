@@ -112,7 +112,7 @@ export class PaymentService {
     await this.authorization.assertEstablishment(cashContext, invoiceCandidate.establishmentId);
     const event = this.eventContext();
     try {
-      return await this.prisma.$transaction(async (tx) => {
+      return await this.retrySerializable(() => this.prisma.$transaction(async (tx) => {
         const salesTxContext = await this.authorization.requireModuleForProductInTransaction(tx, principal, organizationId, productCode, 'SALES', 'sales:payments:write');
         const cashTxContext = await this.authorization.requireModuleForProductInTransaction(tx, principal, organizationId, productCode, 'CASH', 'pos:tender:cash');
         await this.authorization.assertEstablishmentInTransaction(tx, salesTxContext, invoiceCandidate.establishmentId);
@@ -144,11 +144,32 @@ export class PaymentService {
         await this.recordMutation(tx, 'PAYMENT_RECORDED', 'sales.payment_record.recorded', principal, organizationId, invoice.establishmentId, payment.id, event, { invoiceId, amount: payment.amount.toFixed(4), currency: payment.currency, methodCode: 'CASH', cashSessionId: input.cashSessionId, status: payment.status });
         const cashMovement = await this.cashMovements.recordInvoiceCashReceipt(tx, principal, { organizationId, establishmentId: invoice.establishmentId, productCode, cashSessionId: input.cashSessionId, paymentRecordId: payment.id, invoiceId, amount, currency }, event);
         return { ...this.serialize(payment) as Record<string, unknown>, cashMovementId: cashMovement.id };
-      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 30_000 });
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 30_000 }));
     } catch (error) {
       if (this.isUniqueViolation(error)) return this.replayCashReceipt(principal, organizationId, invoiceId, input, amount, currency, productCode, idempotencyKey);
       throw error;
     }
+  }
+
+  private async retrySerializable<T>(operation: () => Promise<T>): Promise<T> {
+    const maxAttempts = 3;
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+      try {
+        return await operation();
+      } catch (error) {
+        if (!this.isRetryableSerializationConflict(error) || attempt === maxAttempts - 1) throw error;
+        await new Promise((resolve) => setTimeout(resolve, (20 * (2 ** attempt)) + Math.floor(Math.random() * 20)));
+      }
+    }
+    throw new Error('Serializable payment transaction exhausted retries');
+  }
+
+  private isRetryableSerializationConflict(error: unknown): boolean {
+    if (!(error instanceof Prisma.PrismaClientKnownRequestError)) return false;
+    if (error.code === 'P2034') return true;
+    if (error.code !== 'P2010') return false;
+    const meta = error.meta as { driverAdapterError?: { cause?: { originalCode?: unknown } } } | undefined;
+    return meta?.driverAdapterError?.cause?.originalCode === '40001';
   }
 
   private async replayCashReceipt(principal: AuthPrincipal, organizationId: string, invoiceId: string, input: CreateInvoiceCashReceiptDto, amount: Prisma.Decimal, currency: string, productCode: ProductCode, idempotencyKey: string): Promise<unknown> {
