@@ -1,12 +1,12 @@
 # Dossier documentaire normatif
 
-**Statut : v1.2 clôtures techniques préservées ; amendement architectural 10A.5 proposé sur branche de planification.**
+**Statut : les clôtures techniques déjà prouvées sont préservées ; la politique commerciale Connect du 05/12/2026 est acceptée et son implémentation reste en cours de préparation, sans activation commerciale.**
 
 Ce dossier constitue la source de vérité fonctionnelle, architecturale et opérationnelle de Monarque Connect.
 
 ## Décision commerciale en vigueur pour les futures offres
 
-> **Décision commerciale du 05/12/2026 :** [politique commerciale durable Connect](ADR_CONNECT_COMMERCIAL_POLICY_2026-12-05.md) est normative pour les futures offres Monarque Connect et prévaut sur les tarifs, promotions et capacités incompatibles de la présente baseline historique. Implémentation et gates commerciales restent ouvertes ; aucun changement de runtime ni de prix Zamurek.
+> **Décision commerciale du 05/12/2026 :** [politique commerciale durable Connect](ADR_CONNECT_COMMERCIAL_POLICY_2026-12-05.md) est normative pour les futures offres Monarque Connect et prévaut sur les tarifs, promotions et capacités incompatibles de la présente baseline historique. Son état vérifié est dans [Docs/153](153_CONNECT_COMMERCIAL_POLICY_EXECUTION_BASELINE.md). Implémentation et gates commerciales restent ouvertes ; aucun changement de runtime ni de prix Zamurek.
 
 ## Documents
 
@@ -81,6 +81,7 @@ Ce dossier constitue la source de vérité fonctionnelle, architecturale et opé
 | `88_PHASE_9_EXECUTION_EVIDENCE.md` | Preuves Phase 9 |
 | `89_FAIRSCALE_V1_NORMATIVE_SPEC.md` | Baseline normative FairScale V1 (tarifs/capacités historiques) |
 | `ADR_CONNECT_COMMERCIAL_POLICY_2026-12-05.md` | Décision acceptée : nouvelle politique commerciale Connect et gates FinOps |
+| `153_CONNECT_COMMERCIAL_POLICY_EXECUTION_BASELINE.md` | Audit de l’implémentation et séquencement des lots commerciaux |
 | `90_PHASE_9_5_FAIRSCALE_CORE_EXECUTION_SPEC.md` | Phase 9.5 : prix et capacités |
 | `91_PHASE_9_6_FAIRSCALE_BILLING_EXECUTION_SPEC.md` | Phase 9.6 : cycle commercial et paiements |
 | `92_FAIRSCALE_V1_ACCEPTANCE_MATRIX.md` | Tests de conformité et critères de clôture FairScale |
