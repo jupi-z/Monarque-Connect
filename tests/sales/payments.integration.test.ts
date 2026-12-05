@@ -69,7 +69,7 @@ describe('Sales payments', () => {
     expect(bodyOf<{ id: string }>(retry).id).toBe(bodyOf<{ id: string }>(winner).id);
   });
 
-  it('records invoice cash atomically with one cash movement and an idempotent replay', async () => {
+  it('records invoice cash atomically with one cash movement and an idempotent replay', async () => withBusinessPlan(async () => {
     const cashSessionId = await createOpenCashSession();
     const invoiceId = await createIssuedInvoice('cash-payment-atomic');
     const payload = { amount: '10.0000', currency: 'EUR', cashSessionId, reference: 'CASH-RECEIPT-TEST' };
@@ -91,16 +91,16 @@ describe('Sales payments', () => {
 
     await request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/invoices/${invoiceId}/cash-receipts`).set(headers).send({ ...payload, amount: '11.0000' }).expect(409);
     await request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/invoices/${invoiceId}/payments`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', 'generic-cash-must-not-bypass').send({ amount: '1.0000', currency: 'EUR', methodCode: 'CASH', paidAt: '2026-10-13T12:00:00.000Z' }).expect(409);
-  });
+  }));
 
-  it('rolls an invoice cash payment back when the session does not exist', async () => {
+  it('rolls an invoice cash payment back when the session does not exist', async () => withBusinessPlan(async () => {
     const invoiceId = await createIssuedInvoice('cash-payment-rollback');
     const movementCount = await prisma.cashMovement.count({ where: { organizationId, sourceType: 'PAYMENT_RECORD' } });
     await request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/invoices/${invoiceId}/cash-receipts`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', 'invoice-cash-invalid-session').send({ amount: '10.0000', currency: 'EUR', cashSessionId: 'a7d8e88c-4a50-47c7-9fd3-671f49370211' }).expect(404);
     await expect(prisma.paymentRecord.count({ where: { invoiceId } })).resolves.toBe(0);
     await expect(prisma.cashMovement.count({ where: { organizationId, sourceType: 'PAYMENT_RECORD' } })).resolves.toBe(movementCount);
     await expect(getInvoice(invoiceId)).resolves.toMatchObject({ status: 'ISSUED', paidAmount: '0.0000', outstandingAmount: '30.0000' });
-  });
+  }));
 
   it('rejects currency mismatch and reverses payments append-only', async () => {
     const invoiceId = await createIssuedInvoice('payment-reversal');
@@ -141,6 +141,17 @@ describe('Sales payments', () => {
     const terminalId = bodyOf<{ id: string }>(terminal).id;
     const session = await request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/pos/sessions`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', `cash-session-${suffix}`).send({ productCode: 'MONARQUE_CONNECT', establishmentId, terminalId, cashAccountId, openingCount: '0.0000' }).expect(201);
     return bodyOf<{ id: string }>(session).id;
+  }
+
+  async function withBusinessPlan<T>(callback: () => Promise<T>): Promise<T> {
+    const businessVersion = await prisma.planVersion.findUniqueOrThrow({ where: { planCode_version: { planCode: 'BUSINESS', version: 1 } } });
+    const operationsVersion = await prisma.planVersion.findUniqueOrThrow({ where: { planCode_version: { planCode: 'OPERATIONS', version: 1 } } });
+    await prisma.subscription.updateMany({ where: { organizationId }, data: { planVersionId: businessVersion.id } });
+    try {
+      return await callback();
+    } finally {
+      await prisma.subscription.updateMany({ where: { organizationId }, data: { planVersionId: operationsVersion.id } });
+    }
   }
 
   function recordPayment(invoiceId: string, key: string, amount: string, currency = 'EUR') { return request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/invoices/${invoiceId}/payments`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', key).send({ amount, currency, methodCode: 'TEST', paidAt: '2026-10-13T12:00:00.000Z' }); }
