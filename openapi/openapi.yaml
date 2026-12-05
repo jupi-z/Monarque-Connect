@@ -1995,6 +1995,33 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
 
+  /organizations/{organizationId}/invoices/{invoiceId}/cash-receipts:
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - { name: invoiceId, in: path, required: true, schema: { type: string, format: uuid } }
+      - $ref: "#/components/parameters/IdempotencyKey"
+    post:
+      tags: [Payments, Cash]
+      operationId: recordInvoiceCashReceipt
+      description: Records an observed cash payment and its inbound cash movement atomically in the specified open POS session owned by the current operator. The server timestamps the receipt; this is not a refund or a payment provider integration.
+      x-required-permissions: [sales:payments:write, pos:tender:cash]
+      x-required-modules: [SALES, CASH]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateInvoiceCashReceiptRequest" }
+      responses:
+        "201":
+          description: Cash payment and cash movement recorded atomically
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InvoiceCashReceipt" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
   /organizations/{organizationId}/payments/{paymentId}/reverse:
     parameters:
       - $ref: "#/components/parameters/OrganizationId"
@@ -6724,6 +6751,34 @@ components:
         methodCode: { type: string, minLength: 1, maxLength: 40 }
         reference: { type: string, maxLength: 160 }
         paidAt: { type: string, format: date-time }
+    CreateInvoiceCashReceiptRequest:
+      type: object
+      additionalProperties: false
+      required: [amount, currency, cashSessionId]
+      properties:
+        amount: { type: string, maxLength: 20, pattern: "^[0-9]{1,15}(?:\\.[0-9]{1,4})?$" }
+        currency: { type: string, pattern: "^[A-Z]{3}$" }
+        cashSessionId: { type: string, format: uuid }
+        reference: { type: string, maxLength: 160 }
+    InvoiceCashReceipt:
+      type: object
+      additionalProperties: false
+      required: [id, organizationId, establishmentId, invoiceId, amount, currency, methodCode, paidAt, status, recordedBy, createdAt, cashMovementId]
+      properties:
+        id: { type: string, format: uuid }
+        organizationId: { type: string, format: uuid }
+        establishmentId: { type: string, format: uuid }
+        invoiceId: { type: string, format: uuid }
+        amount: { $ref: "#/components/schemas/SalesDecimal" }
+        currency: { type: string, pattern: "^[A-Z]{3}$" }
+        methodCode: { type: string, const: CASH }
+        reference: { type: [string, 'null'], maxLength: 160 }
+        paidAt: { type: string, format: date-time }
+        status: { $ref: "#/components/schemas/PaymentRecordStatus" }
+        recordedBy: { type: string, format: uuid }
+        reversalOfId: { type: [string, 'null'], format: uuid }
+        createdAt: { type: string, format: date-time }
+        cashMovementId: { type: string, format: uuid }
     PaymentRecordPage:
       type: object
       additionalProperties: false

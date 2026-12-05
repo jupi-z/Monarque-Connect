@@ -31,6 +31,7 @@ describe('Sales payments', () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication(); app.setGlobalPrefix('api/v1'); app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true })); app.useGlobalFilters(new ProblemDetailsFilter()); await app.init();
     prisma = app.get(PrismaService);
+    await prisma.cashMovementIdempotencyKey.deleteMany(); await prisma.cashSessionIdempotencyKey.deleteMany(); await prisma.posTerminalIdempotencyKey.deleteMany(); await prisma.cashMovement.deleteMany(); await prisma.cashSession.deleteMany(); await prisma.posTerminal.deleteMany(); await prisma.cashAccountIdempotencyKey.deleteMany(); await prisma.cashAccount.deleteMany();
     await prisma.paymentRecord.deleteMany(); await prisma.invoiceLine.deleteMany(); await prisma.invoice.deleteMany(); await prisma.salesOrderLine.deleteMany(); await prisma.salesOrder.deleteMany(); await prisma.quoteLine.deleteMany(); await prisma.quote.deleteMany();
     await prisma.opportunity.deleteMany(); await prisma.lead.deleteMany(); await prisma.warehouse.deleteMany(); await prisma.item.deleteMany(); await prisma.businessParty.deleteMany(); await prisma.auditEvent.deleteMany(); await prisma.membershipEstablishmentScope.deleteMany(); await prisma.invitationEstablishmentScope.deleteMany(); await prisma.invitation.deleteMany(); await prisma.membership.deleteMany(); await prisma.establishment.deleteMany(); await prisma.organization.deleteMany(); await prisma.refreshSession.deleteMany(); await prisma.user.deleteMany(); await prisma.loginRateLimitBucket.deleteMany(); await prisma.eventConsumerReceipt.deleteMany(); await prisma.outboxEvent.deleteMany(); await seedReferenceData(prisma);
 
@@ -68,6 +69,38 @@ describe('Sales payments', () => {
     expect(bodyOf<{ id: string }>(retry).id).toBe(bodyOf<{ id: string }>(winner).id);
   });
 
+  it('records invoice cash atomically with one cash movement and an idempotent replay', async () => {
+    const cashSessionId = await createOpenCashSession();
+    const invoiceId = await createIssuedInvoice('cash-payment-atomic');
+    const payload = { amount: '10.0000', currency: 'EUR', cashSessionId, reference: 'CASH-RECEIPT-TEST' };
+    const headers = { Authorization: `Bearer ${ownerToken}`, 'Idempotency-Key': 'invoice-cash-atomic-receipt' };
+    const responses = await Promise.all([
+      request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/invoices/${invoiceId}/cash-receipts`).set(headers).send(payload),
+      request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/invoices/${invoiceId}/cash-receipts`).set(headers).send(payload),
+    ]);
+    expect(responses.map((response) => response.status)).toEqual([201, 201]);
+    const first = bodyOf<{ id: string; cashMovementId: string; methodCode: string; paidAt: string }>(responses[0]);
+    const second = bodyOf<{ id: string; cashMovementId: string }>(responses[1]);
+    expect(second).toMatchObject({ id: first.id, cashMovementId: first.cashMovementId });
+    expect(first.methodCode).toBe('CASH');
+    expect(Date.parse(first.paidAt)).not.toBeNaN();
+    await expect(prisma.paymentRecord.count({ where: { invoiceId } })).resolves.toBe(1);
+    await expect(prisma.cashMovement.count({ where: { id: first.cashMovementId, sourceType: 'PAYMENT_RECORD', sourceId: first.id, cashSessionId, direction: 'IN', amount: '10.0000', currency: 'EUR', productCode: 'MONARQUE_CONNECT' } })).resolves.toBe(1);
+    await expect(getInvoice(invoiceId)).resolves.toMatchObject({ status: 'PARTIALLY_PAID', paidAmount: '10.0000', outstandingAmount: '20.0000' });
+
+    await request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/invoices/${invoiceId}/cash-receipts`).set(headers).send({ ...payload, amount: '11.0000' }).expect(409);
+    await request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/invoices/${invoiceId}/payments`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', 'generic-cash-must-not-bypass').send({ amount: '1.0000', currency: 'EUR', methodCode: 'CASH', paidAt: '2026-10-13T12:00:00.000Z' }).expect(409);
+  });
+
+  it('rolls an invoice cash payment back when the session does not exist', async () => {
+    const invoiceId = await createIssuedInvoice('cash-payment-rollback');
+    const movementCount = await prisma.cashMovement.count({ where: { organizationId, sourceType: 'PAYMENT_RECORD' } });
+    await request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/invoices/${invoiceId}/cash-receipts`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', 'invoice-cash-invalid-session').send({ amount: '10.0000', currency: 'EUR', cashSessionId: 'a7d8e88c-4a50-47c7-9fd3-671f49370211' }).expect(404);
+    await expect(prisma.paymentRecord.count({ where: { invoiceId } })).resolves.toBe(0);
+    await expect(prisma.cashMovement.count({ where: { organizationId, sourceType: 'PAYMENT_RECORD' } })).resolves.toBe(movementCount);
+    await expect(getInvoice(invoiceId)).resolves.toMatchObject({ status: 'ISSUED', paidAmount: '0.0000', outstandingAmount: '30.0000' });
+  });
+
   it('rejects currency mismatch and reverses payments append-only', async () => {
     const invoiceId = await createIssuedInvoice('payment-reversal');
     await recordPayment(invoiceId, 'payment-currency', '1.0000', 'USD').expect(400);
@@ -97,6 +130,16 @@ describe('Sales payments', () => {
     const invoiceId = bodyOf<{ id: string }>(invoice).id;
     await request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/invoices/${invoiceId}/issue`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', `${key}-issue`).expect(200);
     return invoiceId;
+  }
+
+  async function createOpenCashSession(): Promise<string> {
+    const suffix = `${Date.now()}-${Math.floor(Math.random() * 100000)}`;
+    const account = await request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/cash-accounts`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', `cash-account-${suffix}`).send({ establishmentId, code: `PAY-${suffix}`.slice(0, 32), name: 'Invoice cash test account', currency: 'EUR' }).expect(201);
+    const cashAccountId = bodyOf<{ id: string }>(account).id;
+    const terminal = await request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/pos/terminals`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', `cash-terminal-${suffix}`).send({ productCode: 'MONARQUE_CONNECT', establishmentId, code: `PAY-${suffix}`.slice(0, 64), name: 'Invoice cash test terminal' }).expect(201);
+    const terminalId = bodyOf<{ id: string }>(terminal).id;
+    const session = await request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/pos/sessions`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', `cash-session-${suffix}`).send({ productCode: 'MONARQUE_CONNECT', establishmentId, terminalId, cashAccountId, openingCount: '0.0000' }).expect(201);
+    return bodyOf<{ id: string }>(session).id;
   }
 
   function recordPayment(invoiceId: string, key: string, amount: string, currency = 'EUR') { return request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/invoices/${invoiceId}/payments`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', key).send({ amount, currency, methodCode: 'TEST', paidAt: '2026-10-13T12:00:00.000Z' }); }

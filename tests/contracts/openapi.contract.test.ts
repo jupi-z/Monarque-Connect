@@ -50,6 +50,7 @@ const expectedOperations: Record<string, string> = {
   'PATCH /organizations/{organizationId}/expenses/{expenseId}': 'updateExpense',
   'POST /organizations/{organizationId}/expenses/{expenseId}/record': 'recordExpense',
   'POST /organizations/{organizationId}/expenses/{expenseId}/void': 'voidExpense',
+  'POST /organizations/{organizationId}/invoices/{invoiceId}/cash-receipts': 'recordInvoiceCashReceipt',
   'GET /organizations/{organizationId}/cash-accounts': 'listCashAccounts',
   'POST /organizations/{organizationId}/cash-accounts': 'createCashAccount',
   'GET /organizations/{organizationId}/cash-accounts/{cashAccountId}': 'getCashAccount',
