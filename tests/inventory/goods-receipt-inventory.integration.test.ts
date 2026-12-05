@@ -14,8 +14,10 @@ describe('GoodsReceipt to Inventory integration', () => {
   let closeApplication: (() => Promise<void>) | undefined;
   let organizationId: string;
   let establishmentId: string;
+  let otherEstablishmentId: string;
   let warehouseId: string;
   let importWarehouseId: string;
+  let otherEstablishmentWarehouseId: string;
   let itemId: string;
   let receiptId: string;
   let receiptLineId: string;
@@ -37,15 +39,17 @@ describe('GoodsReceipt to Inventory integration', () => {
     await prisma.outboxEvent.deleteMany();
     await seedReferenceData(prisma);
     const businessType = await prisma.businessType.findFirstOrThrow({ select: { code: true } });
-    organizationId = randomUUID(); establishmentId = randomUUID(); warehouseId = randomUUID(); importWarehouseId = randomUUID(); itemId = randomUUID();
+    organizationId = randomUUID(); establishmentId = randomUUID(); otherEstablishmentId = randomUUID(); warehouseId = randomUUID(); importWarehouseId = randomUUID(); otherEstablishmentWarehouseId = randomUUID(); itemId = randomUUID();
     await prisma.organization.create({ data: { id: organizationId, businessTypeCode: businessType.code, name: 'Goods receipt inventory test', handle: `goods-receipt-inventory-${Date.now()}`, defaultCurrency: 'EUR' } });
     const plan = await prisma.planVersion.findUniqueOrThrow({ where: { planCode_version: { planCode: 'BUSINESS', version: 1 } }, include: { modules: true } });
     await prisma.subscription.create({ data: { id: randomUUID(), organizationId, planVersionId: plan.id, status: 'ACTIVE', startsAt: fixtureSubscriptionStart } });
     await prisma.organizationModuleActivation.createMany({ data: plan.modules.map((module) => ({ id: randomUUID(), organizationId, moduleCode: module.moduleCode, enabled: true })) });
     await prisma.establishment.create({ data: { id: establishmentId, organizationId, code: 'MAIN', name: 'Main', type: 'HEAD_OFFICE' } });
+    await prisma.establishment.create({ data: { id: otherEstablishmentId, organizationId, code: 'OTHER', name: 'Other establishment', type: 'BRANCH' } });
     await prisma.warehouse.createMany({ data: [
       { id: warehouseId, organizationId, establishmentId, code: 'MAIN', name: 'Main warehouse' },
       { id: importWarehouseId, organizationId, establishmentId, code: 'IMPORT', name: 'Historical import warehouse' },
+      { id: otherEstablishmentWarehouseId, organizationId, establishmentId: otherEstablishmentId, code: 'OTHER', name: 'Other establishment warehouse' },
     ] });
     await prisma.item.create({ data: { id: itemId, organizationId, type: 'PRODUCT', name: 'Tracked item', unit: 'piece', referencePrice: '1', currency: 'EUR', trackInventory: true } });
     const email = `goods-receipt-inventory-${actor.userId}@example.com`;
@@ -91,6 +95,10 @@ describe('GoodsReceipt to Inventory integration', () => {
     await expect(prisma.goodsReceiptInventoryLink.findUniqueOrThrow({ where: { goodsReceiptId_organizationId: { goodsReceiptId: receiptId, organizationId } } })).resolves.toMatchObject({ status: 'PENDING_ASSIGNMENT', warehouseId: null });
     await expect(prisma.inventoryMovement.count({ where: { organizationId, sourceId: receiptId } })).resolves.toBe(0);
     await prisma.item.update({ where: { id: itemId }, data: { active: true } });
+
+    await expect(inventory.assign(actor, organizationId, receiptId, { establishmentId, warehouseId: otherEstablishmentWarehouseId, reason: 'Reject cross-establishment assignment' }, 'goods-receipt-cross-establishment-assignment')).rejects.toThrow('Active warehouse not found');
+    await expect(prisma.goodsReceiptInventoryLink.findUniqueOrThrow({ where: { goodsReceiptId_organizationId: { goodsReceiptId: receiptId, organizationId } } })).resolves.toMatchObject({ status: 'PENDING_ASSIGNMENT', warehouseId: null });
+    await expect(prisma.inventoryMovement.count({ where: { organizationId, sourceId: receiptId } })).resolves.toBe(0);
 
     const assigned = await inventory.assign(actor, organizationId, receiptId, { establishmentId, warehouseId, reason: 'Explicit receiving warehouse' }, 'goods-receipt-assignment-1');
     expect(assigned).toMatchObject({ status: 'ASSIGNED', warehouseId });
