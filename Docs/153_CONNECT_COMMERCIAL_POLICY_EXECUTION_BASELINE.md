@@ -35,6 +35,8 @@ ZAMUREK ADR-0029 is merged on `main` commit `280093bf7d2e1e621afe0d4041deb51e49f
 
 At this baseline, Core PRs #276 and #277 remain open on dependent branches; PR #277 changes ZAMUREK catalog entitlement/seed behavior. They are not merged or rebased by this report. Other open work includes Core #247, #253 and #260. ZAMUREK PR #14 is open and contains earlier product pricing documents; ADR-0029 itself says to reconcile it in a separate handoff/documentation lot. Do not merge or overwrite that work as part of this baseline.
 
+Core issue [#259](https://github.com/jupi-z/Monarque-Connect/issues/259) is still `OPEN`: it documents that shared Membership/Establishment writes currently default to the legacy Connect quotas and asks for an explicit cross-product capacity model. Neither ADR decides whether such shared capacity is the maximum, a product allocation, or another model. This blocks activating the new member/site caps for dual-product organizations; `ECON-2` must preserve current behavior for those shared resources until the owner-approved capacity contract is resolved. It does not block implementing independently attributable meters. Issues [#257](https://github.com/jupi-z/Monarque-Connect/issues/257) and [#258](https://github.com/jupi-z/Monarque-Connect/issues/258) remain unapproved bundle studies; no bundle pricing or cross-product entitlement is part of this plan.
+
 ## Ordered implementation plan
 
 Each lot is a separate, small PR. The lot must pass its relevant GitHub-hosted CI and compatibility checks before the next lot starts. Migrations are additive, and catalog activation remains separately gated.
