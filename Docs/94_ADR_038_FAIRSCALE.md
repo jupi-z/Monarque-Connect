@@ -1,5 +1,7 @@
 # ADR-038 — FairScale V1 : pricing/capacity séparés des entitlements
 
+> **Décision commerciale du 05/12/2026 :** [politique commerciale durable Connect](ADR_CONNECT_COMMERCIAL_POLICY_2026-12-05.md) est normative pour les futures offres Monarque Connect et prévaut sur les tarifs, promotions et capacités incompatibles de la présente baseline historique. Implémentation et gates commerciales restent ouvertes ; aucun changement de runtime ni de prix Zamurek.
+
 **Statut : ACCEPTED (décision de produit), Phase 9.5 implémentée ; Phase 9.6 restante**
 **Date : 2026-10-19**  
 **Norme : Docs/89_FAIRSCALE_V1_NORMATIVE_SPEC.md**
