@@ -148,10 +148,10 @@ const approvedTariffPriceVersions = [
 ] as const;
 
 const commercialResourceLimits = {
-  CONNECT: { catalogReferences: 25, commercialDocumentsMonthly: 0, storageBytes: 50_000_000, documentFileBytes: 2_000_000 },
-  OPERATIONS: { catalogReferences: 1_000, commercialDocumentsMonthly: 500, storageBytes: 1_000_000_000, documentFileBytes: 10_000_000 },
-  BUSINESS: { catalogReferences: 10_000, commercialDocumentsMonthly: 3_000, storageBytes: 5_000_000_000, documentFileBytes: 20_000_000 },
-  ENTERPRISE: { catalogReferences: 50_000, commercialDocumentsMonthly: 15_000, storageBytes: 20_000_000_000, documentFileBytes: 50_000_000 },
+  CONNECT: { members: 2, establishments: 1, catalogReferences: 25, commercialDocumentsMonthly: 0, storageBytes: 50_000_000, documentFileBytes: 2_000_000 },
+  OPERATIONS: { members: 3, establishments: 1, catalogReferences: 1_000, commercialDocumentsMonthly: 500, storageBytes: 1_000_000_000, documentFileBytes: 10_000_000 },
+  BUSINESS: { members: 8, establishments: 3, catalogReferences: 10_000, commercialDocumentsMonthly: 3_000, storageBytes: 5_000_000_000, documentFileBytes: 20_000_000 },
+  ENTERPRISE: { members: 20, establishments: 5, catalogReferences: 50_000, commercialDocumentsMonthly: 15_000, storageBytes: 20_000_000_000, documentFileBytes: 50_000_000 },
 } as const;
 
 async function seedReferenceDataOnce(prisma: Prisma.TransactionClient): Promise<void> {
@@ -412,9 +412,15 @@ async function seedReferenceDataOnce(prisma: Prisma.TransactionClient): Promise<
           create: { planVersionId: resourcePlanVersion.id, productCode: 'MONARQUE_CONNECT', moduleCode, defaultEnabled: true },
         });
       }
-      // Membership and establishment capacity is shared across products. Do
-      // not copy Connect's legacy limits into these new versions until the
-      // product-aware allocation policy in issue #259 is implemented.
+      // These are Connect's approved future-plan capacities only. They remain
+      // DRAFT and do not establish allocation across products; issue #259 must
+      // resolve shared Membership/Establishment capacity before activation.
+      await seedVersionedQuota(resourcePlanVersion.id, 'MAX_USERS', {
+        unit: 'COUNT', mode: 'CAPACITY', limitValue: resourcePlan.members,
+      });
+      await seedVersionedQuota(resourcePlanVersion.id, 'MAX_ESTABLISHMENTS', {
+        unit: 'COUNT', mode: 'CAPACITY', limitValue: resourcePlan.establishments,
+      });
       await seedVersionedQuota(resourcePlanVersion.id, 'MAX_CATALOG_REFERENCES', {
         unit: 'COUNT', mode: 'CAPACITY', limitValue: resourcePlan.catalogReferences,
       });

@@ -148,12 +148,12 @@ async function verifyConnectCommercialResourceQuotas(databaseUrl) {
        ORDER BY pv.plan_code, pv.version, q.quota_code`,
     );
     const expected = {
-      CONNECT: { catalog: 25, documents: 0, storage: 50000000, file: 2000000 },
-      OPERATIONS: { catalog: 1000, documents: 500, storage: 1000000000, file: 10000000 },
-      BUSINESS: { catalog: 10000, documents: 3000, storage: 5000000000, file: 20000000 },
-      ENTERPRISE: { catalog: 50000, documents: 15000, storage: 20000000000, file: 50000000 },
+      CONNECT: { members: 2, establishments: 1, catalog: 25, documents: 0, storage: 50000000, file: 2000000 },
+      OPERATIONS: { members: 3, establishments: 1, catalog: 1000, documents: 500, storage: 1000000000, file: 10000000 },
+      BUSINESS: { members: 8, establishments: 3, catalog: 10000, documents: 3000, storage: 5000000000, file: 20000000 },
+      ENTERPRISE: { members: 20, establishments: 5, catalog: 50000, documents: 15000, storage: 20000000000, file: 50000000 },
     };
-    if (rows.rowCount !== 32) throw new Error(`Expected 32 Connect resource quota rows on plan versions 6/7, received ${rows.rowCount}`);
+    if (rows.rowCount !== 48) throw new Error(`Expected 48 Connect resource quota rows on plan versions 6/7, received ${rows.rowCount}`);
     for (const row of rows.rows) {
       const plan = expected[row.plan_code];
       if (!plan) throw new Error(`Unexpected commercial resource quota plan ${row.plan_code}`);
@@ -162,12 +162,14 @@ async function verifyConnectCommercialResourceQuotas(databaseUrl) {
       const isDocuments = row.quota_code === 'MAX_COMMERCIAL_DOCUMENTS_MONTHLY';
       const isStorage = row.quota_code === 'MAX_STORAGE_BYTES';
       const isFile = row.quota_code === 'MAX_DOCUMENT_FILE_BYTES';
-      if (!isCatalog && !isDocuments && !isStorage && !isFile) throw new Error(`Unexpected quota ${row.quota_code} on new Connect plan version`);
-      const expectedLimit = BigInt(isCatalog ? plan.catalog : isDocuments ? plan.documents : isStorage ? plan.storage : plan.file);
+      const isMembers = row.quota_code === 'MAX_USERS';
+      const isEstablishments = row.quota_code === 'MAX_ESTABLISHMENTS';
+      if (!isCatalog && !isDocuments && !isStorage && !isFile && !isMembers && !isEstablishments) throw new Error(`Unexpected quota ${row.quota_code} on new Connect plan version`);
+      const expectedLimit = BigInt(isCatalog ? plan.catalog : isDocuments ? plan.documents : isStorage ? plan.storage : isFile ? plan.file : isMembers ? plan.members : plan.establishments);
       if (BigInt(row.limit_value) !== expectedLimit) throw new Error(`Incorrect ${row.quota_code} limit on ${row.plan_code} v${row.version}`);
-      if ((isCatalog || isDocuments) && row.unit !== 'COUNT') throw new Error(`Incorrect unit for ${row.quota_code} on ${row.plan_code} v${row.version}`);
+      if ((isCatalog || isDocuments || isMembers || isEstablishments) && row.unit !== 'COUNT') throw new Error(`Incorrect unit for ${row.quota_code} on ${row.plan_code} v${row.version}`);
       if ((isStorage || isFile) && row.unit !== 'BYTES') throw new Error(`Incorrect byte unit for ${row.quota_code} on ${row.plan_code} v${row.version}`);
-      if (isCatalog && row.mode !== 'CAPACITY') throw new Error(`Catalog quota on ${row.plan_code} v${row.version} is not a capacity quota`);
+      if ((isCatalog || isMembers || isEstablishments) && row.mode !== 'CAPACITY') throw new Error(`Capacity quota ${row.quota_code} on ${row.plan_code} v${row.version} has the wrong mode`);
       if (isDocuments && (row.mode !== 'PERIODIC' || row.period_basis !== 'UTC_CALENDAR_MONTH')) throw new Error(`Document quota on ${row.plan_code} v${row.version} is not a UTC calendar-month quota`);
       // Capacity usage is keyed as CURRENT by QuotaService; the schema requires
       // period_basis even though capacity counters do not reset by that basis.

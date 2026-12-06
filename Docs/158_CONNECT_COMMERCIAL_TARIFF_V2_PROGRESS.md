@@ -1,7 +1,7 @@
 # Connect commercial tariff v2 — implementation evidence
 
 **Tariff status:** IMPLEMENTED and TESTED in PR #293; merged to `main` at `384de47141e26ea68278443eb3f03c7b63b71ebc`.
-**Resource quota status:** catalog/document quotas merged in PR #295; storage and per-file limits merged in PR #296. All v4–v7 quota plan versions remain DRAFT. PR #296 head CI [run #47674168546](https://github.com/jupi-z/Monarque-Connect/actions/runs/47674168546) passed on `5290348c1a2995a9e453f08fd433b8f6f941b19b`; post-merge CI [run #47675564978](https://github.com/jupi-z/Monarque-Connect/actions/runs/47675564978) passed on merge SHA `56f5a0e25f7d09dced7a4b8a3daaf1b15902bfb5`.
+**Resource quota status:** catalog/document quotas merged in PR #295; storage and per-file limits merged in PR #296. This increment adds the approved Connect member and establishment capacities to the existing v4–v7 quota drafts; all remain DRAFT. PR #296 head CI [run #47674168546](https://github.com/jupi-z/Monarque-Connect/actions/runs/47674168546) passed on `5290348c1a2995a9e453f08fd433b8f6f941b19b`; post-merge CI [run #47675564978](https://github.com/jupi-z/Monarque-Connect/actions/runs/47675564978) passed on merge SHA `56f5a0e25f7d09dced7a4b8a3daaf1b15902bfb5`.
 
 **Scope:** Monarque Connect FairScale tariff only.
 At publication of this tariff increment, no live billing activation, provider configuration, or deployment was included. The later pilot deployment is recorded below; it did not activate billing or reprice historical data.
@@ -38,30 +38,30 @@ PR #295 added catalog/document quotas in draft Connect `PlanVersion` records v4 
 | BUSINESS | 10,000 | 3,000 |
 | ENTERPRISE | 50,000 | 15,000 |
 
-| Plan | Stored document bytes | Maximum bytes per file |
-|---|---:|---:|
-| CONNECT | 50,000,000 (50 Mo) | 2,000,000 (2 Mo) |
-| OPERATIONS | 1,000,000,000 (1 Go) | 10,000,000 (10 Mo) |
-| BUSINESS | 5,000,000,000 (5 Go) | 20,000,000 (20 Mo) |
-| ENTERPRISE | 20,000,000,000 (20 Go) | 50,000,000 (50 Mo) |
+| Plan | Members | Establishments | Stored document bytes | Maximum bytes per file |
+|---|---:|---:|---:|---:|
+| CONNECT | 2 | 1 | 50,000,000 (50 Mo) | 2,000,000 (2 Mo) |
+| OPERATIONS | 3 | 1 | 1,000,000,000 (1 Go) | 10,000,000 (10 Mo) |
+| BUSINESS | 8 | 3 | 5,000,000,000 (5 Go) | 20,000,000 (20 Mo) |
+| ENTERPRISE | 20 | 5 | 20,000,000,000 (20 Go) | 50,000,000 (50 Mo) |
 
 The existing server quota path enforces catalog capacity and reserves/commits monthly commercial-document counts; PostgreSQL integration tests exercise those paths after activating a draft plan inside an isolated test transaction. The storage increment adds byte-capacity reservations to uploaded documents and generated receipt PDFs, commits only after storage verification, and releases only after object deletion succeeds. Failed deletion retains capacity; the storage reconciler retries deletion and reconciles quota state idempotently. Legacy stored documents are included through a one-time aggregate baseline on first use. These counters use canonical document `byteSize` metadata; they do not measure provider-billed bytes, object versions, multipart fragments, backups, or provider overhead. Annual subscriptions reset document counts by UTC month; storage capacity does not reset. New seed rows are conflict-checked rather than overwritten, and the historical-schema seed path defers UTC-month rows until the additive `period_basis` column exists.
 
-Membership and establishment caps are deliberately not copied into these versions: those resources are shared by products, and their allocation remains unresolved in [issue #259](https://github.com/jupi-z/Monarque-Connect/issues/259). Activating incomplete plan versions could either reject all member invitations (missing quota) or incorrectly constrain a cross-product tenant. Consequently, all new resource caps remain **configured in DRAFT and not live-enforced for the approved tariff** until shared-capacity policy is resolved and plan activation is reviewed. Third-party API usage, AI credits, complete provider-cost measurement and measured margin remain unavailable.
+The approved Connect capacities are now represented in the draft rows: 2/3/8/20 active members and 1/1/3/5 active establishments for CONNECT/OPERATIONS/BUSINESS/ENTERPRISE. These are Connect plan declarations, not a cross-product allocation algorithm. Issue #259 remains an activation blocker until shared Membership/Establishment counting across Connect and ZAMUREK is implemented and tested. The v4–v7 versions remain **DRAFT and not live-enforced**. Third-party API usage, AI credits, complete provider-cost measurement and measured margin remain unavailable.
 
 ## Explicitly not delivered or not activated
 
-- New plan quota enforcement is not active on live subscriptions; versions v4–v7 remain DRAFT. Member, establishment, third-party API and AI caps are not implemented in these versions. Shared Membership/Establishment allocation remains unresolved by [issue #259](https://github.com/jupi-z/Monarque-Connect/issues/259); do not represent target caps as active yet.
+- New plan quota enforcement is not active on live subscriptions; versions v4–v7 remain DRAFT. Member and establishment caps are configured for Connect in those drafts, while cross-product allocation remains unresolved by [issue #259](https://github.com/jupi-z/Monarque-Connect/issues/259). API and AI caps remain unimplemented; do not represent any draft cap as active.
 - Storage quota measures canonical document records, not provider billing. S3 object versions, orphan bytes until cleanup, backups, transfer, and infrastructure storage costs need separate operational cost measurement.
-- Automated tenant/product cost metering, provider invoice reconciliation, and measured margin. A direct cost evidence workflow is proposed separately; actual cost coverage remains `NOT_MEASURED` until real evidence is entered, independently reviewed, and reconciled.
+- Automated tenant/product cost metering, provider invoice reconciliation, and measured margin. The manual direct-cost evidence workflow is implemented in PR #299, but actual cost coverage remains `NOT_MEASURED` until real evidence is entered, independently reviewed, and reconciled.
 - UBA or another PSP credentials, merchant agreement, fee schedule, live checkout, webhooks, capture, refunds, or settlement.
 - Customer-borne PSP fee configuration. The owner has selected the intended payer, but the amount and calculation require the selected PSP's verified fee schedule; application also depends on the merchant contract and applicable law. The feature remains disabled/unimplemented until those inputs exist and are approved. A customer must be shown and accept the exact amount before any applicable payment.
 - MYM Advisor commissions, attribution, ledger, accounting, or settlement. No agreement exists and this work is out of scope unless separately authorized by a future decision.
 - ZAMUREK pricing, quotas, subscription behavior, or application changes.
 
-## Cost evidence ledger increment — 2026-12-06
+## Cost evidence ledger — 2026-12-06
 
-A platform-only cost evidence ledger is under review in the next economic-policy increment. If merged, it will allow an administrator to enter a provider statement line as pending evidence, require independent review before inclusion in a partial direct-cost aggregate, and preserve shared infrastructure as unallocated. This does not connect a provider billing feed or establish that a statement is genuine. Actual provider costs remain `NOT_MEASURED` until valid evidence is entered and independently reviewed; contribution margin remains `NOT_MEASURED` until attributable revenue and costs are both available. No tariff, quota, checkout, PSP or MYM behavior is changed by this increment.
+The platform-only cost evidence ledger is implemented by PR #299, merged at `0561fe74f62815607e6421ad013d62d66239a74d`. CI passed on the exact PR head (`0bb2690d7cecbabe6aaff0fd6a018b31abd626e5`, run [#47694942756](https://github.com/jupi-z/Monarque-Connect/actions/runs/47694942756)) and merge SHA (run [#47695973225](https://github.com/jupi-z/Monarque-Connect/actions/runs/47695973225)). It allows platform administrators to enter provider statement lines as pending evidence and requires independent review before direct-cost reporting. It does not connect a provider billing feed, independently prove source authenticity, allocate shared costs, or calculate contribution margin. Actual provider costs remain `NOT_MEASURED` until evidence is entered, reviewed and reconciled. The current production deployment does not contain PR #299; deployment remains pending the completion of the economic-policy tranche. No tariff, quota, checkout, PSP or MYM behavior is changed by PR #299.
 
 ## Compatibility and validation
 

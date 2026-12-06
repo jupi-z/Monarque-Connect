@@ -1,6 +1,6 @@
 # Economic provider cost evidence ledger
 
-**Status: IMPLEMENTED IN PR REVIEW PENDING. No provider feed is configured and no cost figures are asserted by this contract.**
+**Status: IMPLEMENTED, PR #299 merged to `main` at `0561fe74f62815607e6421ad013d62d66239a74d`. Not yet deployed to production. No provider feed is configured and no cost figures are asserted by this contract.**
 
 ## Purpose
 
