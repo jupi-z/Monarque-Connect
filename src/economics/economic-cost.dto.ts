@@ -49,7 +49,7 @@ export class RecordEconomicCostDto {
 
   @IsString()
   @MaxLength(200)
-  @Matches(/^[^\u0000-\u001F\u007F]{1,200}$/)
+  @Matches(/\S/)
   evidenceReference!: string;
 }
 
@@ -59,7 +59,7 @@ export class ReviewEconomicCostDto {
 
   @IsString()
   @MaxLength(500)
-  @Matches(/^[^\u0000-\u001F\u007F]{1,500}$/)
+  @Matches(/\S/)
   reason!: string;
 }
 

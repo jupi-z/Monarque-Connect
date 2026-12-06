@@ -16,6 +16,7 @@ export class EconomicCostRecordService {
 
   async record(principal: AuthPrincipal, input: RecordEconomicCostDto, rawIdempotencyKey?: string) {
     const idempotencyKey = this.requireIdempotencyKey(rawIdempotencyKey);
+    this.rejectControlCharacters(input.evidenceReference, 'Evidence reference');
     this.validatePeriod(input.periodStart, input.periodEnd);
     const scope = input.allocationScope as EconomicCostAllocationScope;
     const direct = scope === EconomicCostAllocationScope.DIRECT_ORG_PRODUCT;
@@ -90,6 +91,7 @@ export class EconomicCostRecordService {
   async review(principal: AuthPrincipal, id: string, input: ReviewEconomicCostDto, rawIdempotencyKey?: string) {
     const idempotencyKey = this.requireIdempotencyKey(rawIdempotencyKey);
     if (input.reason.trim().length < 5) throw new BadRequestException('A review reason of at least five characters is required.');
+    this.rejectControlCharacters(input.reason, 'Review reason');
     const context = currentEventContext() ?? createRequestContext();
     return this.prisma.$transaction(async (tx) => {
       const existing = await tx.economicCostRecord.findUnique({ where: { id } });
@@ -152,8 +154,16 @@ export class EconomicCostRecordService {
   }
 
   private requireIdempotencyKey(value?: string): string {
-    if (!value?.trim() || value.length > 200 || /[\r\n]/.test(value)) throw new BadRequestException('Idempotency-Key is required and invalid.');
+    if (!value?.trim() || value.length > 200) throw new BadRequestException('Idempotency-Key is required and invalid.');
+    this.rejectControlCharacters(value, 'Idempotency-Key');
     return value.trim();
+  }
+
+  private rejectControlCharacters(value: string, label: string): void {
+    if ([...value].some((character) => {
+      const codePoint = character.codePointAt(0);
+      return codePoint !== undefined && (codePoint < 0x20 || codePoint === 0x7f);
+    })) throw new BadRequestException(`${label} must not contain control characters.`);
   }
 
   private matches(existing: EconomicCostRecord, input: RecordEconomicCostDto, amount: Prisma.Decimal, scope: EconomicCostAllocationScope): boolean {

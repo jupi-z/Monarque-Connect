@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { exportPKCS8, exportSPKI } from 'jose';
 import { Test } from '@nestjs/testing';
 import { ValidationPipe, type INestApplication } from '@nestjs/common';
+import type { Server } from 'node:http';
 import { ConfigService } from '@nestjs/config';
 import request from 'supertest';
 import type { Response } from 'supertest';
@@ -44,7 +45,7 @@ describe('platform economic usage report', () => {
     prisma = app.get(PrismaService);
     await seedReferenceData(prisma);
 
-    const server = app.getHttpServer();
+    const server = app.getHttpServer() as Server;
     const admin = await registerAndLogin(server, `economic-admin-${randomUUID()}@example.test`);
     adminToken = admin.token;
     const adminUserId = (await prisma.user.findUniqueOrThrow({ where: { normalizedEmail: admin.email }, select: { id: true } })).id;
@@ -83,7 +84,7 @@ describe('platform economic usage report', () => {
   afterAll(async () => { if (app) await app.close(); });
 
   it('restricts the report to a configured platform administrator', async () => {
-    const server = app.getHttpServer() as Parameters<typeof request>[0];
+    const server = app.getHttpServer() as Server;
     const url = `/api/v1/platform/economics/organizations/${organizationId}/usage?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;
     await request(server).get(url).expect(401);
     await request(server).get(url).set('Authorization', `Bearer ${ownerToken}`).expect(403);
