@@ -945,6 +945,7 @@ model ProductCatalog {
   taxPolicyVersions TaxPolicyVersion[]
   commercialDiscountRuleVersions CommercialDiscountRuleVersion[]
   pricingTaxContextVersions PricingTaxContextVersion[]
+  documents                    Document[]
   pricingQuotes PricingQuote[]
   posTerminals  PosTerminal[]
   cashSessions  CashSession[]
@@ -3661,6 +3662,7 @@ model Task {
 model Document {
   id               String                 @id @db.Uuid
   organizationId   String                 @map("organization_id") @db.Uuid
+  productCode      String                 @default("MONARQUE_CONNECT") @map("product_code") @db.VarChar(64)
   establishmentId  String?                @map("establishment_id") @db.Uuid
   originalFilename String                 @map("original_filename") @db.VarChar(255)
   mediaType        String                 @map("media_type") @db.VarChar(160)
@@ -3677,6 +3679,7 @@ model Document {
   revokedAt        DateTime?              @map("revoked_at") @db.Timestamptz(6)
   revocationReason String?                @map("revocation_reason") @db.VarChar(2000)
   organization     Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  product          ProductCatalog         @relation(fields: [productCode], references: [code], onDelete: Restrict)
   establishment    Establishment?         @relation(fields: [establishmentId, organizationId], references: [id, organizationId], onDelete: Restrict)
   links            DocumentLink[]
   commercialRender CommercialDocumentRender?
@@ -3684,6 +3687,7 @@ model Document {
 
   @@unique([id, organizationId])
   @@unique([id, organizationId, establishmentId], map: "documents_id_org_establishment_key")
+  @@index([organizationId, productCode, status, createdAt, id])
   @@index([organizationId, establishmentId, status, createdAt, id])
   @@index([organizationId, classification, createdAt, id])
   @@map("documents")

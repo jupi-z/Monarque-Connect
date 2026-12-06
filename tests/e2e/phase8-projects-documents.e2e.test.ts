@@ -86,6 +86,7 @@ describe('Phase 8 Projects & Documents HTTP E2E', () => {
     expect(receipt).toEqual({ byteSize: '5', checksumSha256: checksum });
     const document = bodyOf<{ id: string; status: string; checksumSha256: string }>(await request(server()).post(`/api/v1/organizations/${organizationId}/documents/${upload.document.id}/complete`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', 'phase8-document-complete').send({ checksumSha256: checksum, byteSize: 5 }).expect(200));
     expect(document).toMatchObject({ id: upload.document.id, status: 'AVAILABLE', checksumSha256: checksum });
+    await expect(prisma.document.findUniqueOrThrow({ where: { id: document.id }, select: { productCode: true } })).resolves.toEqual({ productCode: 'MONARQUE_CONNECT' });
     const contentResponse = await request(server()).get(`/api/v1/organizations/${organizationId}/documents/${document.id}/content`).set('Authorization', `Bearer ${ownerToken}`).expect(200);
     expect(contentResponse.body).toEqual(content);
     const listed = bodyOf<{ items: Array<{ id: string }> }>(await request(server()).get(`/api/v1/organizations/${organizationId}/documents?targetType=PROJECT&targetId=${firstProject.id}`).set('Authorization', `Bearer ${ownerToken}`).expect(200));

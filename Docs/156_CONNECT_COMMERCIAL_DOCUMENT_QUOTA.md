@@ -6,7 +6,7 @@
 
 Une unité est réservée pour chaque nouveau travail de génération de reçu commercial. Les reprises du même travail et les requêtes idempotentes réutilisent sa réservation. Une réservation est consommée uniquement lorsque le PDF est vérifié dans le stockage et que le rendu passe à `AVAILABLE`, au sein de la transaction qui finalise le document. Un échec définitif après le nombre maximal de tentatives libère la réservation.
 
-Le quota est `MAX_COMMERCIAL_DOCUMENTS_MONTHLY`, unité `COUNT`, mode `PERIODIC`, période `UTC_CALENDAR_MONTH`. Il ne compte ni les téléchargements génériques, ni les pièces jointes, ni les factures émises par un fournisseur externe. Les objets non classés et le stockage total restent hors de cette mesure.
+Le quota est `MAX_COMMERCIAL_DOCUMENTS_MONTHLY`, unité `COUNT`, mode `PERIODIC`, période `UTC_CALENDAR_MONTH`. Il ne compte ni les téléchargements génériques, ni les pièces jointes, ni les factures émises par un fournisseur externe. Le stockage total reste hors de cette mesure.
 
 ## Atomicité et compatibilité
 
@@ -17,7 +17,7 @@ Le quota est `MAX_COMMERCIAL_DOCUMENTS_MONTHLY`, unité `COUNT`, mode `PERIODIC`
 - Les forfaits actifs, le mode pilote gratuit, les prix, les documents historiques, les autres produits et les anciennes API ne changent pas dans ce lot.
 - Le rejeu d'un travail déjà disponible ne réserve ni ne consomme une unité supplémentaire.
 
-Une réservation restée ouverte après arrêt brutal d'un processus est récupérable par le rejeu du même travail; une réconciliation automatisée des tâches anciennes reste à traiter avant de configurer de faibles plafonds en production. Les documents génériques n'ont pas de provenance produit persistée et ne doivent pas être imputés arbitrairement à Connect ou à un autre produit.
+Une réservation restée ouverte après arrêt brutal d'un processus est récupérable par le rejeu du même travail; une réconciliation automatisée des tâches anciennes reste à traiter avant de configurer de faibles plafonds en production. Les documents génériques enregistrent désormais une provenance produit dérivée côté serveur selon [le contrat de provenance des documents](157_DOCUMENT_PRODUCT_PROVENANCE.md); la mesure et l'application du plafond total de stockage restent un lot distinct.
 
 ## Preuves requises
 
