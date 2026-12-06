@@ -4369,7 +4369,7 @@ paths:
     get:
       tags: [Platform]
       operationId: getPlatformOrganizationEconomicUsage
-      description: Read-only resource usage report for platform administrators. Shared organization capacity is reported separately from product-scoped usage. Provider costs and contribution margin are explicitly NOT_MEASURED until verified cost sources exist.
+      description: Read-only resource usage report for platform administrators. Shared organization capacity is reported separately from product-scoped usage. Provider costs are NOT_MEASURED or PARTIALLY_MEASURED only for independently verified direct records; coverage is incomplete and contribution margin remains NOT_MEASURED.
       responses:
         "200":
           description: Aggregated usage measurements without member, document, or customer personal data
@@ -4380,6 +4380,94 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+
+  /platform/economics/cost-records:
+    get:
+      tags: [Platform]
+      operationId: listPlatformEconomicCostRecords
+      description: Lists platform-only cost records using stable keyset pagination. Only independently reviewed VERIFIED entries are eligible for cost aggregates; this endpoint does not establish completeness or calculate margin.
+      parameters:
+        - name: from
+          in: query
+          required: false
+          schema: { type: string, format: date-time, pattern: "Z$" }
+        - name: to
+          in: query
+          required: false
+          schema: { type: string, format: date-time, pattern: "Z$" }
+        - name: status
+          in: query
+          required: false
+          schema: { $ref: "#/components/schemas/EconomicCostStatus" }
+        - name: after
+          in: query
+          required: false
+          description: Record UUID returned as nextCursor by the previous page.
+          schema: { type: string, format: uuid }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 100 }
+      responses:
+        "200":
+          description: Platform-only cost record list
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EconomicCostRecordList" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [Platform]
+      operationId: recordPlatformEconomicCost
+      description: Records an immutable provider cost line with evidence hash and opaque external reference. New entries require review by a different platform administrator before they affect usage aggregates.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RecordEconomicCostRequest" }
+      responses:
+        "201":
+          description: Cost record awaiting independent review
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EconomicCostRecord" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /platform/economics/cost-records/{id}/review:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [Platform]
+      operationId: reviewPlatformEconomicCost
+      description: Verifies or rejects a pending cost record. The reviewer must differ from its creator; records cannot be edited or reviewed twice.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReviewEconomicCostRequest" }
+      responses:
+        "200":
+          description: Cost record review decision
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EconomicCostRecord" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
 
   /platform/organizations/{organizationId}/pilot-access:
     parameters:
@@ -6345,9 +6433,20 @@ components:
         providerCosts:
           type: object
           additionalProperties: false
-          required: [status, reason]
+          required: [status, coverage, verifiedDirectCosts, reason]
           properties:
-            status: { type: string, const: NOT_MEASURED }
+            status: { type: string, enum: [NOT_MEASURED, PARTIALLY_MEASURED] }
+            coverage: { type: string }
+            verifiedDirectCosts:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required: [productCode, currency, amount]
+                properties:
+                  productCode: { type: string, minLength: 1, maxLength: 64 }
+                  currency: { type: string, pattern: "^[A-Z]{3}$" }
+                  amount: { type: string, pattern: "^-?(?:0|[1-9][0-9]{0,13})(?:\\.[0-9]{1,6})?$" }
             reason: { type: string }
         contributionMargin:
           type: object
@@ -6359,6 +6458,70 @@ components:
         unmeasuredResources:
           type: array
           items: { type: string }
+    EconomicCostAllocationScope:
+      type: string
+      enum: [DIRECT_ORG_PRODUCT, SHARED_UNALLOCATED, PLATFORM_OVERHEAD]
+    EconomicCostStatus:
+      type: string
+      enum: [PENDING_REVIEW, VERIFIED, REJECTED]
+    RecordEconomicCostRequest:
+      type: object
+      additionalProperties: false
+      required: [providerCode, sourceKeySha256, periodStart, periodEnd, amount, currency, allocationScope, evidenceSha256, evidenceReference]
+      properties:
+        providerCode: { type: string, pattern: "^[A-Z0-9][A-Z0-9_.-]{0,63}$" }
+        sourceKeySha256: { type: string, pattern: "^[0-9a-f]{64}$" }
+        periodStart: { type: string, format: date-time, pattern: "Z$" }
+        periodEnd: { type: string, format: date-time, pattern: "Z$" }
+        amount: { type: string, pattern: "^-?(?:0|[1-9][0-9]{0,13})(?:\\.[0-9]{1,6})?$" }
+        currency: { type: string, pattern: "^[A-Z]{3}$" }
+        allocationScope: { $ref: "#/components/schemas/EconomicCostAllocationScope" }
+        organizationId: { type: string, format: uuid }
+        productCode: { type: string, pattern: "^[A-Z0-9][A-Z0-9_-]{0,63}$" }
+        evidenceSha256: { type: string, pattern: "^[0-9a-f]{64}$" }
+        evidenceReference: { type: string, minLength: 1, maxLength: 200, pattern: "^[^\\u0000-\\u001F\\u007F]{1,200}$" }
+    ReviewEconomicCostRequest:
+      type: object
+      additionalProperties: false
+      required: [decision, reason]
+      properties:
+        decision: { type: string, enum: [VERIFIED, REJECTED] }
+        reason: { type: string, minLength: 5, maxLength: 500, pattern: "^[^\\u0000-\\u001F\\u007F]{1,500}$" }
+    EconomicCostRecord:
+      type: object
+      additionalProperties: false
+      required: [id, providerCode, sourceKeySha256, periodStart, periodEnd, amount, currency, allocationScope, organizationId, productCode, evidenceSha256, evidenceReference, idempotencyKey, status, createdByUserId, reviewedByUserId, reviewIdempotencyKey, reviewReason, reviewedAt, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        providerCode: { type: string }
+        sourceKeySha256: { type: string, pattern: "^[0-9a-f]{64}$" }
+        periodStart: { type: string, format: date-time }
+        periodEnd: { type: string, format: date-time }
+        amount: { type: string, pattern: "^-?(?:0|[1-9][0-9]{0,13})(?:\\.[0-9]{1,6})?$" }
+        currency: { type: string, pattern: "^[A-Z]{3}$" }
+        allocationScope: { $ref: "#/components/schemas/EconomicCostAllocationScope" }
+        organizationId: { type: [string, 'null'], format: uuid }
+        productCode: { type: [string, 'null'] }
+        evidenceSha256: { type: string, pattern: "^[0-9a-f]{64}$" }
+        evidenceReference: { type: string }
+        idempotencyKey: { type: string, minLength: 1, maxLength: 200 }
+        status: { $ref: "#/components/schemas/EconomicCostStatus" }
+        createdByUserId: { type: string, format: uuid }
+        reviewedByUserId: { type: [string, 'null'], format: uuid }
+        reviewIdempotencyKey: { type: [string, 'null'], maxLength: 200 }
+        reviewReason: { type: [string, 'null'] }
+        reviewedAt: { type: [string, 'null'], format: date-time }
+        createdAt: { type: string, format: date-time }
+    EconomicCostRecordList:
+      type: object
+      additionalProperties: false
+      required: [records, limit, nextCursor]
+      properties:
+        records:
+          type: array
+          items: { $ref: "#/components/schemas/EconomicCostRecord" }
+        limit: { type: integer, minimum: 1, maximum: 100 }
+        nextCursor: { type: [string, 'null'], format: uuid }
     PilotAccessReasonRequest:
       type: object
       additionalProperties: false
