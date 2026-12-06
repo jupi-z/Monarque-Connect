@@ -162,7 +162,7 @@ async function verifyConnectCommercialResourceQuotas(databaseUrl) {
       const isDocuments = row.quota_code === 'MAX_COMMERCIAL_DOCUMENTS_MONTHLY';
       if (!isCatalog && !isDocuments) throw new Error(`Unexpected quota ${row.quota_code} on new Connect plan version`);
       const expectedLimit = BigInt(isCatalog ? plan.catalog : plan.documents);
-      if (row.unit !== 'COUNT' || row.limit_value !== expectedLimit) throw new Error(`Incorrect ${row.quota_code} limit on ${row.plan_code} v${row.version}`);
+      if (row.unit !== 'COUNT' || BigInt(row.limit_value) !== expectedLimit) throw new Error(`Incorrect ${row.quota_code} limit on ${row.plan_code} v${row.version}`);
       if (isCatalog && row.mode !== 'CAPACITY') throw new Error(`Catalog quota on ${row.plan_code} v${row.version} is not a capacity quota`);
       if (isDocuments && (row.mode !== 'PERIODIC' || row.period_basis !== 'UTC_CALENDAR_MONTH')) throw new Error(`Document quota on ${row.plan_code} v${row.version} is not a UTC calendar-month quota`);
     }
