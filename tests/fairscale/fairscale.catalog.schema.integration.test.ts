@@ -82,15 +82,70 @@ describe('FairScale Phase 9.5 catalog schema', () => {
 
   it('seeds USD plan versions matching every FairScale billing period', async () => {
     await seedReferenceData(prisma);
-    const planVersions = await prisma.planVersion.findMany({ where: { currency: 'USD' }, select: { planCode: true, billingPeriod: true }, orderBy: [{ planCode: 'asc' }, { billingPeriod: 'asc' }] });
-    expect(planVersions).toHaveLength(8);
+    const planVersions = await prisma.planVersion.findMany({ where: { currency: 'USD' }, select: { planCode: true, version: true, billingPeriod: true }, orderBy: [{ planCode: 'asc' }, { billingPeriod: 'asc' }, { version: 'asc' }] });
+    expect(planVersions).toHaveLength(16);
     expect(planVersions).toEqual(expect.arrayContaining([
-      { planCode: 'BUSINESS', billingPeriod: 'MONTHLY' },
-      { planCode: 'BUSINESS', billingPeriod: 'YEARLY' },
-      { planCode: 'ENTERPRISE', billingPeriod: 'MONTHLY' },
-      { planCode: 'ENTERPRISE', billingPeriod: 'YEARLY' },
+      { planCode: 'BUSINESS', version: 2, billingPeriod: 'MONTHLY' },
+      { planCode: 'BUSINESS', version: 3, billingPeriod: 'YEARLY' },
+      { planCode: 'BUSINESS', version: 4, billingPeriod: 'MONTHLY' },
+      { planCode: 'BUSINESS', version: 5, billingPeriod: 'YEARLY' },
+      { planCode: 'ENTERPRISE', version: 2, billingPeriod: 'MONTHLY' },
+      { planCode: 'ENTERPRISE', version: 3, billingPeriod: 'YEARLY' },
+      { planCode: 'ENTERPRISE', version: 4, billingPeriod: 'MONTHLY' },
+      { planCode: 'ENTERPRISE', version: 5, billingPeriod: 'YEARLY' },
     ]));
   });
+
+  it('seeds versioned catalogue and UTC-month document quotas without changing older plan versions', async () => {
+    await seedReferenceData(prisma);
+    const operationsMonthly = await prisma.planVersion.findUniqueOrThrow({
+      where: { planCode_version: { planCode: 'OPERATIONS', version: 4 } },
+      include: { quotas: true },
+    });
+    expect(operationsMonthly.status).toBe('DRAFT');
+    expect(operationsMonthly.quotas).toEqual(expect.arrayContaining([
+      expect.objectContaining({ quotaCode: 'MAX_CATALOG_REFERENCES', unit: 'COUNT', mode: 'CAPACITY', limitValue: 1_000n }),
+      expect.objectContaining({ quotaCode: 'MAX_COMMERCIAL_DOCUMENTS_MONTHLY', unit: 'COUNT', mode: 'PERIODIC', periodBasis: 'UTC_CALENDAR_MONTH', limitValue: 500n }),
+    ]));
+    expect(operationsMonthly.quotas.some(({ quotaCode }) => quotaCode === 'MAX_USERS' || quotaCode === 'MAX_ESTABLISHMENTS')).toBe(false);
+
+    const enterpriseAnnual = await prisma.planVersion.findUniqueOrThrow({
+      where: { planCode_version: { planCode: 'ENTERPRISE', version: 5 } },
+      include: { quotas: true },
+    });
+    expect(enterpriseAnnual.status).toBe('DRAFT');
+    expect(enterpriseAnnual.quotas).toEqual(expect.arrayContaining([
+      expect.objectContaining({ quotaCode: 'MAX_CATALOG_REFERENCES', limitValue: 50_000n }),
+      expect.objectContaining({ quotaCode: 'MAX_COMMERCIAL_DOCUMENTS_MONTHLY', periodBasis: 'UTC_CALENDAR_MONTH', limitValue: 15_000n }),
+    ]));
+    expect(enterpriseAnnual.quotas.some(({ quotaCode }) => quotaCode === 'MAX_USERS' || quotaCode === 'MAX_ESTABLISHMENTS')).toBe(false);
+
+    const legacyBusiness = await prisma.planVersion.findUniqueOrThrow({
+      where: { planCode_version: { planCode: 'BUSINESS', version: 2 } },
+      include: { quotas: true },
+    });
+    expect(legacyBusiness.quotas.some(({ quotaCode }) => quotaCode === 'MAX_CATALOG_REFERENCES')).toBe(false);
+    expect(legacyBusiness.quotas.some(({ quotaCode }) => quotaCode === 'MAX_COMMERCIAL_DOCUMENTS_MONTHLY')).toBe(false);
+  });
+
+  it('fails safely rather than overwriting a conflicting versioned quota', async () => {
+    await seedReferenceData(prisma);
+    const plan = await prisma.planVersion.findUniqueOrThrow({ where: { planCode_version: { planCode: 'BUSINESS', version: 4 } }, select: { id: true } });
+    await prisma.planVersionQuota.update({
+      where: { planVersionId_quotaCode: { planVersionId: plan.id, quotaCode: 'MAX_CATALOG_REFERENCES' } },
+      data: { limitValue: 999n },
+    });
+
+    try {
+      await expect(seedReferenceData(prisma)).rejects.toThrow('Seeded quota MAX_CATALOG_REFERENCES conflicts with the approved CAPACITY limit');
+      await expect(prisma.planVersionQuota.findUniqueOrThrow({ where: { planVersionId_quotaCode: { planVersionId: plan.id, quotaCode: 'MAX_CATALOG_REFERENCES' } } })).resolves.toMatchObject({ limitValue: 999n });
+    } finally {
+      await prisma.planVersionQuota.update({
+        where: { planVersionId_quotaCode: { planVersionId: plan.id, quotaCode: 'MAX_CATALOG_REFERENCES' } },
+        data: { limitValue: 10_000n },
+      });
+    }
+  }, 60000);
 
   it('does not rewrite a published FairScale price when the seed is replayed', async () => {
     await seedReferenceData(prisma);

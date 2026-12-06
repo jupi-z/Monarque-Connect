@@ -136,6 +136,39 @@ async function verifyLegacyOutboxProductScope(databaseUrl, eventId) {
   }
 }
 
+async function verifyConnectCommercialResourceQuotas(databaseUrl) {
+  const pool = new Pool({ connectionString: databaseUrl });
+  try {
+    const rows = await pool.query(
+      `SELECT pv.plan_code, pv.version, pv.billing_period, pv.status, q.quota_code, q.unit::text AS unit,
+              q.mode::text AS mode, q.period_basis::text AS period_basis, q.limit_value
+       FROM plan_versions pv
+       JOIN plan_version_quotas q ON q.plan_version_id = pv.id
+       WHERE pv.product_code = 'MONARQUE_CONNECT' AND pv.version IN (4, 5)
+       ORDER BY pv.plan_code, pv.version, q.quota_code`,
+    );
+    const expected = {
+      CONNECT: { catalog: 25, documents: 0 },
+      OPERATIONS: { catalog: 1000, documents: 500 },
+      BUSINESS: { catalog: 10000, documents: 3000 },
+      ENTERPRISE: { catalog: 50000, documents: 15000 },
+    };
+    if (rows.rowCount !== 16) throw new Error(`Expected 16 Connect resource quota rows on plan versions 4/5, received ${rows.rowCount}`);
+    for (const row of rows.rows) {
+      const plan = expected[row.plan_code];
+      if (!plan) throw new Error(`Unexpected commercial resource quota plan ${row.plan_code}`);
+      if (row.status !== 'DRAFT') throw new Error(`Connect resource quota plan ${row.plan_code} v${row.version} was unexpectedly activated`);
+      const isCatalog = row.quota_code === 'MAX_CATALOG_REFERENCES';
+      const isDocuments = row.quota_code === 'MAX_COMMERCIAL_DOCUMENTS_MONTHLY';
+      if (!isCatalog && !isDocuments) throw new Error(`Unexpected quota ${row.quota_code} on new Connect plan version`);
+      const expectedLimit = BigInt(isCatalog ? plan.catalog : plan.documents);
+      if (row.unit !== 'COUNT' || row.limit_value !== expectedLimit) throw new Error(`Incorrect ${row.quota_code} limit on ${row.plan_code} v${row.version}`);
+      if (isCatalog && row.mode !== 'CAPACITY') throw new Error(`Catalog quota on ${row.plan_code} v${row.version} is not a capacity quota`);
+      if (isDocuments && (row.mode !== 'PERIODIC' || row.period_basis !== 'UTC_CALENDAR_MONTH')) throw new Error(`Document quota on ${row.plan_code} v${row.version} is not a UTC calendar-month quota`);
+    }
+  } finally { await pool.end(); }
+}
+
 async function insertLegacyLedgerFixture(databaseUrl) {
   const pool = new Pool({ connectionString: databaseUrl });
   const client = await pool.connect();
@@ -1036,6 +1069,7 @@ try {
   await structuralProof(databaseUrls.empty);
   await seed(databaseUrls.empty);
   await seed(databaseUrls.empty);
+  await verifyConnectCommercialResourceQuotas(databaseUrls.empty);
   const emptyApplied = await appliedNames(databaseUrls.empty);
   assertMigrationSet(emptyApplied, migrationDirectories, 'Phase 10A empty database');
 
@@ -1050,6 +1084,7 @@ try {
   await structuralProof(databaseUrls.upgrade);
   await seed(databaseUrls.upgrade);
   await seed(databaseUrls.upgrade);
+  await verifyConnectCommercialResourceQuotas(databaseUrls.upgrade);
   const upgradeAfter = await appliedNames(databaseUrls.upgrade);
   assertMigrationSet(upgradeAfter, migrationDirectories, 'Phase 10A upgrade');
   const afterCounts = await sourceCounts(databaseUrls.upgrade);
@@ -1066,6 +1101,7 @@ try {
   await structuralProof(databaseUrls.c1Upgrade);
   await seed(databaseUrls.c1Upgrade);
   await seed(databaseUrls.c1Upgrade);
+  await verifyConnectCommercialResourceQuotas(databaseUrls.c1Upgrade);
   assertMigrationSet(await appliedNames(databaseUrls.c1Upgrade), migrationDirectories, 'C1 main upgrade');
   const c1AfterCounts = await sourceCounts(databaseUrls.c1Upgrade);
   if (JSON.stringify(c1BeforeCounts) !== JSON.stringify(c1AfterCounts)) throw new Error('C1 migration changed historical source-table row counts');
@@ -1082,6 +1118,7 @@ try {
   await structuralProof(databaseUrls.c4Upgrade);
   await seed(databaseUrls.c4Upgrade);
   await seed(databaseUrls.c4Upgrade);
+  await verifyConnectCommercialResourceQuotas(databaseUrls.c4Upgrade);
   assertMigrationSet(await appliedNames(databaseUrls.c4Upgrade), migrationDirectories, 'C4 main upgrade');
   const c4AfterCounts = await sourceCounts(databaseUrls.c4Upgrade);
   if (JSON.stringify(c4BeforeCounts) !== JSON.stringify(c4AfterCounts)) throw new Error('C4 product provenance migration changed historical source-table row counts');
