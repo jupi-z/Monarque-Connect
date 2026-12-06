@@ -36,4 +36,3 @@ La CI doit prouver sur PostgreSQL réel :
 5. désactivation libérant une unité et réactivation la reprenant;
 6. isolation entre organisations et entre `MONARQUE_CONNECT` et `ZAMUREK`;
 7. rollback de la création ou du changement d’état si l’écriture du quota échoue.
-
