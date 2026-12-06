@@ -32,7 +32,7 @@ const targetReadRequirements: Record<DocumentTargetType, { moduleCode: string; p
   POS_SALE: { moduleCode: 'CASH', permission: 'pos:reports:read' },
   POS_REFUND: { moduleCode: 'CASH', permission: 'pos:reports:read' },
 };
-const documentSelect = { id: true, organizationId: true, establishmentId: true, originalFilename: true, mediaType: true, byteSize: true, checksumSha256: true, storageKey: true, uploadToken: true, uploadExpiresAt: true, status: true, classification: true, uploadedByUserId: true, createdAt: true, updatedAt: true, revokedAt: true, revocationReason: true, links: { select: { id: true, organizationId: true, documentId: true, establishmentId: true, targetType: true, targetId: true, createdByUserId: true, createdAt: true }, orderBy: { createdAt: 'asc' } } } as const;
+const documentSelect = { id: true, organizationId: true, productCode: true, establishmentId: true, originalFilename: true, mediaType: true, byteSize: true, checksumSha256: true, storageKey: true, uploadToken: true, uploadExpiresAt: true, status: true, classification: true, uploadedByUserId: true, createdAt: true, updatedAt: true, revokedAt: true, revocationReason: true, links: { select: { id: true, organizationId: true, documentId: true, establishmentId: true, targetType: true, targetId: true, createdByUserId: true, createdAt: true }, orderBy: { createdAt: 'asc' } } } as const;
 type DocumentRow = Prisma.DocumentGetPayload<{ select: typeof documentSelect }>;
 const documentLinkSelect = { id: true, organizationId: true, documentId: true, establishmentId: true, targetType: true, targetId: true, createdByUserId: true, createdAt: true } as const;
 type DocumentLinkRow = Prisma.DocumentLinkGetPayload<{ select: typeof documentLinkSelect }>;
@@ -293,7 +293,8 @@ export class DocumentService {
     const baseline = usage ? 0n : ((await tx.document.aggregate({ where: { organizationId, productCode, status: { in: ['PENDING_UPLOAD', 'AVAILABLE'] }, id: { not: documentId } }, _sum: { byteSize: true } }))._sum.byteSize ?? 0n);
     await this.quotas.reserveIfConfiguredForProduct(tx, productCode, { organizationId, quotaCode: MAX_STORAGE_BYTES, amount: byteSize, idempotencyKey: `document-storage:${storageKey}` }, 'CAPACITY', 'BYTES', undefined, baseline);
   }
-  private async releaseDocumentStorage(input: { resourceId: string; organizationId: string; storageKey: string; byteSize: bigint; productCode: ProductCode; revokedAt: Date | null }): Promise<void> {
+  private async releaseDocumentStorage(input: { resourceId: string; organizationId: string; storageKey: string | null; byteSize: bigint; productCode: ProductCode; revokedAt: Date | null }): Promise<void> {
+    if (!input.storageKey) return;
     await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "organizations" WHERE "id" = ${input.organizationId}::uuid FOR UPDATE`;
       const reservation = await this.findDocumentStorageReservation(tx, input.organizationId, input.productCode, input.storageKey);
