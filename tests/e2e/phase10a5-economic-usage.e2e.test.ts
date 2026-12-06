@@ -200,6 +200,66 @@ describe('platform economic usage report', () => {
     expect((await prisma.economicCostRecord.findUniqueOrThrow({ where: { id: rejected.id } })).status).toBe('REJECTED');
   });
 
+  it('summarizes only fully contained verified cost evidence by scope and currency', async () => {
+    const server = app.getHttpServer() as Server;
+    const base = '/api/v1/platform/economics/cost-records';
+    const summaryUrl = '/api/v1/platform/economics/cost-summary';
+    const auth = { Authorization: `Bearer ${adminToken}` };
+    const periodStart = new Date(Date.UTC(2030, 0, 1) + Math.floor(Math.random() * 365 * 24 * 60 * 60 * 1000));
+    const periodEnd = new Date(periodStart.getTime() + 60 * 60 * 1000);
+    const fromAt = new Date(periodStart.getTime() - 60 * 60 * 1000).toISOString();
+    const toAt = new Date(periodEnd.getTime() + 60 * 60 * 1000).toISOString();
+    let sequence = 0;
+
+    const record = async (scope: 'DIRECT_ORG_PRODUCT' | 'SHARED_UNALLOCATED' | 'PLATFORM_OVERHEAD', currency: string, amount: string, start = periodStart, end = periodEnd, verify = true) => {
+      sequence += 1;
+      const uniqueHash = randomUUID().replaceAll('-', '').padEnd(64, '0');
+      const created = bodyOf<{ id: string }>(await request(server).post(base)
+        .set({ ...auth, 'Idempotency-Key': `cost-summary-create-${uniqueHash}` })
+        .send({
+          providerCode: 'SUMMARY_FIXTURE', sourceKeySha256: uniqueHash,
+          periodStart: start.toISOString(), periodEnd: end.toISOString(), amount, currency,
+          allocationScope: scope,
+          ...(scope === 'DIRECT_ORG_PRODUCT' ? { organizationId: costOrganizationId, productCode: 'MONARQUE_CONNECT' } : {}),
+          evidenceSha256: uniqueHash, evidenceReference: `synthetic-summary/${sequence}`,
+        }).expect(201));
+      if (verify) {
+        await request(server).post(`${base}/${created.id}/review`)
+          .set({ Authorization: `Bearer ${reviewerToken}`, 'Idempotency-Key': `cost-summary-review-${uniqueHash}` })
+          .send({ decision: 'VERIFIED', reason: 'Synthetic evidence verified' }).expect(200);
+      }
+    };
+
+    await record('DIRECT_ORG_PRODUCT', 'USD', '100.250000');
+    await record('DIRECT_ORG_PRODUCT', 'USD', '1.250000');
+    await record('SHARED_UNALLOCATED', 'USD', '25.000000');
+    await record('PLATFORM_OVERHEAD', 'CDF', '10.000000');
+    await record('DIRECT_ORG_PRODUCT', 'USD', '7.000000', periodStart, periodEnd, false);
+    await record('DIRECT_ORG_PRODUCT', 'EUR', '50.000000', new Date(periodStart.getTime() - 2 * 60 * 60 * 1000), periodEnd);
+
+    const summary = bodyOf<{
+      coverage: string;
+      verifiedCostsByScopeAndCurrency: Array<{ allocationScope: string; currency: string; amount: string; recordCount: number }>;
+      pendingReviewRecordCount: number;
+      rejectedRecordCount: number;
+      excludedPartialPeriodRecordCount: number;
+      contributionMargin: { status: string };
+    }>(await request(server).get(summaryUrl).set(auth).query({ from: fromAt, to: toAt }).expect(200));
+    expect(summary.coverage).toBe('MANUALLY_ENTERED_EVIDENCE_ONLY');
+    expect(summary.verifiedCostsByScopeAndCurrency).toEqual(expect.arrayContaining([
+      { allocationScope: 'DIRECT_ORG_PRODUCT', currency: 'USD', amount: '101.500000', recordCount: 2 },
+      { allocationScope: 'SHARED_UNALLOCATED', currency: 'USD', amount: '25.000000', recordCount: 1 },
+      { allocationScope: 'PLATFORM_OVERHEAD', currency: 'CDF', amount: '10.000000', recordCount: 1 },
+    ]));
+    expect(summary.verifiedCostsByScopeAndCurrency).toHaveLength(3);
+    expect(summary.pendingReviewRecordCount).toBe(1);
+    expect(summary.rejectedRecordCount).toBe(0);
+    expect(summary.excludedPartialPeriodRecordCount).toBe(1);
+    expect(summary.contributionMargin.status).toBe('NOT_MEASURED');
+    await request(server).get(summaryUrl).set('Authorization', `Bearer ${ownerToken}`).query({ from: fromAt, to: toAt }).expect(403);
+    await request(server).get(summaryUrl).set(auth).query({ from: '2026-12-01T00:00:00+02:00', to: toAt }).expect(400);
+  });
+
   it('paginates cost records without skipping or repeating entries', async () => {
     const server = app.getHttpServer() as Server;
     const base = '/api/v1/platform/economics/cost-records';
@@ -215,11 +275,11 @@ describe('platform economic usage report', () => {
       })),
     });
     const first = bodyOf<{ records: Array<{ id: string }>; nextCursor: string | null }>(await request(server).get(base)
-      .set('Authorization', `Bearer ${adminToken}`).query({ status: 'PENDING_REVIEW', limit: 100 }).expect(200));
+      .set('Authorization', `Bearer ${adminToken}`).query({ from, to, status: 'PENDING_REVIEW', limit: 100 }).expect(200));
     expect(first.records).toHaveLength(100);
     expect(first.nextCursor).toBeTruthy();
     const second = bodyOf<{ records: Array<{ id: string }>; nextCursor: string | null }>(await request(server).get(base)
-      .set('Authorization', `Bearer ${adminToken}`).query({ status: 'PENDING_REVIEW', limit: 100, after: first.nextCursor }).expect(200));
+      .set('Authorization', `Bearer ${adminToken}`).query({ from, to, status: 'PENDING_REVIEW', limit: 100, after: first.nextCursor }).expect(200));
     const listedIds = [...first.records, ...second.records].map(({ id }) => id);
     expect(second.records).toHaveLength(1);
     expect(second.nextCursor).toBeNull();
