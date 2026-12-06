@@ -73,6 +73,7 @@ const expectedOperations: Record<string, string> = {
   'POST /organizations/{organizationId}/pos/sessions/{cashSessionId}/close': 'closePosCashSession',
   'POST /organizations/{organizationId}/pos/sales/{posSaleId}/receipt': 'renderPosSaleReceipt',
   'POST /organizations/{organizationId}/pos/refunds/{posRefundId}/receipt': 'renderPosRefundReceipt',
+  'GET /platform/economics/organizations/{organizationId}/usage': 'getPlatformOrganizationEconomicUsage',
   'POST /platform/pricing/fx-rates': 'ingestFxRate',
 };
 

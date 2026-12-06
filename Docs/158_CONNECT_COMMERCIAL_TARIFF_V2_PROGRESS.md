@@ -1,7 +1,7 @@
 # Connect commercial tariff v2 — implementation evidence
 
 **Tariff status:** IMPLEMENTED and TESTED in PR #293; merged to `main` at `384de47141e26ea68278443eb3f03c7b63b71ebc`.
-**Resource quota status:** catalog/document quotas merged in PR #295; storage and per-file limits are in the current draft-plan tranche. Exact PR-head CI evidence will be added after hosted checks complete.
+**Resource quota status:** catalog/document quotas merged in PR #295; storage and per-file limits merged in PR #296. All v4–v7 quota plan versions remain DRAFT. PR #296 head CI [run #47674168546](https://github.com/jupi-z/Monarque-Connect/actions/runs/47674168546) passed on `5290348c1a2995a9e453f08fd433b8f6f941b19b`; post-merge CI [run #47675564978](https://github.com/jupi-z/Monarque-Connect/actions/runs/47675564978) passed on merge SHA `56f5a0e25f7d09dced7a4b8a3daaf1b15902bfb5`.
 
 **Scope:** Monarque Connect FairScale tariff only.
 **No live billing activation, provider configuration, deployment, or historical repricing is included.**
@@ -29,7 +29,7 @@ The annual amount is exactly twelve monthly amounts. Version 2 sets the legacy-c
 
 ## Resource quota increment in progress
 
-PR #295 added catalog/document quotas in draft Connect `PlanVersion` records v4 monthly and v5 yearly. The storage follow-up adds a complete new draft set in v6 monthly and v7 yearly, preserving v1–v5. No historical plan or subscription snapshot is updated, and none of these drafts is active. Storage uses decimal SI bytes: 1 Mo = 1,000,000 bytes and 1 Go = 1,000,000,000 bytes. Each policy limit is therefore exactly reproducible; this does not claim the storage provider bills using the same unit. The v6/v7 limits are:
+PR #295 added catalog/document quotas in draft Connect `PlanVersion` records v4 monthly and v5 yearly. PR #296 adds a complete new draft set in v6 monthly and v7 yearly, preserving v1–v5. No historical plan or subscription snapshot is updated, and none of these drafts is active. Storage uses decimal SI bytes: 1 Mo = 1,000,000 bytes and 1 Go = 1,000,000,000 bytes. Each policy limit is therefore exactly reproducible; this does not claim the storage provider bills using the same unit. The v6/v7 limits are:
 
 | Plan | Active catalog references | Commercial documents generated per UTC calendar month |
 |---|---:|---:|
@@ -64,7 +64,7 @@ Membership and establishment caps are deliberately not copied into these version
 - No Prisma schema change or database migration is required for the additional catalog rows.
 - Existing v1 `PriceVersion`, accepted quotes, subscription terms, invoices, payments, and historical promotion redemptions are preserved.
 - Tariff PR #293 automated coverage includes exact monthly/annual catalog amounts; no discounts in new monthly and annual quotes; idempotent seeding and conflict detection; no promotion rows on the new quote path; renewal and add-on pricing pinned to the term's catalog version; legacy v1 renewal promotion and add-on price remain unchanged; and rejection of discounted price publication.
-- PR #295 quota coverage checks catalog/document plan mapping, legacy version preservation, UTC-month annual-plan behavior, transaction limits, idempotent seeds, and conflict handling. Storage follow-up adds decimal byte mapping, file-size rejection, persisted baseline, concurrent reservations, release behavior, and quota reconciliation after revoked objects are deleted. Hosted CI result is pending.
+- PR #295 quota coverage checks catalog/document plan mapping, legacy version preservation, UTC-month annual-plan behavior, transaction limits, idempotent seeds, and conflict handling. PR #296 adds decimal byte mapping, file-size rejection, persisted baseline, concurrent reservations, release behavior, and quota reconciliation after revoked objects are deleted. PR-head and post-merge hosted CI both passed on the exact SHAs recorded above.
 - PR-head CI: GitHub-hosted Backend CI run [#971](https://github.com/jupi-z/Monarque-Connect/actions/runs/47637633640) succeeded on `78a2a59833adf415816173af3a2028cbf4b617d3`.
 - Post-merge CI: GitHub-hosted Backend CI run [#972](https://github.com/jupi-z/Monarque-Connect/actions/runs/47638668470) succeeded on merge commit `384de47141e26ea68278443eb3f03c7b63b71ebc`.
 - The shared CI validation completed on both SHAs, including repository-configured Prisma, lint, typecheck, contract, PostgreSQL, integration/E2E, and production-build checks. No local test execution is claimed.
