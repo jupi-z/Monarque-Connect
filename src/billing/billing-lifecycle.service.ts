@@ -151,9 +151,9 @@ export class BillingLifecycleService {
       const periodEnd = addBillingPeriod(periodStart, term.billingPeriod);
       const existing = await tx.billingInvoice.findUnique({ where: { subscriptionTermId_periodStart_periodEnd: { subscriptionTermId: term.id, periodStart, periodEnd } } });
       if (existing) return { invoice: false, attempt: false };
-      const price = await tx.priceVersion.findFirst({ where: { productCode: LEGACY_PRODUCT_CODE, planCode: term.planCode, billingPeriod: term.billingPeriod, currency: 'USD', status: 'ACTIVE' }, orderBy: { version: 'desc' }, include: { components: true } });
-      if (!price) throw new ConflictException('No active price is available for billing renewal');
-      const welcomePromotion = term.billingPeriod === 'MONTHLY' ? await this.renewalWelcomePromotion(tx, term.billingCustomerId) : null;
+      const price = await tx.priceVersion.findFirst({ where: { productCode: LEGACY_PRODUCT_CODE, planCode: term.planCode, billingPeriod: term.billingPeriod, currency: 'USD', version: term.catalogVersion }, include: { components: true } });
+      if (!price) throw new ConflictException('The price snapshot for this billing term is unavailable');
+      const welcomePromotion = term.billingPeriod === 'MONTHLY' && price.welcomeAmountMinor < price.baseAmountMinor ? await this.renewalWelcomePromotion(tx, term.billingCustomerId) : null;
       const discount = welcomePromotion ? price.baseAmountMinor - price.welcomeAmountMinor : term.billingPeriod === 'YEARLY' ? price.annualDiscountAmountMinor : 0n;
       const addonAmount = term.addons.reduce((total, addon) => total + BigInt(addon.quantity) * addon.unitAmountMinor, 0n);
       const total = price.baseAmountMinor - discount + addonAmount;
@@ -274,7 +274,7 @@ export class BillingLifecycleService {
         const addonCode = state.addonCode;
         const quantity = state.addonQuantity;
         if (!addonCode || quantity === null) throw new ConflictException('Addon change is incomplete');
-        const price = await tx.priceVersion.findFirst({ where: { productCode: LEGACY_PRODUCT_CODE, planCode: term.planCode, billingPeriod: term.billingPeriod, currency: 'USD', status: 'ACTIVE' }, orderBy: { version: 'desc' }, include: { components: true } });
+        const price = await tx.priceVersion.findFirst({ where: { productCode: LEGACY_PRODUCT_CODE, planCode: term.planCode, billingPeriod: term.billingPeriod, currency: 'USD', version: term.catalogVersion }, include: { components: true } });
         const component = price?.components.find((candidate) => candidate.code === addonCode);
         if (quantity > 0 && (!price || !component)) throw new ConflictException('Addon is not available for this plan');
         const targetAddonAmount = quantity > 0 && component ? BigInt(quantity) * component.amountMinor : 0n;

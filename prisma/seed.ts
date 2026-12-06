@@ -135,6 +135,17 @@ const fairScalePriceVersions = [
 ] as const;
 
 const fairScaleCatalogPublishedAt = new Date("2026-10-19T00:00:00.000Z");
+const approvedTariffPublishedAt = new Date("2026-12-06T00:00:00.000Z");
+const approvedTariffPriceVersions = [
+  { planCode: "CONNECT", billingPeriod: "MONTHLY", baseAmountMinor: 0n, includedEstablishments: 1 },
+  { planCode: "CONNECT", billingPeriod: "YEARLY", baseAmountMinor: 0n, includedEstablishments: 1 },
+  { planCode: "OPERATIONS", billingPeriod: "MONTHLY", baseAmountMinor: 2500n, includedEstablishments: 1 },
+  { planCode: "OPERATIONS", billingPeriod: "YEARLY", baseAmountMinor: 30000n, includedEstablishments: 1 },
+  { planCode: "BUSINESS", billingPeriod: "MONTHLY", baseAmountMinor: 5500n, includedEstablishments: 3 },
+  { planCode: "BUSINESS", billingPeriod: "YEARLY", baseAmountMinor: 66000n, includedEstablishments: 3 },
+  { planCode: "ENTERPRISE", billingPeriod: "MONTHLY", baseAmountMinor: 15000n, includedEstablishments: 5 },
+  { planCode: "ENTERPRISE", billingPeriod: "YEARLY", baseAmountMinor: 180000n, includedEstablishments: 5 },
+] as const;
 
 async function seedReferenceDataOnce(prisma: Prisma.TransactionClient): Promise<void> {
   // Migration proof scripts also seed historical schemas that predate C1.2.
@@ -370,6 +381,44 @@ async function seedReferenceDataOnce(prisma: Prisma.TransactionClient): Promise<
             capacityUnits: 1,
           },
         });
+      }
+    }
+
+    for (const price of approvedTariffPriceVersions.filter(({ planCode }) => planCode === plan.code)) {
+      const priceVersion = await prisma.priceVersion.upsert({
+        where: { planCode_version_billingPeriod: { planCode: price.planCode, version: 2, billingPeriod: price.billingPeriod } },
+        update: {},
+        create: {
+          id: crypto.randomUUID(), planCode: price.planCode, version: 2, billingPeriod: price.billingPeriod,
+          currency: "USD", status: "ACTIVE", baseAmountMinor: price.baseAmountMinor,
+          welcomeAmountMinor: price.baseAmountMinor, annualDiscountAmountMinor: 0n,
+          includedEstablishments: price.includedEstablishments,
+          startsAt: approvedTariffPublishedAt, publishedAt: approvedTariffPublishedAt,
+        },
+        select: { id: true, currency: true, baseAmountMinor: true, welcomeAmountMinor: true, annualDiscountAmountMinor: true, includedEstablishments: true, startsAt: true, publishedAt: true },
+      });
+      if (
+        priceVersion.currency.trim() !== "USD" ||
+        priceVersion.baseAmountMinor !== price.baseAmountMinor ||
+        priceVersion.welcomeAmountMinor !== price.baseAmountMinor ||
+        priceVersion.annualDiscountAmountMinor !== 0n ||
+        priceVersion.includedEstablishments !== price.includedEstablishments ||
+        priceVersion.startsAt.toISOString() !== approvedTariffPublishedAt.toISOString() ||
+        priceVersion.publishedAt?.toISOString() !== approvedTariffPublishedAt.toISOString()
+      ) {
+        throw new Error(`Seeded FairScale tariff v2 conflicts with the approved ${price.planCode}/${price.billingPeriod} tariff`);
+      }
+      if (price.planCode !== "CONNECT") {
+        const addonAmountMinor = price.billingPeriod === "MONTHLY" ? 800n : 9600n;
+        const component = await prisma.priceComponent.upsert({
+          where: { priceVersionId_code: { priceVersionId: priceVersion.id, code: "ESTABLISHMENT" } },
+          update: {},
+          create: { id: crypto.randomUUID(), priceVersionId: priceVersion.id, code: "ESTABLISHMENT", kind: "ESTABLISHMENT_ADDON", currency: "USD", amountMinor: addonAmountMinor, capacityUnits: 1 },
+          select: { kind: true, currency: true, amountMinor: true, capacityUnits: true },
+        });
+        if (component.kind !== "ESTABLISHMENT_ADDON" || component.currency.trim() !== "USD" || component.amountMinor !== addonAmountMinor || component.capacityUnits !== 1) {
+          throw new Error(`Seeded FairScale tariff v2 has a conflicting establishment add-on for ${price.planCode}/${price.billingPeriod}`);
+        }
       }
     }
   }

@@ -13,6 +13,7 @@ type PriceRow = {
   annual_discount_amount_minor: bigint;
   included_establishments: number;
   status: string;
+  version: number;
 };
 
 describe('FairScale Phase 9.5 catalog schema', () => {
@@ -35,21 +36,27 @@ describe('FairScale Phase 9.5 catalog schema', () => {
 
     const prices = await prisma.$queryRaw<PriceRow[]>`
       SELECT plan_code, billing_period, currency, base_amount_minor, welcome_amount_minor,
-             annual_discount_amount_minor, included_establishments, status
+             annual_discount_amount_minor, included_establishments, status, version
       FROM price_versions
-      ORDER BY plan_code, billing_period
+      ORDER BY plan_code, billing_period, version
     `;
 
-    expect(prices).toHaveLength(8);
+    expect(prices).toHaveLength(16);
     expect(prices).toEqual(expect.arrayContaining([
-      expect.objectContaining({ plan_code: 'CONNECT', billing_period: 'MONTHLY', currency: 'USD', base_amount_minor: 0n, welcome_amount_minor: 0n, annual_discount_amount_minor: 0n, included_establishments: 1, status: 'ACTIVE' }),
-      expect.objectContaining({ plan_code: 'CONNECT', billing_period: 'YEARLY', currency: 'USD', base_amount_minor: 0n, welcome_amount_minor: 0n, annual_discount_amount_minor: 0n, included_establishments: 1, status: 'ACTIVE' }),
+      expect.objectContaining({ plan_code: 'CONNECT', billing_period: 'MONTHLY', version: 1, currency: 'USD', base_amount_minor: 0n, welcome_amount_minor: 0n, annual_discount_amount_minor: 0n, included_establishments: 1, status: 'ACTIVE' }),
+      expect.objectContaining({ plan_code: 'CONNECT', billing_period: 'YEARLY', version: 2, currency: 'USD', base_amount_minor: 0n, welcome_amount_minor: 0n, annual_discount_amount_minor: 0n, included_establishments: 1, status: 'ACTIVE' }),
       expect.objectContaining({ plan_code: 'OPERATIONS', billing_period: 'MONTHLY', currency: 'USD', base_amount_minor: 1500n, welcome_amount_minor: 1275n, annual_discount_amount_minor: 0n, included_establishments: 1, status: 'ACTIVE' }),
       expect.objectContaining({ plan_code: 'OPERATIONS', billing_period: 'YEARLY', currency: 'USD', base_amount_minor: 18000n, welcome_amount_minor: 14400n, annual_discount_amount_minor: 3600n, included_establishments: 1, status: 'ACTIVE' }),
-      expect.objectContaining({ plan_code: 'BUSINESS', billing_period: 'MONTHLY', currency: 'USD', base_amount_minor: 4500n, welcome_amount_minor: 3825n, annual_discount_amount_minor: 0n, included_establishments: 3, status: 'ACTIVE' }),
-      expect.objectContaining({ plan_code: 'BUSINESS', billing_period: 'YEARLY', currency: 'USD', base_amount_minor: 54000n, welcome_amount_minor: 43200n, annual_discount_amount_minor: 10800n, included_establishments: 3, status: 'ACTIVE' }),
-      expect.objectContaining({ plan_code: 'ENTERPRISE', billing_period: 'MONTHLY', currency: 'USD', base_amount_minor: 18000n, welcome_amount_minor: 15300n, annual_discount_amount_minor: 0n, included_establishments: 10, status: 'ACTIVE' }),
-      expect.objectContaining({ plan_code: 'ENTERPRISE', billing_period: 'YEARLY', currency: 'USD', base_amount_minor: 216000n, welcome_amount_minor: 172800n, annual_discount_amount_minor: 43200n, included_establishments: 10, status: 'ACTIVE' }),
+      expect.objectContaining({ plan_code: 'OPERATIONS', billing_period: 'MONTHLY', version: 2, currency: 'USD', base_amount_minor: 2500n, welcome_amount_minor: 2500n, annual_discount_amount_minor: 0n, included_establishments: 1, status: 'ACTIVE' }),
+      expect.objectContaining({ plan_code: 'OPERATIONS', billing_period: 'YEARLY', version: 2, currency: 'USD', base_amount_minor: 30000n, welcome_amount_minor: 30000n, annual_discount_amount_minor: 0n, included_establishments: 1, status: 'ACTIVE' }),
+      expect.objectContaining({ plan_code: 'BUSINESS', billing_period: 'MONTHLY', version: 1, currency: 'USD', base_amount_minor: 4500n, welcome_amount_minor: 3825n, annual_discount_amount_minor: 0n, included_establishments: 3, status: 'ACTIVE' }),
+      expect.objectContaining({ plan_code: 'BUSINESS', billing_period: 'YEARLY', version: 1, currency: 'USD', base_amount_minor: 54000n, welcome_amount_minor: 43200n, annual_discount_amount_minor: 10800n, included_establishments: 3, status: 'ACTIVE' }),
+      expect.objectContaining({ plan_code: 'BUSINESS', billing_period: 'MONTHLY', version: 2, currency: 'USD', base_amount_minor: 5500n, welcome_amount_minor: 5500n, annual_discount_amount_minor: 0n, included_establishments: 3, status: 'ACTIVE' }),
+      expect.objectContaining({ plan_code: 'BUSINESS', billing_period: 'YEARLY', version: 2, currency: 'USD', base_amount_minor: 66000n, welcome_amount_minor: 66000n, annual_discount_amount_minor: 0n, included_establishments: 3, status: 'ACTIVE' }),
+      expect.objectContaining({ plan_code: 'ENTERPRISE', billing_period: 'MONTHLY', version: 1, currency: 'USD', base_amount_minor: 18000n, welcome_amount_minor: 15300n, annual_discount_amount_minor: 0n, included_establishments: 10, status: 'ACTIVE' }),
+      expect.objectContaining({ plan_code: 'ENTERPRISE', billing_period: 'YEARLY', version: 1, currency: 'USD', base_amount_minor: 216000n, welcome_amount_minor: 172800n, annual_discount_amount_minor: 43200n, included_establishments: 10, status: 'ACTIVE' }),
+      expect.objectContaining({ plan_code: 'ENTERPRISE', billing_period: 'MONTHLY', version: 2, currency: 'USD', base_amount_minor: 15000n, welcome_amount_minor: 15000n, annual_discount_amount_minor: 0n, included_establishments: 5, status: 'ACTIVE' }),
+      expect.objectContaining({ plan_code: 'ENTERPRISE', billing_period: 'YEARLY', version: 2, currency: 'USD', base_amount_minor: 180000n, welcome_amount_minor: 180000n, annual_discount_amount_minor: 0n, included_establishments: 5, status: 'ACTIVE' }),
     ]));
 
     const historical = await prisma.$queryRaw<Array<{ count: bigint }>>`SELECT COUNT(*) AS count FROM plan_versions WHERE currency = 'EUR'`;
@@ -58,16 +65,18 @@ describe('FairScale Phase 9.5 catalog schema', () => {
 
   it('publishes an establishment add-on for both billing cycles', async () => {
     await seedReferenceData(prisma);
-    const addons = await prisma.$queryRaw<Array<{ billing_period: string; amount_minor: bigint; capacity_units: number }>>`
-      SELECT pv.billing_period, pc.amount_minor, pc.capacity_units
+    const addons = await prisma.$queryRaw<Array<{ billing_period: string; amount_minor: bigint; capacity_units: number; version: number }>>`
+      SELECT pv.billing_period, pc.amount_minor, pc.capacity_units, pv.version
       FROM price_components pc
       JOIN price_versions pv ON pv.id = pc.price_version_id
       WHERE pc.code = 'ESTABLISHMENT' AND pv.plan_code = 'BUSINESS'
-      ORDER BY pv.billing_period
+      ORDER BY pv.billing_period, pv.version
     `;
     expect(addons).toEqual([
-      { billing_period: 'MONTHLY', amount_minor: 1000n, capacity_units: 1 },
-      { billing_period: 'YEARLY', amount_minor: 12000n, capacity_units: 1 },
+      { billing_period: 'MONTHLY', amount_minor: 1000n, capacity_units: 1, version: 1 },
+      { billing_period: 'MONTHLY', amount_minor: 800n, capacity_units: 1, version: 2 },
+      { billing_period: 'YEARLY', amount_minor: 12000n, capacity_units: 1, version: 1 },
+      { billing_period: 'YEARLY', amount_minor: 9600n, capacity_units: 1, version: 2 },
     ]);
   });
 
@@ -88,6 +97,15 @@ describe('FairScale Phase 9.5 catalog schema', () => {
     const price = await prisma.priceVersion.findFirstOrThrow({ where: { planCode: 'BUSINESS', billingPeriod: 'MONTHLY', currency: 'USD' } });
     await prisma.priceVersion.update({ where: { id: price.id }, data: { baseAmountMinor: 9999n } });
     await seedReferenceData(prisma);
+    await expect(prisma.priceVersion.findUniqueOrThrow({ where: { id: price.id } })).resolves.toMatchObject({ baseAmountMinor: 9999n });
+  }, 60000);
+
+  it('fails safely when an existing v2 row conflicts with the approved tariff', async () => {
+    await seedReferenceData(prisma);
+    const price = await prisma.priceVersion.findUniqueOrThrow({ where: { planCode_version_billingPeriod: { planCode: 'BUSINESS', version: 2, billingPeriod: 'MONTHLY' } } });
+    await prisma.priceVersion.update({ where: { id: price.id }, data: { baseAmountMinor: 9999n } });
+
+    await expect(seedReferenceData(prisma)).rejects.toThrow('conflicts with the approved BUSINESS/MONTHLY tariff');
     await expect(prisma.priceVersion.findUniqueOrThrow({ where: { id: price.id } })).resolves.toMatchObject({ baseAmountMinor: 9999n });
   }, 60000);
 });
