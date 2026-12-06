@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@prisma/client';
@@ -41,7 +42,7 @@ describe('FairScale Phase 9.5 catalog schema', () => {
       ORDER BY plan_code, billing_period, version
     `;
 
-    expect(prices).toHaveLength(16);
+    expect(prices).toHaveLength(24);
     expect(prices).toEqual(expect.arrayContaining([
       expect.objectContaining({ plan_code: 'CONNECT', billing_period: 'MONTHLY', version: 1, currency: 'USD', base_amount_minor: 0n, welcome_amount_minor: 0n, annual_discount_amount_minor: 0n, included_establishments: 1, status: 'ACTIVE' }),
       expect.objectContaining({ plan_code: 'CONNECT', billing_period: 'YEARLY', version: 2, currency: 'USD', base_amount_minor: 0n, welcome_amount_minor: 0n, annual_discount_amount_minor: 0n, included_establishments: 1, status: 'ACTIVE' }),
@@ -75,24 +76,71 @@ describe('FairScale Phase 9.5 catalog schema', () => {
     expect(addons).toEqual([
       { billing_period: 'MONTHLY', amount_minor: 1000n, capacity_units: 1, version: 1 },
       { billing_period: 'MONTHLY', amount_minor: 800n, capacity_units: 1, version: 2 },
+      { billing_period: 'MONTHLY', amount_minor: 800n, capacity_units: 1, version: 3 },
       { billing_period: 'YEARLY', amount_minor: 12000n, capacity_units: 1, version: 1 },
       { billing_period: 'YEARLY', amount_minor: 9600n, capacity_units: 1, version: 2 },
+      { billing_period: 'YEARLY', amount_minor: 9600n, capacity_units: 1, version: 3 },
     ]);
   });
+
+  it('seeds the approved add-on price grid as immutable unpublished drafts with quota mappings', async () => {
+    await seedReferenceData(prisma);
+    const drafts = await prisma.priceVersion.findMany({
+      where: { version: 3 },
+      include: { components: { orderBy: { code: 'asc' } } },
+      orderBy: [{ planCode: 'asc' }, { billingPeriod: 'asc' }],
+    });
+    expect(drafts).toHaveLength(8);
+    expect(drafts.every(({ status, publishedAt }) => status === 'DRAFT' && publishedAt === null)).toBe(true);
+    expect(drafts.filter(({ planCode }) => planCode === 'CONNECT').every(({ components }) => components.length === 0)).toBe(true);
+    for (const draft of drafts.filter(({ planCode }) => planCode !== 'CONNECT')) {
+      const annualFactor = draft.billingPeriod === 'YEARLY' ? 12n : 1n;
+      expect(draft.components).toEqual(expect.arrayContaining([
+        expect.objectContaining({ code: 'MEMBER', kind: 'QUOTA_ADDON', quotaCode: 'MAX_USERS', quotaAmount: 1n, amountMinor: 300n * annualFactor }),
+        expect.objectContaining({ code: 'ESTABLISHMENT', kind: 'QUOTA_ADDON', quotaCode: 'MAX_ESTABLISHMENTS', quotaAmount: 1n, amountMinor: 800n * annualFactor }),
+        expect.objectContaining({ code: 'STORAGE_5GB', kind: 'QUOTA_ADDON', quotaCode: 'MAX_STORAGE_BYTES', quotaAmount: 5_000_000_000n, amountMinor: 500n * annualFactor }),
+        expect.objectContaining({ code: 'COMMERCIAL_DOCUMENTS_1000', kind: 'QUOTA_ADDON', quotaCode: 'MAX_COMMERCIAL_DOCUMENTS_MONTHLY', quotaAmount: 1_000n, amountMinor: 300n * annualFactor }),
+        expect.objectContaining({ code: 'CATALOG_REFERENCES_10000', kind: 'QUOTA_ADDON', quotaCode: 'MAX_CATALOG_REFERENCES', quotaAmount: 10_000n, amountMinor: 500n * annualFactor }),
+      ]));
+    }
+    const apiExtension = await prisma.priceComponent.findMany({ where: { code: { startsWith: 'API_' } } });
+    expect(apiExtension).toHaveLength(0);
+  }, 60000);
+
+  it('enforces quota metadata for new add-on kinds without requiring it on historical price components', async () => {
+    await seedReferenceData(prisma);
+    const pool = createTestPool();
+    try {
+      const price = await prisma.priceVersion.findUniqueOrThrow({ where: { planCode_version_billingPeriod: { planCode: 'BUSINESS', version: 3, billingPeriod: 'MONTHLY' } }, select: { id: true } });
+      const legacy = await pool.query<{ count: number }>("SELECT count(*)::int AS count FROM price_components WHERE quota_code IS NULL AND quota_amount IS NULL");
+      expect(legacy.rows[0]?.count).toBeGreaterThan(0);
+      await expect(pool.query(
+        `INSERT INTO price_components (id, price_version_id, code, kind, currency, amount_minor, capacity_units)
+         VALUES ($1, $2, 'INVALID_QUOTA_ADDON', 'QUOTA_ADDON', 'USD', 100, 1)`,
+        [randomUUID(), price.id],
+      )).rejects.toMatchObject({ code: '23514' });
+    } finally {
+      await pool.end();
+    }
+  }, 60000);
 
   it('seeds USD plan versions matching every FairScale billing period', async () => {
     await seedReferenceData(prisma);
     const planVersions = await prisma.planVersion.findMany({ where: { currency: 'USD' }, select: { planCode: true, version: true, billingPeriod: true }, orderBy: [{ planCode: 'asc' }, { billingPeriod: 'asc' }, { version: 'asc' }] });
-    expect(planVersions).toHaveLength(24);
+    expect(planVersions).toHaveLength(32);
     expect(planVersions).toEqual(expect.arrayContaining([
       { planCode: 'BUSINESS', version: 2, billingPeriod: 'MONTHLY' },
       { planCode: 'BUSINESS', version: 3, billingPeriod: 'YEARLY' },
       { planCode: 'BUSINESS', version: 6, billingPeriod: 'MONTHLY' },
       { planCode: 'BUSINESS', version: 7, billingPeriod: 'YEARLY' },
+      { planCode: 'BUSINESS', version: 8, billingPeriod: 'MONTHLY' },
+      { planCode: 'BUSINESS', version: 9, billingPeriod: 'YEARLY' },
       { planCode: 'ENTERPRISE', version: 2, billingPeriod: 'MONTHLY' },
       { planCode: 'ENTERPRISE', version: 3, billingPeriod: 'YEARLY' },
       { planCode: 'ENTERPRISE', version: 6, billingPeriod: 'MONTHLY' },
       { planCode: 'ENTERPRISE', version: 7, billingPeriod: 'YEARLY' },
+      { planCode: 'ENTERPRISE', version: 8, billingPeriod: 'MONTHLY' },
+      { planCode: 'ENTERPRISE', version: 9, billingPeriod: 'YEARLY' },
     ]));
   });
 
@@ -143,6 +191,21 @@ describe('FairScale Phase 9.5 catalog schema', () => {
       expect.objectContaining({ quotaCode: 'MAX_COMMERCIAL_DOCUMENTS_MONTHLY', periodBasis: 'UTC_CALENDAR_MONTH', limitValue: 15_000n }),
       expect.objectContaining({ quotaCode: 'MAX_STORAGE_BYTES', unit: 'BYTES', limitValue: 20_000_000_000n }),
       expect.objectContaining({ quotaCode: 'MAX_DOCUMENT_FILE_BYTES', unit: 'BYTES', limitValue: 50_000_000n }),
+    ]));
+    const operationsCompleteMonthly = await prisma.planVersion.findUniqueOrThrow({
+      where: { planCode_version: { planCode: 'OPERATIONS', version: 8 } },
+      include: { quotas: true },
+    });
+    const operationsCompleteAnnual = await prisma.planVersion.findUniqueOrThrow({
+      where: { planCode_version: { planCode: 'OPERATIONS', version: 9 } },
+      include: { quotas: true },
+    });
+    expect(operationsCompleteMonthly.status).toBe('DRAFT');
+    expect(operationsCompleteAnnual.status).toBe('DRAFT');
+    expect(operationsCompleteMonthly.quotas).toHaveLength(6);
+    expect(operationsCompleteAnnual.quotas).toEqual(expect.arrayContaining([
+      expect.objectContaining({ quotaCode: 'MAX_STORAGE_BYTES', limitValue: 1_000_000_000n }),
+      expect.objectContaining({ quotaCode: 'MAX_DOCUMENT_FILE_BYTES', limitValue: 10_000_000n }),
     ]));
     const operationsLegacyDraft = await prisma.planVersion.findUniqueOrThrow({
       where: { planCode_version: { planCode: 'OPERATIONS', version: 4 } },
