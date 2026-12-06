@@ -7,6 +7,7 @@ import { createDomainEvent } from '../events/domain-event.factory.js';
 import { createRequestContext, currentEventContext, type EventContext } from '../events/event-context.js';
 import { SubscriptionService } from './subscription.service.js';
 import { isProductCode, type ProductCode } from '../products/product-code.js';
+import { quotaPeriodKey, type QuotaPeriodBasis } from './quota-period.js';
 
 const LEGACY_PRODUCT_CODE = 'MONARQUE_CONNECT' as const;
 
@@ -43,7 +44,7 @@ export interface QuotaReservationResult {
 }
 
 type QuotaMode = 'CAPACITY' | 'PERIODIC';
-type QuotaDefinition = { quotaCode: string; unit: 'COUNT' | 'BYTES'; mode: QuotaMode; limitValue: bigint };
+type QuotaDefinition = { quotaCode: string; unit: 'COUNT' | 'BYTES'; mode: QuotaMode; periodBasis: QuotaPeriodBasis; limitValue: bigint };
 
 @Injectable()
 export class QuotaService {
@@ -63,7 +64,7 @@ export class QuotaService {
     if (productCode === 'MONARQUE_CONNECT' && input.quotaCode === 'MAX_USERS' && plan.planCode !== 'CONNECT' && await this.hasVerifiedFairScaleCustomer(this.prisma, input.organizationId)) return this.unlimitedResult(input);
     const quota = await this.prisma.planVersionQuota.findUnique({ where: { planVersionId_quotaCode: { planVersionId: subscription.planVersionId, quotaCode: input.quotaCode } } });
     if (!quota) throw new ConflictException('Quota is not included in the active plan');
-    const periodKey = this.periodKey(quota.mode, plan.billingPeriod, at);
+    const periodKey = quotaPeriodKey(quota.mode, plan.billingPeriod, at, quota.periodBasis);
     const existing = await this.prisma.quotaReservation.findUnique({ where: { organizationId_productCode_idempotencyKey: { organizationId: input.organizationId, productCode: productCode, idempotencyKey: input.idempotencyKey } } });
     if (existing) {
       if (existing.quotaCode !== input.quotaCode || existing.periodKey !== periodKey || existing.amount !== input.amount) throw new ConflictException('Quota idempotency key was already used with different parameters');
@@ -122,7 +123,7 @@ export class QuotaService {
     if (productCode === 'MONARQUE_CONNECT' && input.quotaCode === 'MAX_USERS' && plan.planCode !== 'CONNECT' && await this.hasVerifiedFairScaleCustomer(tx, input.organizationId)) return this.unlimitedResult(input);
     const quota = await tx.planVersionQuota.findUnique({ where: { planVersionId_quotaCode: { planVersionId: plan.id, quotaCode: input.quotaCode } } });
     if (!quota) throw new ConflictException('Quota is not included in the active plan');
-    const periodKey = this.periodKey(quota.mode, plan.billingPeriod, at);
+    const periodKey = quotaPeriodKey(quota.mode, plan.billingPeriod, at, quota.periodBasis);
     const limit = await this.effectiveLimit(tx, input.organizationId, productCode, input.quotaCode, quota.limitValue, at);
     const existing = await tx.quotaReservation.findUnique({ where: { organizationId_productCode_idempotencyKey: { organizationId: input.organizationId, productCode: productCode, idempotencyKey: input.idempotencyKey } } });
     if (existing) {
@@ -168,7 +169,7 @@ export class QuotaService {
     if (productCode === 'MONARQUE_CONNECT' && input.quotaCode === 'MAX_USERS' && plan.planCode !== 'CONNECT' && await this.hasVerifiedFairScaleCustomer(tx, input.organizationId)) return this.unlimitedResult(input);
     const quota = await tx.planVersionQuota.findUnique({ where: { planVersionId_quotaCode: { planVersionId: plan.id, quotaCode: input.quotaCode } } });
     if (!quota || quota.mode !== 'CAPACITY') throw new ConflictException('Quota is not a capacity quota');
-    const periodKey = this.periodKey(quota.mode, plan.billingPeriod, at);
+    const periodKey = quotaPeriodKey(quota.mode, plan.billingPeriod, at, quota.periodBasis);
     const limit = await this.effectiveLimit(tx, input.organizationId, productCode, input.quotaCode, quota.limitValue, at);
     const existing = await tx.quotaReservation.findUnique({ where: { organizationId_productCode_idempotencyKey: { organizationId: input.organizationId, productCode: productCode, idempotencyKey: input.idempotencyKey } } });
     if (existing) {
@@ -231,15 +232,15 @@ export class QuotaService {
     if (!isProductCode(productCode)) throw new BadRequestException('Product code is invalid');
     const subscription = await this.subscriptions.resolveEffectiveForProduct(organizationId, productCode, at);
     if (!subscription) return [];
-    const plan = await this.prisma.planVersion.findUniqueOrThrow({ where: { productCode_id: { productCode, id: subscription.planVersionId } }, select: { planCode: true, currency: true, billingPeriod: true, quotas: { select: { quotaCode: true, unit: true, mode: true, limitValue: true } } } });
+    const plan = await this.prisma.planVersion.findUniqueOrThrow({ where: { productCode_id: { productCode, id: subscription.planVersionId } }, select: { planCode: true, currency: true, billingPeriod: true, quotas: { select: { quotaCode: true, unit: true, mode: true, periodBasis: true, limitValue: true } } } });
     const fairScalePaid = productCode === 'MONARQUE_CONNECT' && plan.planCode !== 'CONNECT' && await this.hasVerifiedFairScaleCustomer(this.prisma, organizationId);
     const quotas = fairScalePaid ? plan.quotas.filter((quota) => quota.quotaCode !== 'MAX_USERS') : plan.quotas;
-    const periodKeys = [...new Set(quotas.map((quota) => this.periodKey(quota.mode, plan.billingPeriod, at)))];
+    const periodKeys = [...new Set(quotas.map((quota) => quotaPeriodKey(quota.mode, plan.billingPeriod, at, quota.periodBasis)))];
     const limits = await this.effectiveLimits(this.prisma, organizationId, productCode, quotas, at);
     const usages = await this.prisma.organizationQuotaUsage.findMany({ where: { organizationId, productCode: productCode, periodKey: { in: periodKeys } }, select: { quotaCode: true, periodKey: true, usedValue: true, reservedValue: true } });
     const usageByCode = new Map(usages.map((usage) => [`${usage.quotaCode}:${usage.periodKey}`, usage]));
     return quotas.map((quota) => {
-      const periodKey = this.periodKey(quota.mode, plan.billingPeriod, at);
+      const periodKey = quotaPeriodKey(quota.mode, plan.billingPeriod, at, quota.periodBasis);
       const usage = usageByCode.get(`${quota.quotaCode}:${periodKey}`);
       const used = usage?.usedValue ?? 0n;
       const reserved = usage?.reservedValue ?? 0n;
@@ -282,11 +283,6 @@ export class QuotaService {
     if (!/^[A-Z][A-Z0-9_]{1,79}$/.test(input.quotaCode)) throw new BadRequestException('Quota code is invalid');
     if (input.amount <= 0n) throw new BadRequestException('Quota amount must be positive');
     if (!input.idempotencyKey.trim() || input.idempotencyKey.length > 200) throw new BadRequestException('Quota idempotency key is invalid');
-  }
-
-  private periodKey(mode: QuotaMode, billingPeriod: 'MONTHLY' | 'YEARLY', at: Date): string {
-    if (mode === 'CAPACITY') return 'CURRENT';
-    return billingPeriod === 'YEARLY' ? `${at.getUTCFullYear()}` : `${at.getUTCFullYear()}-${String(at.getUTCMonth() + 1).padStart(2, '0')}`;
   }
 
   private async effectiveLimit(client: PrismaService | Prisma.TransactionClient, organizationId: string, productCode: ProductCode, quotaCode: string, baseLimit: bigint, at: Date): Promise<bigint> {

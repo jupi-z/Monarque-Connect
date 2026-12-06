@@ -225,6 +225,11 @@ enum QuotaMode {
   PERIODIC
 }
 
+enum QuotaPeriodBasis {
+  BILLING_PERIOD
+  UTC_CALENDAR_MONTH
+}
+
 enum QuotaReservationStatus {
   HELD
   COMMITTED
@@ -1034,6 +1039,7 @@ model PlanVersionQuota {
   quotaCode     String      @map("quota_code") @db.VarChar(80)
   unit          QuotaUnit
   mode          QuotaMode   @default(PERIODIC)
+  periodBasis   QuotaPeriodBasis @default(BILLING_PERIOD) @map("period_basis")
   limitValue    BigInt      @map("limit_value")
   planVersion   PlanVersion @relation(fields: [planVersionId], references: [id], onDelete: Cascade)
 

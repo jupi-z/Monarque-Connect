@@ -155,6 +155,32 @@ async function seedReferenceDataOnce(prisma: Prisma.TransactionClient): Promise<
       });
     }
   }
+  // Some migration-proof scenarios seed an intentionally historical schema
+  // before applying the latest additive quota metadata migration. Avoid using
+  // the generated Prisma model until its new column exists.
+  const quotaPeriodBasisColumn = await prisma.$queryRaw<Array<{ exists: boolean }>>`
+    SELECT EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'plan_version_quotas' AND column_name = 'period_basis'
+    ) AS exists
+  `;
+  const hasQuotaPeriodBasis = quotaPeriodBasisColumn[0]?.exists === true;
+  const seedPlanQuota = async (planVersionId: string, quotaCode: string, limitValue: number): Promise<void> => {
+    if (hasQuotaPeriodBasis) {
+      await prisma.planVersionQuota.upsert({
+        where: { planVersionId_quotaCode: { planVersionId, quotaCode } },
+        update: {},
+        create: { id: crypto.randomUUID(), planVersionId, quotaCode, unit: 'COUNT', mode: 'CAPACITY', limitValue },
+      });
+      return;
+    }
+
+    await prisma.$executeRaw(Prisma.sql`
+      INSERT INTO "plan_version_quotas" ("id", "plan_version_id", "quota_code", "unit", "mode", "limit_value")
+      VALUES (${crypto.randomUUID()}::uuid, ${planVersionId}::uuid, ${quotaCode}, 'COUNT'::"QuotaUnit", 'CAPACITY'::"QuotaMode", ${BigInt(limitValue)})
+      ON CONFLICT ("plan_version_id", "quota_code") DO NOTHING
+    `);
+  };
   for (const businessType of businessTypes) {
     await prisma.businessType.upsert({
       where: { code: businessType.code },
@@ -264,20 +290,7 @@ async function seedReferenceDataOnce(prisma: Prisma.TransactionClient): Promise<
       ["MAX_USERS", plan.maxUsers],
       ["MAX_ESTABLISHMENTS", plan.maxEstablishments],
     ] as const) {
-      await prisma.planVersionQuota.upsert({
-        where: {
-          planVersionId_quotaCode: { planVersionId: planVersion.id, quotaCode },
-        },
-        update: {},
-        create: {
-          id: crypto.randomUUID(),
-          planVersionId: planVersion.id,
-          quotaCode,
-          unit: "COUNT",
-          mode: "CAPACITY",
-          limitValue,
-        },
-      });
+      await seedPlanQuota(planVersion.id, quotaCode, limitValue);
     }
 
     for (const billingPeriod of ["MONTHLY", "YEARLY"] as const) {
@@ -306,11 +319,7 @@ async function seedReferenceDataOnce(prisma: Prisma.TransactionClient): Promise<
         ["MAX_USERS", plan.maxUsers],
         ["MAX_ESTABLISHMENTS", plan.maxEstablishments],
       ] as const) {
-        await prisma.planVersionQuota.upsert({
-          where: { planVersionId_quotaCode: { planVersionId: fairScalePlanVersion.id, quotaCode } },
-          update: {},
-          create: { id: crypto.randomUUID(), planVersionId: fairScalePlanVersion.id, quotaCode, unit: "COUNT", mode: "CAPACITY", limitValue },
-        });
+        await seedPlanQuota(fairScalePlanVersion.id, quotaCode, limitValue);
       }
     }
 
