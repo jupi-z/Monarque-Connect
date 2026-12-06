@@ -1,4 +1,5 @@
 import { IsDateString, IsEnum, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min } from 'class-validator';
+import { Type } from 'class-transformer';
 
 export enum EconomicCostAllocationScopeDto {
   DIRECT_ORG_PRODUCT = 'DIRECT_ORG_PRODUCT',
@@ -83,6 +84,7 @@ export class EconomicCostRecordsQuery {
   after?: string;
 
   @IsOptional()
+  @Type(() => Number)
   @IsInt()
   @Min(1)
   @Max(100)
