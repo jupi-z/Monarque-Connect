@@ -91,7 +91,7 @@ describe('platform economic usage report', () => {
   });
 
   it('returns tenant-scoped resource measurements and explicitly leaves costs unmeasured', async () => {
-    const server = app.getHttpServer() as Parameters<typeof request>[0];
+    const server = app.getHttpServer() as Server;
     const response = await request(server).get(`/api/v1/platform/economics/organizations/${organizationId}/usage`)
       .query({ from, to }).set('Authorization', `Bearer ${adminToken}`).expect(200);
     const report = bodyOf<{
@@ -116,7 +116,7 @@ describe('platform economic usage report', () => {
   });
 
   it('rejects invalid, reversed, and excessive UTC measurement periods', async () => {
-    const server = app.getHttpServer() as Parameters<typeof request>[0];
+    const server = app.getHttpServer() as Server;
     const base = `/api/v1/platform/economics/organizations/${organizationId}/usage`;
     const auth = { Authorization: `Bearer ${adminToken}` };
     await request(server).get(base).set(auth).query({ from: '2026-12-01T00:00:00+02:00', to }).expect(400);
@@ -125,13 +125,13 @@ describe('platform economic usage report', () => {
   });
 
   it('does not return an empty report for an unknown tenant', async () => {
-    const server = app.getHttpServer() as Parameters<typeof request>[0];
+    const server = app.getHttpServer() as Server;
     await request(server).get(`/api/v1/platform/economics/organizations/${randomUUID()}/usage`)
       .set('Authorization', `Bearer ${adminToken}`).query({ from, to }).expect(404);
   });
 
   it('records provider cost evidence, enforces independent review, deduplicates, and reports only verified direct costs', async () => {
-    const server = app.getHttpServer() as Parameters<typeof request>[0];
+    const server = app.getHttpServer() as Server;
     const base = '/api/v1/platform/economics/cost-records';
     const auth = { Authorization: `Bearer ${adminToken}` };
     const sourceHash = 'b'.repeat(64);
@@ -195,7 +195,7 @@ describe('platform economic usage report', () => {
   });
 
   it('rejects non-platform access and prevents arbitrary allocation of shared costs', async () => {
-    const server = app.getHttpServer() as Parameters<typeof request>[0];
+    const server = app.getHttpServer() as Server;
     const base = '/api/v1/platform/economics/cost-records';
     await request(server).get(base).set('Authorization', `Bearer ${ownerToken}`).expect(403);
     await request(server).post(base).set('Authorization', `Bearer ${ownerToken}`).send({}).expect(403);
