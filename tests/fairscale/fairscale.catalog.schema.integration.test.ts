@@ -96,7 +96,7 @@ describe('FairScale Phase 9.5 catalog schema', () => {
     ]));
   });
 
-  it('seeds versioned catalogue and UTC-month document quotas without changing older plan versions', async () => {
+  it('preserves catalogue quota drafts while adding separate storage quota versions', async () => {
     await seedReferenceData(prisma);
     const operationsMonthly = await prisma.planVersion.findUniqueOrThrow({
       where: { planCode_version: { planCode: 'OPERATIONS', version: 6 } },
@@ -123,6 +123,30 @@ describe('FairScale Phase 9.5 catalog schema', () => {
       expect.objectContaining({ quotaCode: 'MAX_DOCUMENT_FILE_BYTES', unit: 'BYTES', limitValue: 50_000_000n }),
     ]));
     expect(enterpriseAnnual.quotas.some(({ quotaCode }) => quotaCode === 'MAX_USERS' || quotaCode === 'MAX_ESTABLISHMENTS')).toBe(false);
+
+    const operationsLegacyDraft = await prisma.planVersion.findUniqueOrThrow({
+      where: { planCode_version: { planCode: 'OPERATIONS', version: 4 } },
+      include: { quotas: true },
+    });
+    expect(operationsLegacyDraft.status).toBe('DRAFT');
+    expect(operationsLegacyDraft.billingPeriod).toBe('MONTHLY');
+    expect(operationsLegacyDraft.quotas).toEqual(expect.arrayContaining([
+      expect.objectContaining({ quotaCode: 'MAX_CATALOG_REFERENCES', limitValue: 1_000n }),
+      expect.objectContaining({ quotaCode: 'MAX_COMMERCIAL_DOCUMENTS_MONTHLY', periodBasis: 'UTC_CALENDAR_MONTH', limitValue: 500n }),
+    ]));
+    expect(operationsLegacyDraft.quotas.some(({ quotaCode }) => quotaCode === 'MAX_STORAGE_BYTES' || quotaCode === 'MAX_DOCUMENT_FILE_BYTES')).toBe(false);
+
+    const operationsLegacyAnnualDraft = await prisma.planVersion.findUniqueOrThrow({
+      where: { planCode_version: { planCode: 'OPERATIONS', version: 5 } },
+      include: { quotas: true },
+    });
+    expect(operationsLegacyAnnualDraft.status).toBe('DRAFT');
+    expect(operationsLegacyAnnualDraft.billingPeriod).toBe('YEARLY');
+    expect(operationsLegacyAnnualDraft.quotas).toEqual(expect.arrayContaining([
+      expect.objectContaining({ quotaCode: 'MAX_CATALOG_REFERENCES', limitValue: 1_000n }),
+      expect.objectContaining({ quotaCode: 'MAX_COMMERCIAL_DOCUMENTS_MONTHLY', periodBasis: 'UTC_CALENDAR_MONTH', limitValue: 500n }),
+    ]));
+    expect(operationsLegacyAnnualDraft.quotas.some(({ quotaCode }) => quotaCode === 'MAX_STORAGE_BYTES' || quotaCode === 'MAX_DOCUMENT_FILE_BYTES')).toBe(false);
 
     const legacyBusiness = await prisma.planVersion.findUniqueOrThrow({
       where: { planCode_version: { planCode: 'BUSINESS', version: 2 } },

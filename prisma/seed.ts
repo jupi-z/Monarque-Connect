@@ -382,9 +382,13 @@ async function seedReferenceDataOnce(prisma: Prisma.TransactionClient): Promise<
       }
     }
 
-    for (const billingPeriod of ["MONTHLY", "YEARLY"] as const) {
+    for (const { billingPeriod, version, includesStorage } of [
+      { billingPeriod: 'MONTHLY', version: 4, includesStorage: false },
+      { billingPeriod: 'YEARLY', version: 5, includesStorage: false },
+      { billingPeriod: 'MONTHLY', version: 6, includesStorage: true },
+      { billingPeriod: 'YEARLY', version: 7, includesStorage: true },
+    ] as const) {
       const resourcePlan = commercialResourceLimits[plan.code];
-      const version = billingPeriod === 'MONTHLY' ? 6 : 7;
       const resourcePlanVersion = await prisma.planVersion.upsert({
         where: { planCode_version: { planCode: plan.code, version } },
         update: {},
@@ -417,12 +421,14 @@ async function seedReferenceDataOnce(prisma: Prisma.TransactionClient): Promise<
       await seedVersionedQuota(resourcePlanVersion.id, 'MAX_COMMERCIAL_DOCUMENTS_MONTHLY', {
         unit: 'COUNT', mode: 'PERIODIC', periodBasis: 'UTC_CALENDAR_MONTH', limitValue: resourcePlan.commercialDocumentsMonthly,
       });
-      await seedVersionedQuota(resourcePlanVersion.id, 'MAX_STORAGE_BYTES', {
-        unit: 'BYTES', mode: 'CAPACITY', limitValue: resourcePlan.storageBytes,
-      });
-      await seedVersionedQuota(resourcePlanVersion.id, 'MAX_DOCUMENT_FILE_BYTES', {
-        unit: 'BYTES', mode: 'CAPACITY', limitValue: resourcePlan.documentFileBytes,
-      });
+      if (includesStorage) {
+        await seedVersionedQuota(resourcePlanVersion.id, 'MAX_STORAGE_BYTES', {
+          unit: 'BYTES', mode: 'CAPACITY', limitValue: resourcePlan.storageBytes,
+        });
+        await seedVersionedQuota(resourcePlanVersion.id, 'MAX_DOCUMENT_FILE_BYTES', {
+          unit: 'BYTES', mode: 'CAPACITY', limitValue: resourcePlan.documentFileBytes,
+        });
+      }
     }
 
     for (const price of fairScalePriceVersions.filter(({ planCode }) => planCode === plan.code)) {
