@@ -22,6 +22,7 @@ The annual amount is exactly twelve monthly amounts. Version 2 sets the legacy-c
 - New quotes select the effective v2 price and create no promotion reservation or promotion eligibility for these no-discount prices. Existing promotion records and quote snapshots remain unchanged.
 - The platform price-publication operation rejects new discounted versions. Historical price rows are retained for audit and existing terms.
 - Renewal invoices use the version recorded on the subscription term, avoiding a silent repricing when a newer catalog version is published. A future price transition requires an explicit customer-approved change path.
+- Recurring establishment add-ons on existing subscription terms use that term's catalog version as well; legacy add-on prices remain stable, while v2 terms use the approved USD 8 price.
 - The existing pilot checkout guard remains unchanged; this catalog is not permission to charge pilot users.
 
 ## Explicitly not delivered or not activated
@@ -37,7 +38,7 @@ The annual amount is exactly twelve monthly amounts. Version 2 sets the legacy-c
 
 - No Prisma schema change or database migration is required for the additional catalog rows.
 - Existing v1 `PriceVersion`, accepted quotes, subscription terms, invoices, payments, and historical promotion redemptions are preserved.
-- Automated proof required for this PR: exact monthly/annual catalog amounts; no discounts in new monthly and annual quotes; idempotent seeding; no promotion rows on the new quote path; renewal pinned to the term's catalog version; legacy v1 renewal promotion remains unchanged; price publication rejects discounts; Prisma validation, lint, typecheck, OpenAPI/contract checks, PostgreSQL integration/E2E, and GitHub-hosted CI.
+- Automated proof required for this PR: exact monthly/annual catalog amounts; no discounts in new monthly and annual quotes; idempotent seeding and conflict detection; no promotion rows on the new quote path; renewal and add-on pricing pinned to the term's catalog version; legacy v1 renewal promotion and add-on price remain unchanged; price publication rejects discounts; Prisma validation, lint, typecheck, OpenAPI/contract checks, PostgreSQL integration/E2E, and GitHub-hosted CI.
 - Results: `NOT_RUN` until the PR head is tested. Record exact SHA and CI run here after validation; do not infer results from another commit.
 
 ## PSP fee payer decision

@@ -274,7 +274,7 @@ export class BillingLifecycleService {
         const addonCode = state.addonCode;
         const quantity = state.addonQuantity;
         if (!addonCode || quantity === null) throw new ConflictException('Addon change is incomplete');
-        const price = await tx.priceVersion.findFirst({ where: { productCode: LEGACY_PRODUCT_CODE, planCode: term.planCode, billingPeriod: term.billingPeriod, currency: 'USD', status: 'ACTIVE' }, orderBy: { version: 'desc' }, include: { components: true } });
+        const price = await tx.priceVersion.findFirst({ where: { productCode: LEGACY_PRODUCT_CODE, planCode: term.planCode, billingPeriod: term.billingPeriod, currency: 'USD', version: term.catalogVersion }, include: { components: true } });
         const component = price?.components.find((candidate) => candidate.code === addonCode);
         if (quantity > 0 && (!price || !component)) throw new ConflictException('Addon is not available for this plan');
         const targetAddonAmount = quantity > 0 && component ? BigInt(quantity) * component.amountMinor : 0n;

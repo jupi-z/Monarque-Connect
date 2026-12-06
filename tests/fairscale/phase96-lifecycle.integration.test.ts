@@ -162,6 +162,18 @@ describe('FairScale billing lifecycle', () => {
     await expect(prisma.billingSubscriptionTerm.findUniqueOrThrow({ where: { id: fixture.id } })).resolves.toMatchObject({ addonAmountMinor: 2000n, totalAmountMinor: 6500n });
   });
 
+  it('prices establishment add-ons from the subscription term catalog version', async () => {
+    const fixture = await createTerm('scheduled-addon-change-v2', new Date('2026-01-01T00:00:00.000Z'), new Date('2026-02-01T00:00:00.000Z'));
+    await prisma.billingSubscriptionTerm.update({ where: { id: fixture.id }, data: { catalogVersion: 2, baseAmountMinor: 5500n, totalAmountMinor: 5500n } });
+    await prisma.billingScheduledChange.create({ data: { id: crypto.randomUUID(), organizationId: fixture.organizationId, subscriptionTermId: fixture.id, idempotencyKey: 'scheduled-addon-change-v2-1', kind: 'ADDON_CHANGE', status: 'PENDING', effectiveAt: fixture.currentPeriodEnd, targetStateJson: { addonCode: 'ESTABLISHMENT', addonQuantity: 2 } } });
+
+    await expect(lifecycle.renewDueTerms(fixture.currentPeriodEnd, 100, 'TEST')).resolves.toMatchObject({ invoicesIssued: 0, paymentAttemptsCreated: 0 });
+    const invoice = await prisma.billingInvoice.findFirstOrThrow({ where: { subscriptionTermId: fixture.id } });
+    expect(invoice).toMatchObject({ subtotalMinor: 7100n, discountMinor: 0n, totalMinor: 7100n });
+    const addonLine = await prisma.billingInvoiceLine.findFirstOrThrow({ where: { invoiceId: invoice.id, code: 'ADDON' } });
+    expect(addonLine).toMatchObject({ quantity: 2, unitAmountMinor: 800n, totalMinor: 1600n });
+  });
+
   async function createTerm(handle: string, currentPeriodStart: Date, currentPeriodEnd: Date) {
     const organization = await prisma.organization.create({ data: { id: crypto.randomUUID(), businessTypeCode: 'COMMERCE_DISTRIBUTION', name: handle, handle, defaultCurrency: 'EUR' } });
     const customer = await prisma.billingCustomer.create({ data: { id: crypto.randomUUID(), identityKey: `test:${handle}`, displayName: handle, status: 'VERIFIED', verifiedAt: new Date(), organizations: { create: { organizationId: organization.id, role: 'OWNER' } } } });
