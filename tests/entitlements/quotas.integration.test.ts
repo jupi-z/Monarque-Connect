@@ -144,7 +144,7 @@ describe('Organization quota reservations', () => {
       })).resolves.toMatchObject({ usedValue: 1n, reservedValue: 0n, limitValue: 500n });
     } finally {
       await prisma.subscription.update({ where: { id: subscription.id }, data: { planVersionId: currentPlanVersionId } });
-      await prisma.planVersion.update({ where: { id: yearlyOperationsId }, data: { status: 'DRAFT', publishedAt: null } });
+      await prisma.planVersion.update({ where: { id: yearlyOperationsId }, data: { status: 'DRAFT' } });
       await prisma.planVersion.delete({ where: { id: yearlyOperationsId } });
       await prisma.plan.delete({ where: { code: testPlan.code } });
     }
