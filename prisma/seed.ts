@@ -202,9 +202,9 @@ async function seedReferenceDataOnce(prisma: Prisma.TransactionClient): Promise<
   const seedVersionedQuota = async (
     planVersionId: string,
     quotaCode: string,
-    input: { unit: 'COUNT' | 'BYTES'; mode: 'CAPACITY' | 'PERIODIC'; periodBasis?: 'BILLING_PERIOD' | 'UTC_CALENDAR_MONTH' | null; limitValue: number },
+    input: { unit: 'COUNT' | 'BYTES'; mode: 'CAPACITY' | 'PERIODIC'; periodBasis?: 'BILLING_PERIOD' | 'UTC_CALENDAR_MONTH'; limitValue: number },
   ): Promise<void> => {
-    const periodBasis = input.periodBasis === undefined ? 'BILLING_PERIOD' : input.periodBasis;
+    const periodBasis = input.periodBasis ?? 'BILLING_PERIOD';
     if (hasQuotaPeriodBasis) {
       await prisma.planVersionQuota.upsert({
         where: { planVersionId_quotaCode: { planVersionId, quotaCode } },
@@ -418,10 +418,10 @@ async function seedReferenceDataOnce(prisma: Prisma.TransactionClient): Promise<
         unit: 'COUNT', mode: 'PERIODIC', periodBasis: 'UTC_CALENDAR_MONTH', limitValue: resourcePlan.commercialDocumentsMonthly,
       });
       await seedVersionedQuota(resourcePlanVersion.id, 'MAX_STORAGE_BYTES', {
-        unit: 'BYTES', mode: 'CAPACITY', periodBasis: null, limitValue: resourcePlan.storageBytes,
+        unit: 'BYTES', mode: 'CAPACITY', limitValue: resourcePlan.storageBytes,
       });
       await seedVersionedQuota(resourcePlanVersion.id, 'MAX_DOCUMENT_FILE_BYTES', {
-        unit: 'BYTES', mode: 'CAPACITY', periodBasis: null, limitValue: resourcePlan.documentFileBytes,
+        unit: 'BYTES', mode: 'CAPACITY', limitValue: resourcePlan.documentFileBytes,
       });
     }
 

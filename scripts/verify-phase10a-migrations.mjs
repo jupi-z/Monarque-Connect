@@ -169,7 +169,9 @@ async function verifyConnectCommercialResourceQuotas(databaseUrl) {
       if ((isStorage || isFile) && row.unit !== 'BYTES') throw new Error(`Incorrect byte unit for ${row.quota_code} on ${row.plan_code} v${row.version}`);
       if (isCatalog && row.mode !== 'CAPACITY') throw new Error(`Catalog quota on ${row.plan_code} v${row.version} is not a capacity quota`);
       if (isDocuments && (row.mode !== 'PERIODIC' || row.period_basis !== 'UTC_CALENDAR_MONTH')) throw new Error(`Document quota on ${row.plan_code} v${row.version} is not a UTC calendar-month quota`);
-      if ((isStorage || isFile) && (row.mode !== 'CAPACITY' || row.period_basis !== null)) throw new Error(`Storage quota on ${row.plan_code} v${row.version} is not a non-resetting capacity quota`);
+      // Capacity usage is keyed as CURRENT by QuotaService; the schema requires
+      // period_basis even though capacity counters do not reset by that basis.
+      if ((isStorage || isFile) && row.mode !== 'CAPACITY') throw new Error(`Storage quota on ${row.plan_code} v${row.version} is not a non-resetting capacity quota`);
     }
   } finally { await pool.end(); }
 }
