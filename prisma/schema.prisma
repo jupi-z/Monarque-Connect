@@ -109,6 +109,7 @@ enum PriceVersionStatus {
 enum PriceComponentKind {
   BASE_PLAN
   ESTABLISHMENT_ADDON
+  QUOTA_ADDON
 }
 
 enum BillingCustomerStatus {
@@ -1099,6 +1100,8 @@ model PriceComponent {
   priceVersionId String             @map("price_version_id") @db.Uuid
   code           String             @db.VarChar(64)
   kind           PriceComponentKind
+  quotaCode      String?            @map("quota_code") @db.VarChar(80)
+  quotaAmount    BigInt?            @map("quota_amount")
   currency       String             @db.Char(3)
   amountMinor    BigInt             @map("amount_minor")
   capacityUnits  Int                @map("capacity_units")

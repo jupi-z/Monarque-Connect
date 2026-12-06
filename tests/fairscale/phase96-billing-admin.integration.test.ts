@@ -33,7 +33,7 @@ describe('FairScale Billing admin price publication', () => {
     const input = { planCode: 'BUSINESS' as const, billingPeriod: 'MONTHLY' as const, currency: 'USD', baseAmountMinor: 4600, welcomeAmountMinor: 4600, annualDiscountAmountMinor: 0, includedEstablishments: 3, addonAmountMinor: 1100, addonCapacityUnits: 1 };
     const first = await admin.publishPrice(principal, input, 'admin-price-1') as { id: string; version: number; baseAmountMinor: number; addons: Array<{ amountMinor: number }> };
     publishedPriceId = first.id;
-    expect(first).toMatchObject({ version: 3, baseAmountMinor: 4600, addons: [{ amountMinor: 1100 }] });
+    expect(first).toMatchObject({ version: 4, baseAmountMinor: 4600, addons: [{ amountMinor: 1100 }] });
     const predecessor = await prisma.priceVersion.findUniqueOrThrow({ where: { planCode_version_billingPeriod: { planCode: 'BUSINESS', version: 1, billingPeriod: 'MONTHLY' } } });
     expect(predecessor.retiredAt).toBeInstanceOf(Date);
     await expect(admin.publishPrice(principal, input, 'admin-price-1')).resolves.toEqual(first);

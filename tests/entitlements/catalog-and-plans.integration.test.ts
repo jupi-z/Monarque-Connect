@@ -33,7 +33,7 @@ describe("Product entitlements catalog and plan reference data", () => {
 
     await expect(prisma.moduleCatalog.count()).resolves.toBe(22);
     await expect(prisma.plan.count()).resolves.toBe(4);
-    await expect(prisma.planVersion.count()).resolves.toBe(28);
+    await expect(prisma.planVersion.count()).resolves.toBe(36);
     await expect(prisma.planVersionModule.count()).resolves.toBeGreaterThan(0);
 
     const connect = await prisma.planVersion.findUnique({
@@ -60,11 +60,15 @@ describe("Product entitlements catalog and plan reference data", () => {
     const original = await prisma.planVersion.findUniqueOrThrow({
       where: { planCode_version: { planCode: "CONNECT", version: 1 } },
     });
+    const nextVersion = ((await prisma.planVersion.aggregate({
+      where: { planCode: original.planCode },
+      _max: { version: true },
+    }))._max.version ?? original.version) + 1;
 
     await expect(
       prisma.planVersion.update({
         where: { id: original.id },
-        data: { version: 8 },
+        data: { version: nextVersion },
       }),
     ).rejects.toThrow();
 
@@ -73,7 +77,7 @@ describe("Product entitlements catalog and plan reference data", () => {
         data: {
           id: crypto.randomUUID(),
           planCode: original.planCode,
-          version: 8,
+          version: nextVersion,
           status: "DRAFT",
           currency: original.currency,
           billingPeriod: original.billingPeriod,
@@ -81,7 +85,7 @@ describe("Product entitlements catalog and plan reference data", () => {
       }),
     ).resolves.toMatchObject({
       planCode: "CONNECT",
-      version: 8,
+      version: nextVersion,
       status: "DRAFT",
     });
   });
@@ -90,7 +94,7 @@ describe("Product entitlements catalog and plan reference data", () => {
     await expect(
       Promise.all([seedReferenceData(prisma), seedReferenceData(prisma)]),
     ).resolves.toBeDefined();
-    await expect(prisma.planVersion.count()).resolves.toBe(28);
-    await expect(prisma.planVersionModule.count()).resolves.toBe(357);
+    await expect(prisma.planVersion.count()).resolves.toBe(36);
+    await expect(prisma.planVersionModule.count()).resolves.toBe(459);
   });
 });
