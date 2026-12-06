@@ -117,9 +117,29 @@ try {
   const emptyPool = new Pool({ connectionString: databaseUrls.empty });
   try {
     const prices = await emptyPool.query('SELECT COUNT(*)::int AS count FROM price_versions');
+    const approvedPrices = await emptyPool.query(`
+      SELECT plan_code, billing_period, version, currency, base_amount_minor,
+             welcome_amount_minor, annual_discount_amount_minor, included_establishments
+      FROM price_versions
+      WHERE version = 2
+      ORDER BY plan_code, billing_period
+    `);
     const historicalPlans = await emptyPool.query("SELECT COUNT(*)::int AS count FROM plan_versions WHERE currency = 'EUR'");
     const quotes = await emptyPool.query('SELECT COUNT(*)::int AS count FROM billing_quotes');
-    if (Number(prices.rows[0]?.count) !== 8) throw new Error('Phase 9.5 seed did not publish exactly 8 USD price versions');
+    if (Number(prices.rows[0]?.count) !== 16) throw new Error('FairScale seed must preserve 8 historical v1 and add 8 approved v2 price versions');
+    const expectedTariffs = new Map([
+      ['CONNECT:MONTHLY', [0, 1]], ['CONNECT:YEARLY', [0, 1]],
+      ['OPERATIONS:MONTHLY', [2500, 1]], ['OPERATIONS:YEARLY', [30000, 1]],
+      ['BUSINESS:MONTHLY', [5500, 3]], ['BUSINESS:YEARLY', [66000, 3]],
+      ['ENTERPRISE:MONTHLY', [15000, 5]], ['ENTERPRISE:YEARLY', [180000, 5]],
+    ]);
+    if (approvedPrices.rows.length !== expectedTariffs.size) throw new Error('Approved FairScale tariff v2 is incomplete');
+    for (const price of approvedPrices.rows) {
+      const expected = expectedTariffs.get(`${price.plan_code}:${price.billing_period}`);
+      if (!expected || price.currency.trim() !== 'USD' || Number(price.base_amount_minor) !== expected[0] || Number(price.welcome_amount_minor) !== expected[0] || Number(price.annual_discount_amount_minor) !== 0 || price.included_establishments !== expected[1]) {
+        throw new Error(`Approved FairScale tariff v2 is incorrect for ${price.plan_code}/${price.billing_period}`);
+      }
+    }
     if (Number(historicalPlans.rows[0]?.count) !== 4) throw new Error('Phase 9.5 seed changed the historical EUR plan versions');
     if (Number(quotes.rows[0]?.count) !== 0) throw new Error('Phase 9.5 seed inserted operational billing quotes');
   } finally { await emptyPool.end(); }
