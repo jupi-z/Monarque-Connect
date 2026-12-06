@@ -109,6 +109,7 @@ describe('product-scoped commercial catalog capacity', () => {
       if (otherTenant) await prisma.organization.deleteMany({ where: { id: otherTenant.organizationId } });
       await prisma.organization.deleteMany({ where: { id: tenant.organizationId } });
       await prisma.planVersion.updateMany({ where: { id: { in: [connectPlan.versionId, zamurekPlan.versionId] } }, data: { status: 'DRAFT' } });
+      await prisma.planVersion.deleteMany({ where: { id: { in: [connectPlan.versionId, zamurekPlan.versionId] } } });
       await prisma.plan.deleteMany({ where: { code: { in: [connectPlan.code, zamurekPlan.code] } } });
     }
   });
