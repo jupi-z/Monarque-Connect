@@ -78,6 +78,12 @@ async function addCurrentSeedCompatibilityColumns(databaseUrl) {
     await pool.query("ALTER TABLE plan_version_modules ADD COLUMN IF NOT EXISTS product_code VARCHAR(64) NOT NULL DEFAULT 'MONARQUE_CONNECT'");
     await pool.query('ALTER TABLE price_versions ADD COLUMN IF NOT EXISTS idempotency_key VARCHAR(200)');
     await pool.query('CREATE UNIQUE INDEX IF NOT EXISTS price_versions_idempotency_key_key ON price_versions(idempotency_key)');
+    // The current seed now writes the versioned quota-addon catalog, while this
+    // historical proof intentionally stops before the migration that adds it.
+    // Mirror only the additive schema needed by the seed; keep migration history exact.
+    await pool.query('ALTER TYPE "PriceComponentKind" ADD VALUE IF NOT EXISTS \'QUOTA_ADDON\'');
+    await pool.query('ALTER TABLE price_components ADD COLUMN IF NOT EXISTS quota_code VARCHAR(80)');
+    await pool.query('ALTER TABLE price_components ADD COLUMN IF NOT EXISTS quota_amount BIGINT');
   } finally { await pool.end(); }
 }
 

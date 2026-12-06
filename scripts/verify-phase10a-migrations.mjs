@@ -74,6 +74,19 @@ async function seed(databaseUrl) {
     [join(process.cwd(), 'prisma', 'seed.ts')], process.cwd(), databaseUrl);
 }
 
+async function addQuotaAddonSeedCompatibility(databaseUrl) {
+  // The pre-C4 upgrade fixture intentionally stops before the economic-policy
+  // migrations. The current seed still runs against it to preserve historical
+  // fixture behavior, so add only the additive columns/enum required by that seed.
+  // These compatibility additions are not recorded in _prisma_migrations.
+  const pool = new Pool({ connectionString: databaseUrl });
+  try {
+    await pool.query('ALTER TYPE "PriceComponentKind" ADD VALUE IF NOT EXISTS \'QUOTA_ADDON\'');
+    await pool.query('ALTER TABLE price_components ADD COLUMN IF NOT EXISTS quota_code VARCHAR(80)');
+    await pool.query('ALTER TABLE price_components ADD COLUMN IF NOT EXISTS quota_amount BIGINT');
+  } finally { await pool.end(); }
+}
+
 async function appliedNames(databaseUrl) {
   const pool = new Pool({ connectionString: databaseUrl });
   try {
@@ -1160,6 +1173,7 @@ try {
   await writeMigrationSet(preC4MigrationDirectories);
   await migrate(databaseUrls.c4Upgrade);
   assertMigrationSet(await appliedNames(databaseUrls.c4Upgrade), preC4MigrationDirectories, 'C4 pre-migration main schema');
+  await addQuotaAddonSeedCompatibility(databaseUrls.c4Upgrade);
   await seed(databaseUrls.c4Upgrade);
   const legacyLedgerIds = await insertLegacyLedgerFixture(databaseUrls.c4Upgrade);
   const legacyOutboxEventId = await insertLegacyOutboxFixture(databaseUrls.c4Upgrade);
