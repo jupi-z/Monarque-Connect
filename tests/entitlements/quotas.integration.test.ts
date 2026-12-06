@@ -105,6 +105,51 @@ describe('Organization quota reservations', () => {
     await expect(prisma.organizationQuotaUsage.count({ where: { organizationId, quotaCode: MAX_CATALOG_REFERENCES } })).resolves.toBe(0);
   });
 
+  it('enforces versioned resource quotas and uses UTC calendar months for annual document plans', async () => {
+    const testPlanCode = `QUOTA_POLICY_${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`;
+    const testPlan = await prisma.plan.create({ data: { code: testPlanCode, productCode: 'MONARQUE_CONNECT', name: testPlanCode } });
+    const yearlyOperationsId = crypto.randomUUID();
+    await prisma.planVersion.create({ data: { id: yearlyOperationsId, productCode: 'MONARQUE_CONNECT', planCode: testPlan.code, version: 1, status: 'DRAFT', currency: 'USD', billingPeriod: 'YEARLY' } });
+    await prisma.planVersionQuota.createMany({ data: [
+      { id: crypto.randomUUID(), planVersionId: yearlyOperationsId, quotaCode: MAX_CATALOG_REFERENCES, unit: 'COUNT', mode: 'CAPACITY', limitValue: 1_000n },
+      { id: crypto.randomUUID(), planVersionId: yearlyOperationsId, quotaCode: MAX_COMMERCIAL_DOCUMENTS_MONTHLY, unit: 'COUNT', mode: 'PERIODIC', periodBasis: 'UTC_CALENDAR_MONTH', limitValue: 500n },
+    ] });
+    const subscription = await prisma.subscription.findFirstOrThrow({ where: { organizationId, productCode: 'MONARQUE_CONNECT', status: 'ACTIVE' }, select: { id: true } });
+    const currentPlanVersionId = (await prisma.subscription.findUniqueOrThrow({ where: { id: subscription.id }, select: { planVersionId: true } })).planVersionId;
+    await prisma.planVersion.update({ where: { id: yearlyOperationsId }, data: { status: 'ACTIVE', publishedAt: new Date('2026-12-06T00:00:00.000Z') } });
+
+    try {
+      await prisma.subscription.update({ where: { id: subscription.id }, data: { planVersionId: yearlyOperationsId } });
+      const at = new Date('2026-12-31T23:59:59.000Z');
+      const configured = await quotas.list(organizationId, at);
+      expect(configured).toEqual(expect.arrayContaining([
+        expect.objectContaining({ quotaCode: MAX_CATALOG_REFERENCES, mode: 'CAPACITY', limit: '1000', periodKey: 'CURRENT' }),
+        expect.objectContaining({ quotaCode: MAX_COMMERCIAL_DOCUMENTS_MONTHLY, mode: 'PERIODIC', limit: '500', periodKey: '2026-12' }),
+      ]));
+
+      const reservation = await prisma.$transaction((tx) => quotas.reserveIfConfiguredForProduct(tx, 'MONARQUE_CONNECT', {
+        organizationId, quotaCode: MAX_COMMERCIAL_DOCUMENTS_MONTHLY, amount: 1n,
+        idempotencyKey: 'quota-policy-doc-december', at,
+      }, 'PERIODIC', 'COUNT', 'UTC_CALENDAR_MONTH'));
+      expect(reservation).toMatchObject({ status: 'HELD', limit: 500n, periodKey: '2026-12' });
+      if (!reservation) throw new Error('Expected the configured document quota to reserve capacity');
+      await quotas.commitForProduct(reservation.id, 'MONARQUE_CONNECT');
+
+      await expect(prisma.$transaction((tx) => quotas.reserveIfConfiguredForProduct(tx, 'MONARQUE_CONNECT', {
+        organizationId, quotaCode: MAX_COMMERCIAL_DOCUMENTS_MONTHLY, amount: 500n,
+        idempotencyKey: 'quota-policy-doc-over-limit', at,
+      }, 'PERIODIC', 'COUNT', 'UTC_CALENDAR_MONTH'))).rejects.toThrow('Quota capacity exceeded');
+      await expect(prisma.organizationQuotaUsage.findUnique({
+        where: { organizationId_productCode_quotaCode_periodKey: { organizationId, productCode: 'MONARQUE_CONNECT', quotaCode: MAX_COMMERCIAL_DOCUMENTS_MONTHLY, periodKey: '2026-12' } },
+      })).resolves.toMatchObject({ usedValue: 1n, reservedValue: 0n, limitValue: 500n });
+    } finally {
+      await prisma.subscription.update({ where: { id: subscription.id }, data: { planVersionId: currentPlanVersionId } });
+      await prisma.planVersion.update({ where: { id: yearlyOperationsId }, data: { status: 'DRAFT' } });
+      await prisma.planVersion.delete({ where: { id: yearlyOperationsId } });
+      await prisma.plan.delete({ where: { code: testPlan.code } });
+    }
+  });
+
   it('enforces a configured product capacity atomically and releases it on deactivation', async () => {
     const subscription = await prisma.subscription.findFirstOrThrow({ where: { organizationId, productCode: 'MONARQUE_CONNECT', status: 'ACTIVE' }, select: { id: true, planVersionId: true } });
     const testPlanCode = `QUOTA_CAPACITY_${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`;
