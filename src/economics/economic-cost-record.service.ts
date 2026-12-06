@@ -140,7 +140,7 @@ export class EconomicCostRecordService {
       where.periodStart = { gte: new Date(query.from) };
       where.periodEnd = { lte: new Date(query.to) };
     }
-    if (query.status) where.status = query.status as EconomicCostStatus;
+    if (query.status) where.status = query.status;
     const records = await this.prisma.economicCostRecord.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 100 });
     return { records: records.map((record) => this.serialize(record)), limit: 100 };
   }
