@@ -78,6 +78,11 @@ describe('product-scoped commercial catalog capacity', () => {
       await expect(usage(prisma, tenant.organizationId, 'ZAMUREK')).resolves.toMatchObject({ usedValue: 1n, limitValue: 1n });
       await expect(usage(prisma, tenant.organizationId, 'MONARQUE_CONNECT')).resolves.toMatchObject({ usedValue: 1n, limitValue: 1n });
 
+      await request(server).patch(`${ROOT}/organizations/${tenant.organizationId}/catalog/offers/${first.id}`)
+        .set('Authorization', `Bearer ${tenant.token}`).set('Idempotency-Key', `catalog-capacity-free-slot-${randomUUID()}`)
+        .send({ expectedVersion: first.version, status: 'INACTIVE' }).expect(200);
+      await expect(usage(prisma, tenant.organizationId, 'MONARQUE_CONNECT')).resolves.toMatchObject({ usedValue: 0n, limitValue: 1n });
+
       const thirdItem = await createItem(server, tenant);
       const fourthItem = await createItem(server, tenant);
       const concurrent = await Promise.all([
@@ -87,11 +92,6 @@ describe('product-scoped commercial catalog capacity', () => {
       expect(concurrent.map((response) => response.status).sort()).toEqual([201, 409]);
       await expect(usage(prisma, tenant.organizationId, 'MONARQUE_CONNECT')).resolves.toMatchObject({ usedValue: 1n, limitValue: 1n });
       await expect(prisma.commercialOffer.count({ where: { organizationId: tenant.organizationId, productCode: 'MONARQUE_CONNECT' } })).resolves.toBe(2);
-
-      await request(server).patch(`${ROOT}/organizations/${tenant.organizationId}/catalog/offers/${first.id}`)
-        .set('Authorization', `Bearer ${tenant.token}`).set('Idempotency-Key', `catalog-capacity-inactive-${randomUUID()}`)
-        .send({ expectedVersion: first.version, status: 'INACTIVE' }).expect(200);
-      await expect(usage(prisma, tenant.organizationId, 'MONARQUE_CONNECT')).resolves.toMatchObject({ usedValue: 0n, limitValue: 1n });
 
       const winnerResponse = concurrent.find((response) => response.status === 201);
       if (!winnerResponse) throw new Error('Expected one capacity-limited offer to be created');
