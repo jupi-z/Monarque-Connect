@@ -98,4 +98,3 @@ describe("Product entitlements catalog and plan reference data", () => {
     await expect(prisma.planVersionModule.count()).resolves.toBe(357);
   });
 });
-

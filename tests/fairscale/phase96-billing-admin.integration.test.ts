@@ -69,4 +69,3 @@ describe('FairScale Billing admin price publication', () => {
     await prisma.billingCustomer.deleteMany({ where: { id: { in: [first.id, second.id] } } });
   });
 });
-
