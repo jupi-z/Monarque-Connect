@@ -1,6 +1,6 @@
 # Connect commercial tariff v2 — implementation evidence
 
-**Status:** IN_PROGRESS pending CI and review.
+**Status:** IMPLEMENTED and TESTED in PR #293; merged to `main` at `384de47141e26ea68278443eb3f03c7b63b71ebc`.
 
 **Scope:** Monarque Connect FairScale tariff only.
 **No live billing activation, provider configuration, deployment, or historical repricing is included.**
@@ -39,8 +39,10 @@ The annual amount is exactly twelve monthly amounts. Version 2 sets the legacy-c
 
 - No Prisma schema change or database migration is required for the additional catalog rows.
 - Existing v1 `PriceVersion`, accepted quotes, subscription terms, invoices, payments, and historical promotion redemptions are preserved.
-- Automated proof required for this PR: exact monthly/annual catalog amounts; no discounts in new monthly and annual quotes; idempotent seeding and conflict detection; no promotion rows on the new quote path; renewal and add-on pricing pinned to the term's catalog version; legacy v1 renewal promotion and add-on price remain unchanged; price publication rejects discounts; Prisma validation, lint, typecheck, OpenAPI/contract checks, PostgreSQL integration/E2E, and GitHub-hosted CI.
-- Results: `NOT_RUN` until the PR head is tested. Record exact SHA and CI run here after validation; do not infer results from another commit.
+- Automated coverage includes exact monthly/annual catalog amounts; no discounts in new monthly and annual quotes; idempotent seeding and conflict detection; no promotion rows on the new quote path; renewal and add-on pricing pinned to the term's catalog version; legacy v1 renewal promotion and add-on price remain unchanged; and rejection of discounted price publication.
+- PR-head CI: GitHub-hosted Backend CI run [#971](https://github.com/jupi-z/Monarque-Connect/actions/runs/47637633640) succeeded on `78a2a59833adf415816173af3a2028cbf4b617d3`.
+- Post-merge CI: GitHub-hosted Backend CI run [#972](https://github.com/jupi-z/Monarque-Connect/actions/runs/47638668470) succeeded on merge commit `384de47141e26ea68278443eb3f03c7b63b71ebc`.
+- The shared CI validation completed on both SHAs, including repository-configured Prisma, lint, typecheck, contract, PostgreSQL, integration/E2E, and production-build checks. No local test execution is claimed.
 
 ## PSP fee payer decision
 
