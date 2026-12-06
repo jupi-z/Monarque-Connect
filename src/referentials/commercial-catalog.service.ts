@@ -8,6 +8,7 @@ import { createDomainEvent } from '../events/domain-event.factory.js';
 import { createRequestContext, currentEventContext } from '../events/event-context.js';
 import { PrismaOutboxWriter } from '../events/prisma-outbox.writer.js';
 import { isProductCode } from '../products/product-code.js';
+import { MAX_CATALOG_REFERENCES, QuotaService } from '../entitlements/quota.service.js';
 import type { CatalogIdempotencyKey, CommercialOfferListQuery, CreateCommercialOfferDto, CreateItemVariantDto, UpdateCommercialOfferDto } from './commercial-catalog.dto.js';
 
 type Cursor = { createdAt: string; id: string };
@@ -15,7 +16,7 @@ type CommandReceipt = { resourceType: string; resourceId: string; payloadHash: s
 
 @Injectable()
 export class CommercialCatalogService {
-  constructor(private readonly prisma: PrismaService, private readonly authorization: AuthorizationService, private readonly outbox: PrismaOutboxWriter) {}
+  constructor(private readonly prisma: PrismaService, private readonly authorization: AuthorizationService, private readonly outbox: PrismaOutboxWriter, private readonly quotas: QuotaService) {}
 
   async listOffers(principal: AuthPrincipal, organizationId: string, query: CommercialOfferListQuery): Promise<unknown> {
     const context = await this.authorization.requireModuleForProduct(principal, organizationId, query.productCode, 'CATALOG', 'catalog:read');
@@ -79,6 +80,14 @@ export class CommercialCatalogService {
           if (!variant) throw new NotFoundException('Item variant not found');
         }
         const id = randomUUID();
+        await this.quotas.consumeCapacityIfConfiguredForProduct(tx, data.productCode, {
+          organizationId,
+          quotaCode: MAX_CATALOG_REFERENCES,
+          amount: 1n,
+          idempotencyKey: `catalog-offer:${id}:active:v1`,
+          resourceType: 'CommercialOffer',
+          resourceId: id,
+        });
         const offer = await tx.commercialOffer.create({ data: { id, organizationId, ...data }, select: this.offerSelect });
         await this.createReceipt(tx, organizationId, principal.userId, 'COMMERCIAL_OFFER_CREATE', key, hash, 'CommercialOffer', id);
         await this.recordMutation(tx, txContext, principal, organizationId, id, 'CATALOG_OFFER_CREATED', 'catalog.offer.created', { productCode: data.productCode, itemId: data.itemId, variantId: data.variantId, establishmentId: data.establishmentId });
@@ -153,6 +162,17 @@ export class CommercialCatalogService {
             if (!activeVariant) throw new ConflictException('An offer cannot be activated while its variant is inactive');
           }
         }
+        const nextVersion = input.expectedVersion + 1;
+        if (current.status !== 'ACTIVE' && input.status === 'ACTIVE') {
+          await this.quotas.consumeCapacityIfConfiguredForProduct(tx, productCode, {
+            organizationId,
+            quotaCode: MAX_CATALOG_REFERENCES,
+            amount: 1n,
+            idempotencyKey: `catalog-offer:${offerId}:active:v${nextVersion}`,
+            resourceType: 'CommercialOffer',
+            resourceId: offerId,
+          });
+        }
         const updated = await tx.commercialOffer.updateMany({
           where: { id: offerId, organizationId, productCode, version: input.expectedVersion },
           data: {
@@ -164,6 +184,17 @@ export class CommercialCatalogService {
           },
         });
         if (updated.count !== 1) throw new ConflictException('Commercial offer version changed');
+        if (current.status === 'ACTIVE' && input.status === 'INACTIVE') {
+          await this.quotas.releaseCapacityIfConfiguredForProduct(tx, productCode, {
+            organizationId,
+            quotaCode: MAX_CATALOG_REFERENCES,
+            amount: 1n,
+            idempotencyKey: `catalog-offer:${offerId}:inactive:v${nextVersion}`,
+            resourceType: 'CommercialOffer',
+            resourceId: offerId,
+            direction: 'DECREASE',
+          });
+        }
         const offer = await tx.commercialOffer.findFirstOrThrow({ where: { id: offerId, organizationId }, select: this.offerSelect });
         await this.createReceipt(tx, organizationId, principal.userId, 'COMMERCIAL_OFFER_UPDATE', key, hash, 'CommercialOffer', offerId);
         const action: AuditAction = input.status !== undefined && input.status !== current.status ? 'CATALOG_OFFER_STATUS_CHANGED' : 'CATALOG_OFFER_UPDATED';

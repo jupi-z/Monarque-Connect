@@ -10,6 +10,7 @@ import { isProductCode, type ProductCode } from '../products/product-code.js';
 import { quotaPeriodKey, type QuotaPeriodBasis } from './quota-period.js';
 
 const LEGACY_PRODUCT_CODE = 'MONARQUE_CONNECT' as const;
+export const MAX_CATALOG_REFERENCES = 'MAX_CATALOG_REFERENCES';
 
 export interface ReserveQuotaInput {
   organizationId: string;
@@ -151,6 +152,37 @@ export class QuotaService {
     const context = currentEventContext() ?? createRequestContext();
     await this.recordMutation(tx, 'QUOTA_COMMITTED', 'quota.committed', reservation, context, { resourceType: input.resourceType, resourceId: input.resourceId });
     return this.result(reservation);
+  }
+
+  /** Applies an optional capacity quota only when the effective plan explicitly defines it.
+   * Existing plan versions without this row retain their current behavior until a future
+   * commercial version is deliberately configured with the quota.
+   */
+  async consumeCapacityIfConfiguredForProduct(tx: Prisma.TransactionClient, productCode: ProductCode, input: ConsumeQuotaInput): Promise<QuotaReservationResult | null> {
+    if (!isProductCode(productCode)) throw new BadRequestException('Product code is invalid');
+    this.assertInput(input);
+    if (!input.resourceType.trim() || !input.resourceId.trim()) throw new BadRequestException('Quota resource is invalid');
+    const at = input.at ?? new Date();
+    const subscription = await this.subscriptions.resolveEffectiveForProduct(input.organizationId, productCode, at, tx);
+    if (!subscription) return null;
+    const quota = await tx.planVersionQuota.findUnique({ where: { planVersionId_quotaCode: { planVersionId: subscription.planVersionId, quotaCode: input.quotaCode } }, select: { mode: true } });
+    if (!quota) return null;
+    if (quota.mode !== 'CAPACITY') throw new ConflictException('Configured resource quota must use capacity mode');
+    return this.consumeForProduct(tx, productCode, { ...input, at });
+  }
+
+  async releaseCapacityIfConfiguredForProduct(tx: Prisma.TransactionClient, productCode: ProductCode, input: ReconcileCapacityInput): Promise<QuotaReservationResult | null> {
+    if (!isProductCode(productCode)) throw new BadRequestException('Product code is invalid');
+    if (input.direction !== 'DECREASE') throw new BadRequestException('Capacity release requires DECREASE direction');
+    this.assertInput(input);
+    if (!input.resourceType.trim() || !input.resourceId.trim()) throw new BadRequestException('Quota resource is invalid');
+    const at = input.at ?? new Date();
+    const subscription = await this.subscriptions.resolveEffectiveForProduct(input.organizationId, productCode, at, tx);
+    if (!subscription) return null;
+    const quota = await tx.planVersionQuota.findUnique({ where: { planVersionId_quotaCode: { planVersionId: subscription.planVersionId, quotaCode: input.quotaCode } }, select: { mode: true } });
+    if (!quota) return null;
+    if (quota.mode !== 'CAPACITY') throw new ConflictException('Configured resource quota must use capacity mode');
+    return this.reconcileCapacityForProduct(tx, productCode, { ...input, at });
   }
 
   async reconcileCapacity(tx: Prisma.TransactionClient, input: ReconcileCapacityInput): Promise<QuotaReservationResult> {

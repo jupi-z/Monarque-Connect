@@ -83,6 +83,7 @@ Ce dossier constitue la source de vérité fonctionnelle, architecturale et opé
 | `ADR_CONNECT_COMMERCIAL_POLICY_2026-12-05.md` | Décision acceptée : nouvelle politique commerciale Connect et gates FinOps |
 | `153_CONNECT_COMMERCIAL_POLICY_EXECUTION_BASELINE.md` | Audit de l’implémentation et séquencement des lots commerciaux |
 | `154_QUOTA_PERIOD_BASIS.md` | Contrat de période des quotas, compatibilité et migration additive |
+| `155_CONNECT_CATALOG_REFERENCE_CAPACITY.md` | Définition et activation contrôlée du quota de références commerciales catalogue |
 | `90_PHASE_9_5_FAIRSCALE_CORE_EXECUTION_SPEC.md` | Phase 9.5 : prix et capacités |
 | `91_PHASE_9_6_FAIRSCALE_BILLING_EXECUTION_SPEC.md` | Phase 9.6 : cycle commercial et paiements |
 | `92_FAIRSCALE_V1_ACCEPTANCE_MATRIX.md` | Tests de conformité et critères de clôture FairScale |
