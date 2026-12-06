@@ -4353,6 +4353,34 @@ paths:
       responses:
         "200": { description: Entitlement override applied }
 
+  /platform/economics/organizations/{organizationId}/usage:
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - name: from
+        in: query
+        required: true
+        description: Inclusive UTC timestamp in RFC 3339 format.
+        schema: { type: string, format: date-time, pattern: "Z$" }
+      - name: to
+        in: query
+        required: true
+        description: Exclusive UTC timestamp in RFC 3339 format; range may not exceed 366 days.
+        schema: { type: string, format: date-time, pattern: "Z$" }
+    get:
+      tags: [Platform]
+      operationId: getPlatformOrganizationEconomicUsage
+      description: Read-only resource usage report for platform administrators. Shared organization capacity is reported separately from product-scoped usage. Provider costs and contribution margin are explicitly NOT_MEASURED until verified cost sources exist.
+      responses:
+        "200":
+          description: Aggregated usage measurements without member, document, or customer personal data
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EconomicUsageReport" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   /platform/organizations/{organizationId}/pilot-access:
     parameters:
       - $ref: "#/components/parameters/OrganizationId"
@@ -6263,6 +6291,74 @@ components:
         limits:
           type: object
           additionalProperties: true
+    EconomicUsageReport:
+      type: object
+      additionalProperties: false
+      required: [schemaVersion, organizationId, measuredAt, period, sharedOrganizationResources, byProduct, providerCosts, contributionMargin, unmeasuredResources]
+      properties:
+        schemaVersion: { type: integer, const: 1 }
+        organizationId: { type: string, format: uuid }
+        measuredAt: { type: string, format: date-time }
+        period:
+          type: object
+          additionalProperties: false
+          required: [from, toExclusive]
+          properties:
+            from: { type: string, format: date-time }
+            toExclusive: { type: string, format: date-time }
+        sharedOrganizationResources:
+          type: object
+          additionalProperties: false
+          required: [attribution, activeMembers, activeEstablishments, activeCanonicalItems, activeVariants]
+          properties:
+            attribution: { type: string, const: ORGANIZATION_SHARED }
+            activeMembers: { type: integer, minimum: 0 }
+            activeEstablishments: { type: integer, minimum: 0 }
+            activeCanonicalItems: { type: integer, minimum: 0 }
+            activeVariants: { type: integer, minimum: 0 }
+        byProduct:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [productCode, currentAvailableDocumentStorage, availableDocumentsCreatedInPeriod, commercialDocumentsRenderedInPeriod, activeOffers]
+            properties:
+              productCode: { type: string, minLength: 1, maxLength: 64 }
+              currentAvailableDocumentStorage:
+                type: object
+                additionalProperties: false
+                required: [objectCount, bytes, unit]
+                properties:
+                  objectCount: { type: integer, minimum: 0 }
+                  bytes: { type: string, pattern: "^[0-9]+$" }
+                  unit: { type: string, const: BYTE_SI }
+              availableDocumentsCreatedInPeriod:
+                type: object
+                additionalProperties: false
+                required: [objectCount, bytes, unit]
+                properties:
+                  objectCount: { type: integer, minimum: 0 }
+                  bytes: { type: string, pattern: "^[0-9]+$" }
+                  unit: { type: string, const: BYTE_SI }
+              commercialDocumentsRenderedInPeriod: { type: integer, minimum: 0 }
+              activeOffers: { type: integer, minimum: 0 }
+        providerCosts:
+          type: object
+          additionalProperties: false
+          required: [status, reason]
+          properties:
+            status: { type: string, const: NOT_MEASURED }
+            reason: { type: string }
+        contributionMargin:
+          type: object
+          additionalProperties: false
+          required: [status, reason]
+          properties:
+            status: { type: string, const: NOT_MEASURED }
+            reason: { type: string }
+        unmeasuredResources:
+          type: array
+          items: { type: string }
     PilotAccessReasonRequest:
       type: object
       additionalProperties: false
