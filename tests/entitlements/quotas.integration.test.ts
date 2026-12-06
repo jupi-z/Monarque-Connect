@@ -5,7 +5,7 @@ import { createTestPool } from '../events/test-database.js';
 import { seedReferenceData } from '../../prisma/seed.js';
 import { PrismaOutboxWriter } from '../../src/events/prisma-outbox.writer.js';
 import { SubscriptionService } from '../../src/entitlements/subscription.service.js';
-import { QuotaService } from '../../src/entitlements/quota.service.js';
+import { MAX_CATALOG_REFERENCES, QuotaService } from '../../src/entitlements/quota.service.js';
 
 describe('Organization quota reservations', () => {
   const connectionString = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL ?? 'postgresql://postgres:postgres@localhost:5432/monarque_connect_test';
@@ -96,6 +96,58 @@ describe('Organization quota reservations', () => {
 
     await expect(quotas.reserve({ organizationId, quotaCode: 'MAX_USERS', amount: 1n, at: new Date('2026-11-15T00:00:00.000Z'), idempotencyKey: 'capacity-november' })).rejects.toThrow('Quota capacity exceeded');
     await expect(prisma.organizationQuotaUsage.findUnique({ where: { organizationId_productCode_quotaCode_periodKey: { productCode: 'MONARQUE_CONNECT', organizationId, quotaCode: 'MAX_USERS', periodKey: 'CURRENT' } } })).resolves.toMatchObject({ usedValue: 5n, reservedValue: 0n });
+  });
+
+  it('keeps unconfigured resource capacity quotas inert for existing plan versions', async () => {
+    await expect(prisma.$transaction((tx) => quotas.consumeCapacityIfConfiguredForProduct(tx, 'MONARQUE_CONNECT', {
+      organizationId, quotaCode: MAX_CATALOG_REFERENCES, amount: 1n, idempotencyKey: 'catalog-unconfigured-v1', resourceType: 'CommercialOffer', resourceId: crypto.randomUUID(),
+    }))).resolves.toBeNull();
+    await expect(prisma.organizationQuotaUsage.count({ where: { organizationId, quotaCode: MAX_CATALOG_REFERENCES } })).resolves.toBe(0);
+  });
+
+  it('enforces a configured product capacity atomically and releases it on deactivation', async () => {
+    const subscription = await prisma.subscription.findFirstOrThrow({ where: { organizationId, productCode: 'MONARQUE_CONNECT', status: 'ACTIVE' }, select: { id: true, planVersionId: true } });
+    const testPlanCode = `QUOTA_CAPACITY_${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`;
+    const testPlan = await prisma.plan.create({ data: { code: testPlanCode, productCode: 'MONARQUE_CONNECT', name: testPlanCode } });
+    const testPlanVersionId = crypto.randomUUID();
+    await prisma.planVersion.create({ data: { id: testPlanVersionId, productCode: 'MONARQUE_CONNECT', planCode: testPlan.code, version: 1, status: 'DRAFT', currency: 'USD', billingPeriod: 'MONTHLY' } });
+    await prisma.planVersionQuota.create({ data: { id: crypto.randomUUID(), planVersionId: testPlanVersionId, quotaCode: MAX_CATALOG_REFERENCES, unit: 'COUNT', mode: 'CAPACITY', limitValue: 1n } });
+    await prisma.planVersion.update({ where: { id: testPlanVersionId }, data: { status: 'ACTIVE', publishedAt: new Date() } });
+    await prisma.subscription.update({ where: { id: subscription.id }, data: { planVersionId: testPlanVersionId } });
+    try {
+      const firstResourceId = crypto.randomUUID();
+      const firstInput = { organizationId, quotaCode: MAX_CATALOG_REFERENCES, amount: 1n, idempotencyKey: 'catalog-offer-first-active-v1', resourceType: 'CommercialOffer', resourceId: firstResourceId };
+      const first = await prisma.$transaction((tx) => quotas.consumeCapacityIfConfiguredForProduct(tx, 'MONARQUE_CONNECT', firstInput));
+      const replay = await prisma.$transaction((tx) => quotas.consumeCapacityIfConfiguredForProduct(tx, 'MONARQUE_CONNECT', firstInput));
+      expect(first).toMatchObject({ status: 'COMMITTED', limit: 1n });
+      expect(replay?.id).toBe(first?.id);
+
+      await prisma.$transaction((tx) => quotas.releaseCapacityIfConfiguredForProduct(tx, 'MONARQUE_CONNECT', {
+        organizationId, quotaCode: MAX_CATALOG_REFERENCES, amount: 1n, idempotencyKey: 'catalog-offer-first-inactive-v2', resourceType: 'CommercialOffer', resourceId: firstResourceId, direction: 'DECREASE',
+      }));
+
+      const concurrentInputs = [1, 2].map((index) => ({ organizationId, quotaCode: MAX_CATALOG_REFERENCES, amount: 1n, idempotencyKey: `catalog-offer-concurrent-${index}`, resourceType: 'CommercialOffer', resourceId: crypto.randomUUID() }));
+      const concurrent = await Promise.allSettled(concurrentInputs.map((input) => prisma.$transaction((tx) => quotas.consumeCapacityIfConfiguredForProduct(tx, 'MONARQUE_CONNECT', input))));
+      expect(concurrent.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+      expect(concurrent.filter((result) => result.status === 'rejected')).toHaveLength(1);
+      const winningIndex = concurrent.findIndex((result) => result.status === 'fulfilled');
+      const winner = concurrentInputs[winningIndex];
+      if (!winner) throw new Error('Expected one concurrent quota reservation to succeed');
+      await prisma.$transaction((tx) => quotas.releaseCapacityIfConfiguredForProduct(tx, 'MONARQUE_CONNECT', {
+        ...winner, idempotencyKey: `${winner.idempotencyKey}:inactive`, direction: 'DECREASE',
+      }));
+
+      const next = await prisma.$transaction((tx) => quotas.consumeCapacityIfConfiguredForProduct(tx, 'MONARQUE_CONNECT', {
+        organizationId, quotaCode: MAX_CATALOG_REFERENCES, amount: 1n, idempotencyKey: 'catalog-offer-next-active-v1', resourceType: 'CommercialOffer', resourceId: crypto.randomUUID(),
+      }));
+      expect(next).toMatchObject({ status: 'COMMITTED', limit: 1n });
+      await expect(prisma.organizationQuotaUsage.findUnique({ where: { organizationId_productCode_quotaCode_periodKey: { organizationId, productCode: 'MONARQUE_CONNECT', quotaCode: MAX_CATALOG_REFERENCES, periodKey: 'CURRENT' } } })).resolves.toMatchObject({ usedValue: 1n, reservedValue: 0n, limitValue: 1n });
+    } finally {
+      await prisma.subscription.update({ where: { id: subscription.id }, data: { planVersionId: subscription.planVersionId } });
+      await prisma.planVersion.update({ where: { id: testPlanVersionId }, data: { status: 'DRAFT' } });
+      await prisma.planVersion.delete({ where: { id: testPlanVersionId } });
+      await prisma.plan.delete({ where: { code: testPlan.code } });
+    }
   });
 
   it('does not apply a commercial MAX_USERS limit to paid FairScale plans', async () => {
