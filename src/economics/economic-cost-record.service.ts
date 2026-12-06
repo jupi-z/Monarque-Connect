@@ -14,6 +14,50 @@ const MAX_PERIOD_MS = 366 * 24 * 60 * 60 * 1000;
 export class EconomicCostRecordService {
   constructor(private readonly prisma: PrismaService, private readonly outbox: PrismaOutboxWriter) {}
 
+  async summary(fromText: string, toText: string) {
+    this.validatePeriod(fromText, toText);
+    const from = new Date(fromText);
+    const to = new Date(toText);
+    const containedPeriod = { periodStart: { gte: from }, periodEnd: { lte: to } };
+    const intersectingPeriod: Prisma.EconomicCostRecordWhereInput = {
+      periodStart: { lt: to },
+      periodEnd: { gt: from },
+    };
+    const [verifiedGroups, pendingReviewRecordCount, rejectedRecordCount, intersectingRecordCount, fullyContainedRecordCount] = await Promise.all([
+      this.prisma.economicCostRecord.groupBy({
+        by: ['allocationScope', 'currency'],
+        where: { ...containedPeriod, status: EconomicCostStatus.VERIFIED },
+        _count: { _all: true },
+        _sum: { amount: true },
+        orderBy: [{ allocationScope: 'asc' }, { currency: 'asc' }],
+      }),
+      this.prisma.economicCostRecord.count({ where: { ...containedPeriod, status: EconomicCostStatus.PENDING_REVIEW } }),
+      this.prisma.economicCostRecord.count({ where: { ...containedPeriod, status: EconomicCostStatus.REJECTED } }),
+      this.prisma.economicCostRecord.count({ where: intersectingPeriod }),
+      this.prisma.economicCostRecord.count({ where: containedPeriod }),
+    ]);
+
+    return {
+      schemaVersion: 1,
+      measuredAt: new Date().toISOString(),
+      period: { from: from.toISOString(), toExclusive: to.toISOString() },
+      coverage: 'MANUALLY_ENTERED_EVIDENCE_ONLY',
+      verifiedCostsByScopeAndCurrency: verifiedGroups.map((group) => ({
+        allocationScope: group.allocationScope,
+        currency: group.currency.trim(),
+        amount: (group._sum.amount ?? new Prisma.Decimal(0)).toFixed(6),
+        recordCount: group._count._all,
+      })),
+      pendingReviewRecordCount,
+      rejectedRecordCount,
+      excludedPartialPeriodRecordCount: intersectingRecordCount - fullyContainedRecordCount,
+      contributionMargin: {
+        status: 'NOT_MEASURED',
+        reason: 'Provider billing evidence is manually entered and may be incomplete; revenue and complete variable costs are not both measured.',
+      },
+    };
+  }
+
   async record(principal: AuthPrincipal, input: RecordEconomicCostDto, rawIdempotencyKey?: string) {
     const idempotencyKey = this.requireIdempotencyKey(rawIdempotencyKey);
     this.rejectControlCharacters(input.evidenceReference, 'Evidence reference');

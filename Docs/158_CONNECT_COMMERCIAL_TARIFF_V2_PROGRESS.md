@@ -100,6 +100,12 @@ bundle hashes.
 
 This is a technical pilot deployment, not commercial activation. The live
 flags remain `PILOT_FREE_MODE=true`, provider `DISABLED`, and live billing
-`false`; v4–v7 quota versions remain drafts. No PSP, checkout, paid plan,
+`false`; v4–v9 quota versions remain drafts. No PSP, checkout, paid plan,
 overage, extension purchase, or MYM accounting was activated. No full
 authenticated business-flow acceptance or cost/profitability proof is claimed.
+
+## Cost coverage visibility — 2026-12-07
+
+An additive platform-admin read endpoint, `GET /api/v1/platform/economics/cost-summary`, is being delivered to make the existing manually entered cost evidence easier to review across a period. It groups independently verified records by allocation scope and currency; it never adds different currencies together, allocates shared costs, or includes pending/rejected records in verified totals. It reports pending and rejected record counts and excludes records whose evidence period only partially intersects the requested window. It explicitly leaves contribution margin `NOT_MEASURED`. This endpoint is a review aid, not a provider billing feed, proof of evidence completeness, automatic resource-cost attribution, or profitability measurement. No billing activation or PSP configuration is involved.
+
+Local validation on a disposable PostgreSQL 17 database: all 89 migrations applied; the focused economic usage E2E suite passed 8/8; OpenAPI validation and contract suite passed 10/10; Prisma schema validation passed; lint and typecheck passed. GitHub-hosted PR and post-merge runs remain required before this increment is accepted.
