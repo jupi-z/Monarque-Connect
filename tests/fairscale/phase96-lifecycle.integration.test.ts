@@ -65,6 +65,16 @@ describe('FairScale billing lifecycle', () => {
     await expect(prisma.billingPromotionEligibility.findFirstOrThrow({ where: { billingCustomerId: fixture.billingCustomerId, promotionCode: 'WELCOME_MONTHLY15' } })).resolves.toMatchObject({ monthlyPaidCount: 3 });
   });
 
+  it('keeps a newly priced term pinned to its no-discount catalog version at renewal', async () => {
+    const fixture = await createTerm('renewal-approved-tariff-v2', new Date('2026-01-01T00:00:00.000Z'), new Date('2026-01-01T00:00:00.000Z'));
+    await prisma.billingSubscriptionTerm.update({ where: { id: fixture.id }, data: { catalogVersion: 2, baseAmountMinor: 5500n, totalAmountMinor: 5500n } });
+
+    await expect(lifecycle.renewDueTerms(fixture.currentPeriodEnd, 100, 'TEST')).resolves.toMatchObject({ invoicesIssued: 1, paymentAttemptsCreated: 1 });
+    const invoice = await prisma.billingInvoice.findFirstOrThrow({ where: { subscriptionTermId: fixture.id } });
+    expect(invoice).toMatchObject({ subtotalMinor: 5500n, discountMinor: 0n, totalMinor: 5500n });
+    await expect(prisma.billingPromotionRedemption.count({ where: { billingCustomerId: fixture.billingCustomerId, billingInvoiceId: invoice.id } })).resolves.toBe(0);
+  });
+
   it('rebuilds renewal addon charges from active addon quantities', async () => {
     const fixture = await createTerm('renewal-addons', new Date('2026-01-01T00:00:00.000Z'), new Date('2026-02-01T00:00:00.000Z'));
     await prisma.billingSubscriptionAddon.create({ data: { id: crypto.randomUUID(), subscriptionTermId: fixture.id, organizationId: fixture.organizationId, code: 'ESTABLISHMENT', status: 'ACTIVE', quantity: 2, billingPeriod: 'MONTHLY', currency: 'USD', unitAmountMinor: 1000n, startsAt: new Date('2026-01-01T00:00:00.000Z') } });
