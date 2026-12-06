@@ -263,6 +263,35 @@ describe('Effective organization entitlements', () => {
     expect(connectQuotas).toEqual(expect.arrayContaining([expect.objectContaining({ quotaCode: 'MAX_USERS', used: '0', reserved: '1' })]));
   });
 
+  it('uses the highest active product capacity once for shared members and establishments under concurrency', async () => {
+    const connectVersion = await prisma.planVersion.findUniqueOrThrow({ where: { planCode_version: { planCode: 'CONNECT', version: 1 } } });
+    await subscriptions.create({ organizationId, planVersionId: connectVersion.id, startsAt: at });
+
+    const planCode = `ZAMUREK_SHARED_${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+    await prisma.plan.create({ data: { code: planCode, name: 'ZAMUREK shared capacity test', productCode: 'ZAMUREK' } });
+    const zamurekVersion = await prisma.planVersion.create({ data: { id: crypto.randomUUID(), productCode: 'ZAMUREK', planCode, version: 1, status: 'ACTIVE', currency: 'USD', billingPeriod: 'MONTHLY' } });
+    await prisma.planVersionQuota.createMany({ data: [
+      { id: crypto.randomUUID(), planVersionId: zamurekVersion.id, quotaCode: 'MAX_USERS', unit: 'COUNT', mode: 'CAPACITY', limitValue: 7n },
+      { id: crypto.randomUUID(), planVersionId: zamurekVersion.id, quotaCode: 'MAX_ESTABLISHMENTS', unit: 'COUNT', mode: 'CAPACITY', limitValue: 3n },
+    ] });
+    await subscriptions.createForProduct('ZAMUREK', { organizationId, planVersionId: zamurekVersion.id, startsAt: at });
+
+    await prisma.establishment.create({ data: { id: crypto.randomUUID(), organizationId, code: 'SHARED-PRIMARY', name: 'Shared primary', type: 'HEAD_OFFICE', isPrimary: true } });
+    await expect(prisma.$transaction((tx) => quotas.assertSharedCapacity(tx, { organizationId, quotaCode: 'MAX_USERS', additional: 1n, at })))
+      .resolves.toMatchObject({ used: 0n, limit: 7n });
+
+    await Promise.all(['SHARED-SECOND', 'SHARED-THIRD'].map((code) => prisma.$transaction(async (tx) => {
+      await quotas.assertSharedCapacity(tx, { organizationId, quotaCode: 'MAX_ESTABLISHMENTS', additional: 1n, at });
+      await tx.establishment.create({ data: { id: crypto.randomUUID(), organizationId, code, name: code, type: 'BRANCH' } });
+    })));
+
+    await expect(prisma.$transaction((tx) => quotas.assertSharedCapacity(tx, { organizationId, quotaCode: 'MAX_ESTABLISHMENTS', additional: 1n, at })))
+      .rejects.toThrow('Shared organization capacity exceeded');
+    const connectUsage = await quotas.listForProduct('MONARQUE_CONNECT', organizationId, at);
+    expect(connectUsage).toEqual(expect.arrayContaining([expect.objectContaining({ quotaCode: 'MAX_ESTABLISHMENTS', used: '3', limit: '3', reserved: '0' })]));
+    await expect(prisma.establishment.count({ where: { organizationId, status: 'ACTIVE' } })).resolves.toBe(3);
+  });
+
   it('does not apply an implicit grace period to a new product and rejects inactive products', async () => {
     const { version } = await createZamurekFeaturePlan();
     const end = new Date(at.getTime() + 1000);

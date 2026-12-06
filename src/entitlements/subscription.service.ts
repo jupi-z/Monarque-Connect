@@ -48,6 +48,7 @@ export class SubscriptionService {
   async createInTransaction(tx: Prisma.TransactionClient, input: CreateSubscriptionInput, context = currentEventContext() ?? createRequestContext()): Promise<{ id: string; status: LifecycleStatus; startsAt: Date; endsAt: Date | null }> {
     const status = input.status ?? 'ACTIVE';
     const id = randomUUID();
+    await tx.$queryRaw(Prisma.sql`SELECT id FROM organizations WHERE id = ${input.organizationId}::uuid FOR UPDATE`);
     const [organization, planVersion] = await Promise.all([
       tx.organization.findUnique({ where: { id: input.organizationId }, select: { id: true, status: true } }),
       tx.planVersion.findUnique({ where: { id: input.planVersionId }, select: { id: true, productCode: true, status: true, planCode: true, version: true } }),
@@ -99,6 +100,8 @@ export class SubscriptionService {
     this.assertProductCode(productCode);
     this.assertDateWindow(input.startsAt, input.endsAt);
     if (productCode === LEGACY_PRODUCT_CODE) return this.createInTransaction(tx, input, context);
+
+    await tx.$queryRaw(Prisma.sql`SELECT id FROM organizations WHERE id = ${input.organizationId}::uuid FOR UPDATE`);
 
     const [organization, product, planVersion] = await Promise.all([
       tx.organization.findUnique({ where: { id: input.organizationId }, select: { id: true, status: true } }),
@@ -160,6 +163,9 @@ export class SubscriptionService {
     this.assertProductCode(productCode);
     if (!reason.trim()) throw new BadRequestException('Transition reason is required');
     if (Number.isNaN(effectiveAt.getTime())) throw new BadRequestException('Transition date must be valid');
+    const initial = await tx.subscription.findFirst({ where: { id, productCode }, select: { organizationId: true } });
+    if (!initial) throw new NotFoundException();
+    await tx.$queryRaw(Prisma.sql`SELECT id FROM organizations WHERE id = ${initial.organizationId}::uuid FOR UPDATE`);
     const current = await tx.subscription.findFirst({ where: { id, productCode }, select: { id: true, organizationId: true, status: true, endsAt: true, canceledAt: true } });
     if (!current) throw new NotFoundException();
     if (current.status === nextStatus) return current;

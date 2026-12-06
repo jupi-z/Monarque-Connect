@@ -182,6 +182,7 @@ export class BillingLifecycleService {
     return this.prisma.$transaction(async (tx) => {
       const invoice = await tx.billingInvoice.findFirst({ where: { id: invoiceId, subscriptionTerm: { productCode: LEGACY_PRODUCT_CODE } }, include: { subscriptionTerm: { include: { subscription: true } } } });
       if (!invoice || invoice.status !== 'OPEN') return null;
+      await tx.$queryRaw(Prisma.sql`SELECT id FROM organizations WHERE id = ${invoice.subscriptionTerm.organizationId}::uuid FOR UPDATE`);
       await tx.$queryRaw(Prisma.sql`SELECT id FROM billing_subscription_terms WHERE id = ${invoice.subscriptionTermId}::uuid FOR UPDATE`);
       const term = await tx.billingSubscriptionTerm.findUniqueOrThrow({ where: { id: invoice.subscriptionTermId }, include: { subscription: true } });
       const next = at.getTime() - invoice.dueAt.getTime() >= dunningGraceMs ? 'SUSPENDED' : 'PAST_DUE';
@@ -201,8 +202,9 @@ export class BillingLifecycleService {
   private async applyOneScheduledChange(changeId: string, at: Date, provider?: 'TEST'): Promise<boolean> {
     const eventContext = currentEventContext() ?? createRequestContext();
     return this.prisma.$transaction(async (tx) => {
-      const change = await tx.billingScheduledChange.findFirst({ where: { id: changeId, subscriptionTerm: { productCode: LEGACY_PRODUCT_CODE } } });
+      const change = await tx.billingScheduledChange.findFirst({ where: { id: changeId, subscriptionTerm: { productCode: LEGACY_PRODUCT_CODE } }, include: { subscriptionTerm: { select: { organizationId: true } } } });
       if (!change || change.status !== 'PENDING') return false;
+      await tx.$queryRaw(Prisma.sql`SELECT id FROM organizations WHERE id = ${change.subscriptionTerm.organizationId}::uuid FOR UPDATE`);
       await tx.$queryRaw(Prisma.sql`SELECT id FROM billing_subscription_terms WHERE id = ${change.subscriptionTermId}::uuid FOR UPDATE`);
       const term = await tx.billingSubscriptionTerm.findFirst({ where: { id: change.subscriptionTermId, productCode: LEGACY_PRODUCT_CODE }, include: { subscription: true } });
       if (!term || term.status === 'CANCELED' || term.status === 'EXPIRED') return false;
