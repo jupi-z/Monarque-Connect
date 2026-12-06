@@ -95,6 +95,6 @@ describe("Product entitlements catalog and plan reference data", () => {
       Promise.all([seedReferenceData(prisma), seedReferenceData(prisma)]),
     ).resolves.toBeDefined();
     await expect(prisma.planVersion.count()).resolves.toBe(36);
-    await expect(prisma.planVersionModule.count()).resolves.toBe(357);
+    await expect(prisma.planVersionModule.count()).resolves.toBe(459);
   });
 });
