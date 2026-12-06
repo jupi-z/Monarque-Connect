@@ -295,9 +295,10 @@ export class DocumentService {
   }
   private async releaseDocumentStorage(input: { resourceId: string; organizationId: string; storageKey: string | null; byteSize: bigint; productCode: ProductCode; revokedAt: Date | null }): Promise<void> {
     if (!input.storageKey) return;
+    const storageKey = input.storageKey;
     await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "organizations" WHERE "id" = ${input.organizationId}::uuid FOR UPDATE`;
-      const reservation = await this.findDocumentStorageReservation(tx, input.organizationId, input.productCode, input.storageKey);
+      const reservation = await this.findDocumentStorageReservation(tx, input.organizationId, input.productCode, storageKey);
       if (reservation?.status === 'HELD') {
         await this.quotas.releaseForProductInTransaction(tx, reservation.id, input.productCode);
         return;
