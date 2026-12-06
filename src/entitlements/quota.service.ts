@@ -11,6 +11,7 @@ import { quotaPeriodKey, type QuotaPeriodBasis } from './quota-period.js';
 
 const LEGACY_PRODUCT_CODE = 'MONARQUE_CONNECT' as const;
 export const MAX_CATALOG_REFERENCES = 'MAX_CATALOG_REFERENCES';
+export const MAX_COMMERCIAL_DOCUMENTS_MONTHLY = 'MAX_COMMERCIAL_DOCUMENTS_MONTHLY';
 
 export interface ReserveQuotaInput {
   organizationId: string;
@@ -171,6 +172,56 @@ export class QuotaService {
     return this.consumeForProduct(tx, productCode, { ...input, at });
   }
 
+  /** Reserves an optional quota in the caller's transaction, without activating it for plans that omit it. */
+  async reserveIfConfiguredForProduct(
+    tx: Prisma.TransactionClient,
+    productCode: ProductCode,
+    input: ReserveQuotaInput,
+    expectedMode: 'CAPACITY' | 'PERIODIC',
+    expectedUnit?: 'COUNT' | 'BYTES',
+    expectedPeriodBasis?: QuotaPeriodBasis,
+  ): Promise<QuotaReservationResult | null> {
+    if (!isProductCode(productCode)) throw new BadRequestException('Product code is invalid');
+    this.assertInput(input);
+    const at = input.at ?? new Date();
+    const subscription = await this.subscriptions.resolveEffectiveForProduct(input.organizationId, productCode, at, tx);
+    if (!subscription) return null;
+    const plan = await tx.planVersion.findUniqueOrThrow({ where: { productCode_id: { productCode, id: subscription.planVersionId } }, select: { id: true, billingPeriod: true, planCode: true, currency: true } });
+    if (productCode === 'MONARQUE_CONNECT' && input.quotaCode === 'MAX_USERS' && plan.planCode !== 'CONNECT' && await this.hasVerifiedFairScaleCustomer(tx, input.organizationId)) return this.unlimitedResult(input);
+    const quota = await tx.planVersionQuota.findUnique({ where: { planVersionId_quotaCode: { planVersionId: plan.id, quotaCode: input.quotaCode } } });
+    if (!quota) return null;
+    if (quota.mode !== expectedMode || (expectedUnit && quota.unit !== expectedUnit) || (expectedPeriodBasis && quota.periodBasis !== expectedPeriodBasis)) {
+      throw new ConflictException('Configured quota has incompatible mode, unit or period basis');
+    }
+    const periodKey = quotaPeriodKey(quota.mode, plan.billingPeriod, at, quota.periodBasis);
+    const existing = await tx.quotaReservation.findUnique({ where: { organizationId_productCode_idempotencyKey: { organizationId: input.organizationId, productCode, idempotencyKey: input.idempotencyKey } } });
+    if (existing) {
+      if (existing.quotaCode !== input.quotaCode || existing.periodKey !== periodKey || existing.amount !== input.amount) throw new ConflictException('Quota idempotency key was already used with different parameters');
+      return this.result(existing);
+    }
+    const limit = await this.effectiveLimit(tx, input.organizationId, productCode, input.quotaCode, quota.limitValue, at);
+    const usageId = randomUUID();
+    await tx.$executeRaw(Prisma.sql`
+      INSERT INTO "organization_quota_usages" ("id", "organization_id", "product_code", "quota_code", "period_key", "limit_value")
+      VALUES (${usageId}::uuid, ${input.organizationId}::uuid, ${productCode}, ${input.quotaCode}, ${periodKey}, ${limit})
+      ON CONFLICT ("organization_id", "product_code", "quota_code", "period_key") DO NOTHING
+    `);
+    await tx.$executeRaw(Prisma.sql`
+      UPDATE "organization_quota_usages" SET "limit_value" = ${limit}, "updated_at" = CURRENT_TIMESTAMP
+      WHERE "organization_id" = ${input.organizationId}::uuid AND "product_code" = ${productCode} AND "quota_code" = ${input.quotaCode} AND "period_key" = ${periodKey}
+    `);
+    const changed = await tx.$executeRaw(Prisma.sql`
+      UPDATE "organization_quota_usages" SET "reserved_value" = "reserved_value" + ${input.amount}, "updated_at" = CURRENT_TIMESTAMP
+      WHERE "organization_id" = ${input.organizationId}::uuid AND "product_code" = ${productCode} AND "quota_code" = ${input.quotaCode} AND "period_key" = ${periodKey}
+        AND "used_value" + "reserved_value" + ${input.amount} <= "limit_value"
+    `);
+    if (changed !== 1) throw new ConflictException('Quota capacity exceeded');
+    const reservation = await tx.quotaReservation.create({ data: { id: randomUUID(), organizationId: input.organizationId, productCode, quotaCode: input.quotaCode, periodKey, amount: input.amount, limitValue: limit, status: 'HELD', idempotencyKey: input.idempotencyKey } });
+    const context = currentEventContext() ?? createRequestContext();
+    await this.recordMutation(tx, 'QUOTA_RESERVED', 'quota.reserved', reservation, context, { amount: input.amount.toString() });
+    return this.result(reservation);
+  }
+
   async releaseCapacityIfConfiguredForProduct(tx: Prisma.TransactionClient, productCode: ProductCode, input: ReconcileCapacityInput): Promise<QuotaReservationResult | null> {
     if (!isProductCode(productCode)) throw new BadRequestException('Product code is invalid');
     if (input.direction !== 'DECREASE') throw new BadRequestException('Capacity release requires DECREASE direction');
@@ -239,12 +290,20 @@ export class QuotaService {
     return this.finish(id, 'COMMITTED', productCode);
   }
 
+  commitForProductInTransaction(tx: Prisma.TransactionClient, id: string, productCode: ProductCode): Promise<QuotaReservationResult> {
+    return this.finishInTransaction(tx, id, 'COMMITTED', productCode);
+  }
+
   async release(id: string): Promise<QuotaReservationResult> {
     return this.releaseForProduct(id, LEGACY_PRODUCT_CODE);
   }
 
   async releaseForProduct(id: string, productCode: ProductCode): Promise<QuotaReservationResult> {
     return this.finish(id, 'RELEASED', productCode);
+  }
+
+  releaseForProductInTransaction(tx: Prisma.TransactionClient, id: string, productCode: ProductCode): Promise<QuotaReservationResult> {
+    return this.finishInTransaction(tx, id, 'RELEASED', productCode);
   }
 
   async list(organizationId: string, at = new Date()): Promise<Array<{ quotaCode: string; unit: string; mode: QuotaMode; limit: string; used: string; reserved: string; available: string; periodKey: string }>> {
@@ -283,22 +342,25 @@ export class QuotaService {
 
   private async finish(id: string, nextStatus: 'COMMITTED' | 'RELEASED', productCode: ProductCode): Promise<QuotaReservationResult> {
     if (!isProductCode(productCode)) throw new BadRequestException('Product code is invalid');
+    return this.prisma.$transaction((tx) => this.finishInTransaction(tx, id, nextStatus, productCode));
+  }
+
+  private async finishInTransaction(tx: Prisma.TransactionClient, id: string, nextStatus: 'COMMITTED' | 'RELEASED', productCode: ProductCode): Promise<QuotaReservationResult> {
+    if (!isProductCode(productCode)) throw new BadRequestException('Product code is invalid');
     const context = currentEventContext() ?? createRequestContext();
-    return this.prisma.$transaction(async (tx) => {
-      const reservation = await tx.quotaReservation.findFirst({ where: { id, productCode: productCode } });
-      if (!reservation) throw new NotFoundException();
-      if (reservation.status === nextStatus) return this.result(reservation);
-      if (reservation.status !== 'HELD') throw new ConflictException(`Quota reservation is already ${reservation.status.toLowerCase()}`);
-      const changed = nextStatus === 'COMMITTED'
-        ? await tx.$executeRaw(Prisma.sql`UPDATE "organization_quota_usages" SET "reserved_value" = "reserved_value" - ${reservation.amount}, "used_value" = "used_value" + ${reservation.amount}, "updated_at" = CURRENT_TIMESTAMP WHERE "organization_id" = ${reservation.organizationId}::uuid AND "product_code" = ${reservation.productCode} AND "quota_code" = ${reservation.quotaCode} AND "period_key" = ${reservation.periodKey} AND "reserved_value" >= ${reservation.amount}`)
-        : await tx.$executeRaw(Prisma.sql`UPDATE "organization_quota_usages" SET "reserved_value" = "reserved_value" - ${reservation.amount}, "updated_at" = CURRENT_TIMESTAMP WHERE "organization_id" = ${reservation.organizationId}::uuid AND "product_code" = ${reservation.productCode} AND "quota_code" = ${reservation.quotaCode} AND "period_key" = ${reservation.periodKey} AND "reserved_value" >= ${reservation.amount}`);
-      if (changed !== 1) throw new ConflictException('Quota reservation state is inconsistent');
-      const updated = await tx.quotaReservation.update({ where: { id, productCode: productCode }, data: { status: nextStatus } });
-      const action = nextStatus === 'COMMITTED' ? 'QUOTA_COMMITTED' : 'QUOTA_RELEASED';
-      const eventType = nextStatus === 'COMMITTED' ? 'quota.committed' : 'quota.released';
-      await this.recordMutation(tx, action, eventType, updated, context, {});
-      return this.result(updated);
-    });
+    const reservation = await tx.quotaReservation.findFirst({ where: { id, productCode } });
+    if (!reservation) throw new NotFoundException();
+    if (reservation.status === nextStatus) return this.result(reservation);
+    if (reservation.status !== 'HELD') throw new ConflictException(`Quota reservation is already ${reservation.status.toLowerCase()}`);
+    const changed = nextStatus === 'COMMITTED'
+      ? await tx.$executeRaw(Prisma.sql`UPDATE "organization_quota_usages" SET "reserved_value" = "reserved_value" - ${reservation.amount}, "used_value" = "used_value" + ${reservation.amount}, "updated_at" = CURRENT_TIMESTAMP WHERE "organization_id" = ${reservation.organizationId}::uuid AND "product_code" = ${reservation.productCode} AND "quota_code" = ${reservation.quotaCode} AND "period_key" = ${reservation.periodKey} AND "reserved_value" >= ${reservation.amount}`)
+      : await tx.$executeRaw(Prisma.sql`UPDATE "organization_quota_usages" SET "reserved_value" = "reserved_value" - ${reservation.amount}, "updated_at" = CURRENT_TIMESTAMP WHERE "organization_id" = ${reservation.organizationId}::uuid AND "product_code" = ${reservation.productCode} AND "quota_code" = ${reservation.quotaCode} AND "period_key" = ${reservation.periodKey} AND "reserved_value" >= ${reservation.amount}`);
+    if (changed !== 1) throw new ConflictException('Quota reservation state is inconsistent');
+    const updated = await tx.quotaReservation.update({ where: { id, productCode }, data: { status: nextStatus } });
+    const action = nextStatus === 'COMMITTED' ? 'QUOTA_COMMITTED' : 'QUOTA_RELEASED';
+    const eventType = nextStatus === 'COMMITTED' ? 'quota.committed' : 'quota.released';
+    await this.recordMutation(tx, action, eventType, updated, context, {});
+    return this.result(updated);
   }
 
   private async recordMutation(tx: Prisma.TransactionClient, action: 'QUOTA_RESERVED' | 'QUOTA_COMMITTED' | 'QUOTA_RELEASED', eventType: string, reservation: { id: string; organizationId: string; productCode: string; quotaCode: string; periodKey: string; amount: bigint }, context: EventContext, extra: Record<string, string>): Promise<void> {
