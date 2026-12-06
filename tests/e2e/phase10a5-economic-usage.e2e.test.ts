@@ -44,7 +44,7 @@ describe('platform economic usage report', () => {
     prisma = app.get(PrismaService);
     await seedReferenceData(prisma);
 
-    const server = app.getHttpServer() as Parameters<typeof request>[0];
+    const server = app.getHttpServer();
     const admin = await registerAndLogin(server, `economic-admin-${randomUUID()}@example.test`);
     adminToken = admin.token;
     const adminUserId = (await prisma.user.findUniqueOrThrow({ where: { normalizedEmail: admin.email }, select: { id: true } })).id;
@@ -141,7 +141,8 @@ describe('platform economic usage report', () => {
       organizationId: costOrganizationId, productCode: 'MONARQUE_CONNECT', evidenceSha256: evidenceHash,
       evidenceReference: 'vault-record/economic-test-001',
     }).expect(201));
-    expect(record).toMatchObject({ amount: '125.340000', currency: 'USD', status: 'PENDING_REVIEW', createdByUserId: expect.any(String) });
+    expect(record).toMatchObject({ amount: '125.340000', currency: 'USD', status: 'PENDING_REVIEW' });
+    expect(typeof record.createdByUserId).toBe('string');
     await request(server).post(`${base}/${record.id}/review`).set({ ...auth, 'Idempotency-Key': 'cost-review-self' }).send({ decision: 'VERIFIED', reason: 'Self review must be refused' }).expect(409);
     const replay = bodyOf<{ id: string }>(await request(server).post(base).set({ ...auth, 'Idempotency-Key': 'cost-record-create-1' }).send({
       providerCode: 'HOSTING_PROVIDER', sourceKeySha256: sourceHash, periodStart: from, periodEnd: to,
@@ -169,7 +170,7 @@ describe('platform economic usage report', () => {
 
     const list = bodyOf<{ records: Array<{ id: string; status: string }> }>(await request(server).get(base).set(auth).query({ from, to, status: 'VERIFIED' }).expect(200));
     expect(list.records.some((entry) => entry.id === record.id && entry.status === 'VERIFIED')).toBe(true);
-    const report = bodyOf<{ providerCosts: { status: string; verifiedDirectCosts: Array<{ productCode: string | null; currency: string; amount: string }> }; contributionMargin: { status: string } }>(
+    const report = bodyOf<{ providerCosts: { status: string; verifiedDirectCosts: Array<{ productCode: string; currency: string; amount: string }> }; contributionMargin: { status: string } }>(
       await request(server).get(`/api/v1/platform/economics/organizations/${costOrganizationId}/usage`).set(auth).query({ from, to }).expect(200),
     );
     expect(report.providerCosts.status).toBe('PARTIALLY_MEASURED');
@@ -179,6 +180,17 @@ describe('platform economic usage report', () => {
     expect(await prisma.outboxEvent.count({ where: { aggregateType: 'EconomicCostRecord', aggregateId: record.id } })).toBe(2);
     await expect(prisma.economicCostRecord.update({ where: { id: record.id }, data: { amount: '1.000000' } })).rejects.toThrow();
     await expect(prisma.economicCostRecord.delete({ where: { id: record.id } })).rejects.toThrow();
+
+    const rejected = bodyOf<{ id: string }>(await request(server).post(base).set({ ...auth, 'Idempotency-Key': 'cost-record-reject' }).send({
+      providerCode: 'HOSTING_PROVIDER', sourceKeySha256: 'f'.repeat(64), periodStart: from, periodEnd: to,
+      amount: '-2.000000', currency: 'CDF', allocationScope: 'DIRECT_ORG_PRODUCT',
+      organizationId: costOrganizationId, productCode: 'MONARQUE_CONNECT', evidenceSha256: '9'.repeat(64),
+      evidenceReference: 'vault-record/economic-test-rejected',
+    }).expect(201));
+    const rejectedResult = bodyOf<{ status: string }>(await request(server).post(`${base}/${rejected.id}/review`)
+      .set({ Authorization: `Bearer ${reviewerToken}`, 'Idempotency-Key': 'cost-review-reject' })
+      .send({ decision: 'REJECTED', reason: 'Evidence does not support this line' }).expect(200));
+    expect(rejectedResult.status).toBe('REJECTED');
   });
 
   it('rejects non-platform access and prevents arbitrary allocation of shared costs', async () => {

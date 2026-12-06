@@ -4369,7 +4369,7 @@ paths:
     get:
       tags: [Platform]
       operationId: getPlatformOrganizationEconomicUsage
-      description: Read-only resource usage report for platform administrators. Shared organization capacity is reported separately from product-scoped usage. Provider costs and contribution margin are explicitly NOT_MEASURED until verified cost sources exist.
+      description: Read-only resource usage report for platform administrators. Shared organization capacity is reported separately from product-scoped usage. Provider costs are NOT_MEASURED or PARTIALLY_MEASURED only for independently verified direct records; coverage is incomplete and contribution margin remains NOT_MEASURED.
       responses:
         "200":
           description: Aggregated usage measurements without member, document, or customer personal data
@@ -6470,14 +6470,14 @@ components:
         organizationId: { type: string, format: uuid }
         productCode: { type: string, pattern: "^[A-Z0-9][A-Z0-9_-]{0,63}$" }
         evidenceSha256: { type: string, pattern: "^[0-9a-f]{64}$" }
-        evidenceReference: { type: string, minLength: 1, maxLength: 200 }
+        evidenceReference: { type: string, minLength: 1, maxLength: 200, pattern: "^[^\\u0000-\\u001F\\u007F]{1,200}$" }
     ReviewEconomicCostRequest:
       type: object
       additionalProperties: false
       required: [decision, reason]
       properties:
         decision: { type: string, enum: [VERIFIED, REJECTED] }
-        reason: { type: string, minLength: 5, maxLength: 500 }
+        reason: { type: string, minLength: 5, maxLength: 500, pattern: "^[^\\u0000-\\u001F\\u007F]{1,500}$" }
     EconomicCostRecord:
       type: object
       additionalProperties: false
