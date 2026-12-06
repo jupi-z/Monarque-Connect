@@ -130,9 +130,15 @@ try {
       WHERE version = 2
       ORDER BY plan_code, billing_period
     `);
+    const version3Drafts = await emptyPool.query(`
+      SELECT COUNT(*)::int AS count FROM price_versions
+      WHERE version = 3 AND status = 'DRAFT' AND published_at IS NULL
+        AND welcome_amount_minor = base_amount_minor AND annual_discount_amount_minor = 0
+    `);
     const historicalPlans = await emptyPool.query("SELECT COUNT(*)::int AS count FROM plan_versions WHERE currency = 'EUR'");
     const quotes = await emptyPool.query('SELECT COUNT(*)::int AS count FROM billing_quotes');
-    if (Number(prices.rows[0]?.count) !== 16) throw new Error('FairScale seed must preserve 8 historical v1 and add 8 approved v2 price versions');
+    if (Number(prices.rows[0]?.count) !== 24) throw new Error('FairScale seed must preserve 8 historical v1 and 8 approved v2 price versions and add 8 unpublished v3 drafts');
+    if (Number(version3Drafts.rows[0]?.count) !== 8) throw new Error('FairScale seed must add 8 unpublished, no-discount tariff v3 drafts');
     const expectedTariffs = new Map([
       ['CONNECT:MONTHLY', [0, 1]], ['CONNECT:YEARLY', [0, 1]],
       ['OPERATIONS:MONTHLY', [2500, 1]], ['OPERATIONS:YEARLY', [30000, 1]],
@@ -162,3 +168,4 @@ try {
   await dropDatabase(adminPool, databaseNames.empty); await dropDatabase(adminPool, databaseNames.upgrade); await adminPool.end();
   await rm(tempRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 250 });
 }
+
