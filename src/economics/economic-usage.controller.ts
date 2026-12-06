@@ -23,4 +23,5 @@ export class EconomicUsageController {
     this.platformAuthorization.assertPlatformAdmin(principal);
     return this.usage.organizationUsage(organizationId, query.from, query.to);
   }
+
 }

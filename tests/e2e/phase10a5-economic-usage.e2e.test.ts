@@ -15,9 +15,12 @@ describe('platform economic usage report', () => {
   let app: INestApplication;
   let prisma: PrismaService;
   let adminToken: string;
+  let reviewerToken: string;
+  let secondReviewerToken: string;
   let ownerToken: string;
   let organizationId: string;
   let otherOrganizationId: string;
+  let costOrganizationId: string;
   let ownerUserId: string;
   const from = '2026-12-01T00:00:00.000Z';
   const to = '2027-01-01T00:00:00.000Z';
@@ -45,7 +48,13 @@ describe('platform economic usage report', () => {
     const admin = await registerAndLogin(server, `economic-admin-${randomUUID()}@example.test`);
     adminToken = admin.token;
     const adminUserId = (await prisma.user.findUniqueOrThrow({ where: { normalizedEmail: admin.email }, select: { id: true } })).id;
-    app.get(ConfigService).set('PLATFORM_ADMIN_USER_IDS', [adminUserId]);
+    const reviewer = await registerAndLogin(server, `economic-reviewer-${randomUUID()}@example.test`);
+    reviewerToken = reviewer.token;
+    const reviewerUserId = (await prisma.user.findUniqueOrThrow({ where: { normalizedEmail: reviewer.email }, select: { id: true } })).id;
+    const secondReviewer = await registerAndLogin(server, `economic-reviewer-two-${randomUUID()}@example.test`);
+    secondReviewerToken = secondReviewer.token;
+    const secondReviewerId = (await prisma.user.findUniqueOrThrow({ where: { normalizedEmail: secondReviewer.email }, select: { id: true } })).id;
+    app.get(ConfigService).set('PLATFORM_ADMIN_USER_IDS', [adminUserId, reviewerUserId, secondReviewerId]);
 
     const owner = await registerAndLogin(server, `economic-owner-${randomUUID()}@example.test`);
     ownerToken = owner.token;
@@ -64,6 +73,11 @@ describe('platform economic usage report', () => {
     }).expect(201));
     otherOrganizationId = other.id;
     await createAvailableDocument(prisma, otherOrganizationId, ownerUserId, 'MONARQUE_CONNECT', 9876n);
+    const costOrganization = bodyOf<{ id: string }>(await request(server).post('/api/v1/organizations').set('Authorization', `Bearer ${ownerToken}`).send({
+      businessTypeCode: 'COMMERCE_DISTRIBUTION', name: 'Cost ledger synthetic tenant', handle: `economic-cost-${randomUUID().slice(0, 10)}`,
+      defaultCurrency: 'CDF', establishmentName: 'Siège',
+    }).expect(201));
+    costOrganizationId = costOrganization.id;
   });
 
   afterAll(async () => { if (app) await app.close(); });
@@ -113,6 +127,70 @@ describe('platform economic usage report', () => {
     const server = app.getHttpServer() as Parameters<typeof request>[0];
     await request(server).get(`/api/v1/platform/economics/organizations/${randomUUID()}/usage`)
       .set('Authorization', `Bearer ${adminToken}`).query({ from, to }).expect(404);
+  });
+
+  it('records provider cost evidence, enforces independent review, deduplicates, and reports only verified direct costs', async () => {
+    const server = app.getHttpServer() as Parameters<typeof request>[0];
+    const base = '/api/v1/platform/economics/cost-records';
+    const auth = { Authorization: `Bearer ${adminToken}` };
+    const sourceHash = 'b'.repeat(64);
+    const evidenceHash = 'c'.repeat(64);
+    const record = bodyOf<{ id: string; amount: string; status: string; createdByUserId: string }>(await request(server).post(base).set({ ...auth, 'Idempotency-Key': 'cost-record-create-1' }).send({
+      providerCode: 'HOSTING_PROVIDER', sourceKeySha256: sourceHash, periodStart: from, periodEnd: to,
+      amount: '125.340000', currency: 'USD', allocationScope: 'DIRECT_ORG_PRODUCT',
+      organizationId: costOrganizationId, productCode: 'MONARQUE_CONNECT', evidenceSha256: evidenceHash,
+      evidenceReference: 'vault-record/economic-test-001',
+    }).expect(201));
+    expect(record).toMatchObject({ amount: '125.340000', currency: 'USD', status: 'PENDING_REVIEW', createdByUserId: expect.any(String) });
+    await request(server).post(`${base}/${record.id}/review`).set({ ...auth, 'Idempotency-Key': 'cost-review-self' }).send({ decision: 'VERIFIED', reason: 'Self review must be refused' }).expect(409);
+    const replay = bodyOf<{ id: string }>(await request(server).post(base).set({ ...auth, 'Idempotency-Key': 'cost-record-create-1' }).send({
+      providerCode: 'HOSTING_PROVIDER', sourceKeySha256: sourceHash, periodStart: from, periodEnd: to,
+      amount: '125.340000', currency: 'USD', allocationScope: 'DIRECT_ORG_PRODUCT',
+      organizationId: costOrganizationId, productCode: 'MONARQUE_CONNECT', evidenceSha256: evidenceHash,
+      evidenceReference: 'vault-record/economic-test-001',
+    }).expect(201));
+    expect(replay.id).toBe(record.id);
+    await request(server).post(base).set({ ...auth, 'Idempotency-Key': 'cost-record-conflict-1' }).send({
+      providerCode: 'HOSTING_PROVIDER', sourceKeySha256: sourceHash, periodStart: from, periodEnd: to,
+      amount: '126.000000', currency: 'USD', allocationScope: 'DIRECT_ORG_PRODUCT',
+      organizationId: costOrganizationId, productCode: 'MONARQUE_CONNECT', evidenceSha256: evidenceHash,
+      evidenceReference: 'vault-record/economic-test-001',
+    }).expect(409);
+
+    const reviews = await Promise.all([
+      request(server).post(`${base}/${record.id}/review`).set({ Authorization: `Bearer ${reviewerToken}`, 'Idempotency-Key': 'cost-review-a' }).send({ decision: 'VERIFIED', reason: 'Evidence checked independently' }),
+      request(server).post(`${base}/${record.id}/review`).set({ Authorization: `Bearer ${secondReviewerToken}`, 'Idempotency-Key': 'cost-review-b' }).send({ decision: 'VERIFIED', reason: 'Evidence checked independently' }),
+    ]);
+    expect(reviews.map((response) => response.status).sort()).toEqual([200, 409]);
+    const winnerIndex = reviews.findIndex((response) => response.status === 200);
+    const winningToken = winnerIndex === 0 ? reviewerToken : secondReviewerToken;
+    const winningKey = winnerIndex === 0 ? 'cost-review-a' : 'cost-review-b';
+    await request(server).post(`${base}/${record.id}/review`).set({ Authorization: `Bearer ${winningToken}`, 'Idempotency-Key': winningKey }).send({ decision: 'VERIFIED', reason: 'Evidence checked independently' }).expect(200);
+
+    const list = bodyOf<{ records: Array<{ id: string; status: string }> }>(await request(server).get(base).set(auth).query({ from, to, status: 'VERIFIED' }).expect(200));
+    expect(list.records.some((entry) => entry.id === record.id && entry.status === 'VERIFIED')).toBe(true);
+    const report = bodyOf<{ providerCosts: { status: string; verifiedDirectCosts: Array<{ productCode: string | null; currency: string; amount: string }> }; contributionMargin: { status: string } }>(
+      await request(server).get(`/api/v1/platform/economics/organizations/${costOrganizationId}/usage`).set(auth).query({ from, to }).expect(200),
+    );
+    expect(report.providerCosts.status).toBe('PARTIALLY_MEASURED');
+    expect(report.providerCosts.verifiedDirectCosts).toContainEqual({ productCode: 'MONARQUE_CONNECT', currency: 'USD', amount: '125.340000' });
+    expect(report.contributionMargin.status).toBe('NOT_MEASURED');
+    expect(await prisma.auditEvent.count({ where: { targetType: 'EconomicCostRecord', targetId: record.id } })).toBe(2);
+    expect(await prisma.outboxEvent.count({ where: { aggregateType: 'EconomicCostRecord', aggregateId: record.id } })).toBe(2);
+    await expect(prisma.economicCostRecord.update({ where: { id: record.id }, data: { amount: '1.000000' } })).rejects.toThrow();
+    await expect(prisma.economicCostRecord.delete({ where: { id: record.id } })).rejects.toThrow();
+  });
+
+  it('rejects non-platform access and prevents arbitrary allocation of shared costs', async () => {
+    const server = app.getHttpServer() as Parameters<typeof request>[0];
+    const base = '/api/v1/platform/economics/cost-records';
+    await request(server).get(base).set('Authorization', `Bearer ${ownerToken}`).expect(403);
+    await request(server).post(base).set('Authorization', `Bearer ${ownerToken}`).send({}).expect(403);
+    await request(server).post(base).set({ Authorization: `Bearer ${adminToken}`, 'Idempotency-Key': 'cost-shared-invalid' }).send({
+      providerCode: 'HOSTING_PROVIDER', sourceKeySha256: 'd'.repeat(64), periodStart: from, periodEnd: to,
+      amount: '12.50', currency: 'USD', allocationScope: 'SHARED_UNALLOCATED', organizationId: costOrganizationId,
+      evidenceSha256: 'e'.repeat(64), evidenceReference: 'vault-record/shared-cost-test',
+    }).expect(400);
   });
 });
 

@@ -37,3 +37,7 @@ Connect v2 prices remain represented by versioned FairScale price rows. Quota pl
 - PR #297 merge `d6f5517f64f5855b43afb1ddc9c947ab887c4b25`: post-merge [CI run #47678929333](https://github.com/jupi-z/Monarque-Connect/actions/runs/47678929333) — passed.
 - Core deployment image built from that merge SHA: [run #47680810697](https://github.com/jupi-z/Monarque-Connect/actions/runs/47680810697) — passed.
 - The Core merge SHA is deployed to the limited pilot. The migration status is up to date at 86 migrations. The report endpoint itself has **not** been queried against production data; all endpoint assertions remain backed by isolated synthetic PostgreSQL E2E fixtures. Actual provider costs, API volume, egress, backup costs, payment costs, revenue attribution and contribution margin remain `NOT_MEASURED`.
+
+## Cost evidence extension (PR review pending)
+
+The proposed additive extension is documented in [Docs/160](160_ECONOMIC_COST_EVIDENCE_LEDGER.md). It adds a platform-only manual cost evidence workflow with source-line deduplication, decimal amounts, separate currencies, direct-versus-unallocated scope, audit/Outbox, and independent review. It does not connect a provider, inspect evidence documents, infer missing amounts, allocate shared costs, or calculate contribution margin. The current production deployment does not contain this extension until its PR is merged and a reviewed deployment is completed.

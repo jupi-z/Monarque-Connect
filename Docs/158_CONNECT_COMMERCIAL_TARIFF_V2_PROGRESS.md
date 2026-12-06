@@ -59,6 +59,10 @@ Membership and establishment caps are deliberately not copied into these version
 - MYM Advisor commissions, attribution, ledger, accounting, or settlement. No agreement exists and this work is out of scope unless separately authorized by a future decision.
 - ZAMUREK pricing, quotas, subscription behavior, or application changes.
 
+## Cost evidence ledger increment — 2026-12-06
+
+A platform-only cost evidence ledger is under review in the next economic-policy increment. If merged, it will allow an administrator to enter a provider statement line as pending evidence, require independent review before inclusion in a partial direct-cost aggregate, and preserve shared infrastructure as unallocated. This does not connect a provider billing feed or establish that a statement is genuine. Actual provider costs remain `NOT_MEASURED` until valid evidence is entered and independently reviewed; contribution margin remains `NOT_MEASURED` until attributable revenue and costs are both available. No tariff, quota, checkout, PSP or MYM behavior is changed by this increment.
+
 ## Compatibility and validation
 
 - No Prisma schema change or database migration is required for the additional catalog rows.

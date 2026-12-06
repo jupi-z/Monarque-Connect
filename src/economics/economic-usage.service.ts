@@ -17,7 +17,7 @@ export class EconomicUsageService {
       throw new NotFoundException('Organization not found');
     }
 
-    const [products, activeMembers, activeEstablishments, activeItems, activeVariants, currentDocuments, periodDocuments, renders, activeOffers] = await Promise.all([
+    const [products, activeMembers, activeEstablishments, activeItems, activeVariants, currentDocuments, periodDocuments, renders, activeOffers, directCosts] = await Promise.all([
       this.prisma.productCatalog.findMany({ select: { code: true }, orderBy: { code: 'asc' } }),
       this.prisma.membership.count({ where: { organizationId, status: 'ACTIVE' } }),
       this.prisma.establishment.count({ where: { organizationId, status: 'ACTIVE' } }),
@@ -44,6 +44,14 @@ export class EconomicUsageService {
         by: ['productCode'],
         where: { organizationId, status: 'ACTIVE' },
         _count: { _all: true },
+      }),
+      this.prisma.economicCostRecord.groupBy({
+        by: ['productCode', 'currency'],
+        where: {
+          organizationId, allocationScope: 'DIRECT_ORG_PRODUCT', status: 'VERIFIED',
+          periodStart: { gte: from }, periodEnd: { lte: to },
+        },
+        _sum: { amount: true },
       }),
     ]);
 
@@ -84,8 +92,12 @@ export class EconomicUsageService {
         };
       }),
       providerCosts: {
-        status: 'NOT_MEASURED',
-        reason: 'No verified provider cost statements or cost feeds are connected.',
+        status: directCosts.length ? 'PARTIALLY_MEASURED' : 'NOT_MEASURED',
+        coverage: 'DIRECT_VERIFIED_ONLY; shared costs and platform overhead are not allocated',
+        verifiedDirectCosts: directCosts.map((row) => ({ productCode: row.productCode, currency: row.currency.trim(), amount: (row._sum.amount ?? 0).toFixed(6) })),
+        reason: directCosts.length
+          ? 'Only independently verified, directly attributable records fully contained in the requested period are included; other cost coverage is incomplete.'
+          : 'No independently verified direct provider cost records cover the complete requested interval.',
       },
       contributionMargin: {
         status: 'NOT_MEASURED',

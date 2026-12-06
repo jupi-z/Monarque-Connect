@@ -74,6 +74,9 @@ const expectedOperations: Record<string, string> = {
   'POST /organizations/{organizationId}/pos/sales/{posSaleId}/receipt': 'renderPosSaleReceipt',
   'POST /organizations/{organizationId}/pos/refunds/{posRefundId}/receipt': 'renderPosRefundReceipt',
   'GET /platform/economics/organizations/{organizationId}/usage': 'getPlatformOrganizationEconomicUsage',
+  'GET /platform/economics/cost-records': 'listPlatformEconomicCostRecords',
+  'POST /platform/economics/cost-records': 'recordPlatformEconomicCost',
+  'POST /platform/economics/cost-records/{id}/review': 'reviewPlatformEconomicCost',
   'POST /platform/pricing/fx-rates': 'ingestFxRate',
 };
 
