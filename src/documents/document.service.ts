@@ -285,9 +285,13 @@ export class DocumentService {
   private async findScoped(context: AuthorizationContext, organizationId: string, documentId: string): Promise<DocumentRow> { const document = await this.prisma.document.findFirst({ where: { id: documentId, organizationId }, select: documentSelect }); if (!document) throw new NotFoundException(); if (document.establishmentId) await this.authorization.assertEstablishment(context, document.establishmentId); return document; }
   private async reserveDocumentStorage(tx: Prisma.TransactionClient, organizationId: string, productCode: ProductCode, documentId: string, storageKey: string, byteSize: bigint): Promise<void> {
     await tx.$queryRaw`SELECT "id" FROM "organizations" WHERE "id" = ${organizationId}::uuid FOR UPDATE`;
-    await this.quotas.assertConfiguredAmountWithinLimitForProduct(tx, productCode, { organizationId, quotaCode: MAX_DOCUMENT_FILE_BYTES, amount: byteSize }, 'BYTES');
-    const baseline = await tx.document.aggregate({ where: { organizationId, productCode, status: { in: ['PENDING_UPLOAD', 'AVAILABLE'] }, id: { not: documentId } }, _sum: { byteSize: true } });
-    await this.quotas.reserveIfConfiguredForProduct(tx, productCode, { organizationId, quotaCode: MAX_STORAGE_BYTES, amount: byteSize, idempotencyKey: `document-storage:${storageKey}` }, 'CAPACITY', 'BYTES', undefined, baseline._sum.byteSize ?? 0n);
+    const fileLimitConfigured = await this.quotas.assertConfiguredAmountWithinLimitForProduct(tx, productCode, { organizationId, quotaCode: MAX_DOCUMENT_FILE_BYTES, amount: byteSize }, 'BYTES');
+    const storageLimitConfigured = await this.quotas.assertConfiguredAmountWithinLimitForProduct(tx, productCode, { organizationId, quotaCode: MAX_STORAGE_BYTES, amount: byteSize }, 'BYTES');
+    if (fileLimitConfigured !== storageLimitConfigured) throw new ConflictException('Storage plan quotas are incomplete');
+    if (!storageLimitConfigured) return;
+    const usage = await tx.organizationQuotaUsage.findUnique({ where: { organizationId_productCode_quotaCode_periodKey: { organizationId, productCode, quotaCode: MAX_STORAGE_BYTES, periodKey: 'CURRENT' } }, select: { id: true } });
+    const baseline = usage ? 0n : ((await tx.document.aggregate({ where: { organizationId, productCode, status: { in: ['PENDING_UPLOAD', 'AVAILABLE'] }, id: { not: documentId } }, _sum: { byteSize: true } }))._sum.byteSize ?? 0n);
+    await this.quotas.reserveIfConfiguredForProduct(tx, productCode, { organizationId, quotaCode: MAX_STORAGE_BYTES, amount: byteSize, idempotencyKey: `document-storage:${storageKey}` }, 'CAPACITY', 'BYTES', undefined, baseline);
   }
   private async releaseDocumentStorage(input: { resourceId: string; organizationId: string; storageKey: string; byteSize: bigint; productCode: ProductCode; revokedAt: Date | null }): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
