@@ -4,7 +4,7 @@
 **Resource quota status:** catalog/document quotas merged in PR #295; storage and per-file limits merged in PR #296. All v4–v7 quota plan versions remain DRAFT. PR #296 head CI [run #47674168546](https://github.com/jupi-z/Monarque-Connect/actions/runs/47674168546) passed on `5290348c1a2995a9e453f08fd433b8f6f941b19b`; post-merge CI [run #47675564978](https://github.com/jupi-z/Monarque-Connect/actions/runs/47675564978) passed on merge SHA `56f5a0e25f7d09dced7a4b8a3daaf1b15902bfb5`.
 
 **Scope:** Monarque Connect FairScale tariff only.
-**No live billing activation, provider configuration, deployment, or historical repricing is included.**
+At publication of this tariff increment, no live billing activation, provider configuration, or deployment was included. The later pilot deployment is recorded below; it did not activate billing or reprice historical data.
 
 ## Approved tariff represented in the catalog
 
@@ -72,3 +72,24 @@ Membership and establishment caps are deliberately not copied into these version
 ## PSP fee payer decision
 
 The owner's requested payer is the customer, subject to verified PSP terms and legal/contractual permission. The RDC Central Bank's Instruction No. 42 Article 41(c) requires an acceptor to provide customers instructions on the payment process and all applicable fees; it does not itself establish that every merchant may add a surcharge. Accordingly, the application must not invent a fee or enable pass-through before the UBA agreement and fee schedule are available and reviewed. Current runtime: provider remains unconfigured and the pilot remains free.
+
+## Production deployment — 2026-12-06
+
+The validated Core `main` at `d6f5517f64f5855b43afb1ddc9c947ab887c4b25`
+and frontend `main` at `e885d06eb49c50efcc8a61492275b7249c176b19` are now
+deployed to the limited pilot. Evidence: Core post-merge CI
+[run #47678929333](https://github.com/jupi-z/Monarque-Connect/actions/runs/47678929333),
+Core image build [run #47680810697](https://github.com/jupi-z/Monarque-Connect/actions/runs/47680810697),
+frontend CI [run #47678088833](https://github.com/jupi-z/Monarque-Connect-Frontend/actions/runs/47678088833),
+and full frontend deployment bundle [run #47680811022](https://github.com/jupi-z/Monarque-Connect-Frontend/actions/runs/47680811022)
+all succeeded on their exact SHAs. The deployment applied additive Prisma
+migrations 85–86; `prisma migrate status` reports 86 migrations and an
+up-to-date pilot database. Public readiness and principal application route
+smokes passed, and all 23 shipped brand/icon SVGs matched their release
+bundle hashes.
+
+This is a technical pilot deployment, not commercial activation. The live
+flags remain `PILOT_FREE_MODE=true`, provider `DISABLED`, and live billing
+`false`; v4–v7 quota versions remain drafts. No PSP, checkout, paid plan,
+overage, extension purchase, or MYM accounting was activated. No full
+authenticated business-flow acceptance or cost/profitability proof is claimed.

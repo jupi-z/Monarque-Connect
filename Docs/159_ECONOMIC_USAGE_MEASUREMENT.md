@@ -33,4 +33,7 @@ Connect v2 prices remain represented by versioned FairScale price rows. Quota pl
 
 - PR #296 storage quota head: [CI run #47674168546](https://github.com/jupi-z/Monarque-Connect/actions/runs/47674168546), SHA `5290348c1a2995a9e453f08fd433b8f6f941b19b` — passed.
 - PR #296 post-merge: [CI run #47675564978](https://github.com/jupi-z/Monarque-Connect/actions/runs/47675564978), SHA `56f5a0e25f7d09dced7a4b8a3daaf1b15902bfb5` — passed.
-- Economic usage report PR evidence is pending until the current PR head and post-merge run are verified.
+- PR #297 head `fda5824ccfdeb3ec6d7b9790f560d166d92c49a5`: [CI run #47677801265](https://github.com/jupi-z/Monarque-Connect/actions/runs/47677801265) — passed.
+- PR #297 merge `d6f5517f64f5855b43afb1ddc9c947ab887c4b25`: post-merge [CI run #47678929333](https://github.com/jupi-z/Monarque-Connect/actions/runs/47678929333) — passed.
+- Core deployment image built from that merge SHA: [run #47680810697](https://github.com/jupi-z/Monarque-Connect/actions/runs/47680810697) — passed.
+- The Core merge SHA is deployed to the limited pilot. The migration status is up to date at 86 migrations. The report endpoint itself has **not** been queried against production data; all endpoint assertions remain backed by isolated synthetic PostgreSQL E2E fixtures. Actual provider costs, API volume, egress, backup costs, payment costs, revenue attribution and contribution margin remain `NOT_MEASURED`.
