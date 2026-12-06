@@ -1,7 +1,7 @@
 # Connect commercial tariff v2 — implementation evidence
 
 **Tariff status:** IMPLEMENTED and TESTED in PR #293; merged to `main` at `384de47141e26ea68278443eb3f03c7b63b71ebc`.
-**Resource quota status:** implementation in progress in the current PR; exact PR-head CI evidence will be recorded after the hosted checks complete.
+**Resource quota status:** catalog/document quotas merged in PR #295; storage and per-file limits are in the current draft-plan tranche. Exact PR-head CI evidence will be added after hosted checks complete.
 
 **Scope:** Monarque Connect FairScale tariff only.
 **No live billing activation, provider configuration, deployment, or historical repricing is included.**
@@ -29,7 +29,7 @@ The annual amount is exactly twelve monthly amounts. Version 2 sets the legacy-c
 
 ## Resource quota increment in progress
 
-This follow-up adds product-scoped quota rows only to new **DRAFT** Connect `PlanVersion` records (v4 monthly and v5 yearly). They are not active entitlements yet. Published v1–v3 records and subscription snapshots are not updated. The current draft limits are:
+PR #295 added catalog/document quotas in draft Connect `PlanVersion` records v4 monthly and v5 yearly. The storage follow-up adds a complete new draft set in v6 monthly and v7 yearly, preserving v1–v5. No historical plan or subscription snapshot is updated, and none of these drafts is active. Storage uses decimal SI bytes: 1 Mo = 1,000,000 bytes and 1 Go = 1,000,000,000 bytes. Each policy limit is therefore exactly reproducible; this does not claim the storage provider bills using the same unit. The v6/v7 limits are:
 
 | Plan | Active catalog references | Commercial documents generated per UTC calendar month |
 |---|---:|---:|
@@ -38,13 +38,21 @@ This follow-up adds product-scoped quota rows only to new **DRAFT** Connect `Pla
 | BUSINESS | 10,000 | 3,000 |
 | ENTERPRISE | 50,000 | 15,000 |
 
-The existing server quota path enforces catalog capacity transactionally and reserves/commits rendered commercial documents; PostgreSQL integration tests exercise these behaviors after activating the draft plan inside an isolated test transaction. Annual subscriptions still reset the document quota by UTC calendar month. New seed rows are conflict-checked rather than overwritten, and the historical-schema seed path defers UTC-month rows until the additive `period_basis` column exists.
+| Plan | Stored document bytes | Maximum bytes per file |
+|---|---:|---:|
+| CONNECT | 50,000,000 (50 Mo) | 2,000,000 (2 Mo) |
+| OPERATIONS | 1,000,000,000 (1 Go) | 10,000,000 (10 Mo) |
+| BUSINESS | 5,000,000,000 (5 Go) | 20,000,000 (20 Mo) |
+| ENTERPRISE | 20,000,000,000 (20 Go) | 50,000,000 (50 Mo) |
 
-Membership and establishment caps are deliberately not copied into these versions: those resources are shared by products, and their allocation remains unresolved in [issue #259](https://github.com/jupi-z/Monarque-Connect/issues/259). Activating incomplete plan versions could either reject all member invitations (missing quota) or incorrectly constrain a cross-product tenant. Consequently, catalog/document limits are **configured in draft but not live-enforced for the approved tariff** until the shared-capacity policy is resolved and plan activation is reviewed. Storage byte limits, file size caps, third-party API usage, AI credits, provider-cost attribution and measured margin remain unimplemented or unmeasured.
+The existing server quota path enforces catalog capacity and reserves/commits monthly commercial-document counts; PostgreSQL integration tests exercise those paths after activating a draft plan inside an isolated test transaction. The storage increment adds byte-capacity reservations to uploaded documents and generated receipt PDFs, commits only after storage verification, and releases only after object deletion succeeds. Failed deletion retains capacity; the storage reconciler retries deletion and reconciles quota state idempotently. Legacy stored documents are included through a one-time aggregate baseline on first use. These counters use canonical document `byteSize` metadata; they do not measure provider-billed bytes, object versions, multipart fragments, backups, or provider overhead. Annual subscriptions reset document counts by UTC month; storage capacity does not reset. New seed rows are conflict-checked rather than overwritten, and the historical-schema seed path defers UTC-month rows until the additive `period_basis` column exists.
+
+Membership and establishment caps are deliberately not copied into these versions: those resources are shared by products, and their allocation remains unresolved in [issue #259](https://github.com/jupi-z/Monarque-Connect/issues/259). Activating incomplete plan versions could either reject all member invitations (missing quota) or incorrectly constrain a cross-product tenant. Consequently, all new resource caps remain **configured in DRAFT and not live-enforced for the approved tariff** until shared-capacity policy is resolved and plan activation is reviewed. Third-party API usage, AI credits, provider-cost attribution and measured margin remain unimplemented or unmeasured.
 
 ## Explicitly not delivered or not activated
 
-- New plan quota enforcement for members, establishments, storage, third-party API use, or AI. Existing plan versions and behavior are preserved. Shared Membership/Establishment allocation remains unresolved by [issue #259](https://github.com/jupi-z/Monarque-Connect/issues/259); do not represent those target caps as runtime-enforced limits yet.
+- New plan quota enforcement is not active on live subscriptions; versions v4–v7 remain DRAFT. Member, establishment, third-party API and AI caps are not implemented in these versions. Shared Membership/Establishment allocation remains unresolved by [issue #259](https://github.com/jupi-z/Monarque-Connect/issues/259); do not represent target caps as active yet.
+- Storage quota measures canonical document records, not provider billing. S3 object versions, orphan bytes until cleanup, backups, transfer, and infrastructure storage costs need separate operational cost measurement.
 - Tenant/product cost metering, provider invoice reconciliation, and measured margin. Costs remain `NOT_MEASURED`; the tariff catalog alone is not evidence that the offers are profitable or ready for general sale.
 - UBA or another PSP credentials, merchant agreement, fee schedule, live checkout, webhooks, capture, refunds, or settlement.
 - Customer-borne PSP fee configuration. The owner has selected the intended payer, but the amount and calculation require the selected PSP's verified fee schedule; application also depends on the merchant contract and applicable law. The feature remains disabled/unimplemented until those inputs exist and are approved. A customer must be shown and accept the exact amount before any applicable payment.
@@ -56,7 +64,7 @@ Membership and establishment caps are deliberately not copied into these version
 - No Prisma schema change or database migration is required for the additional catalog rows.
 - Existing v1 `PriceVersion`, accepted quotes, subscription terms, invoices, payments, and historical promotion redemptions are preserved.
 - Tariff PR #293 automated coverage includes exact monthly/annual catalog amounts; no discounts in new monthly and annual quotes; idempotent seeding and conflict detection; no promotion rows on the new quote path; renewal and add-on pricing pinned to the term's catalog version; legacy v1 renewal promotion and add-on price remain unchanged; and rejection of discounted price publication.
-- Resource quota coverage in the current PR checks plan/version mapping, legacy version preservation, UTC-month annual-plan behavior, transactional limit enforcement, idempotent seed behavior, and safe conflict handling. Hosted CI result is pending.
+- PR #295 quota coverage checks catalog/document plan mapping, legacy version preservation, UTC-month annual-plan behavior, transaction limits, idempotent seeds, and conflict handling. Storage follow-up adds decimal byte mapping, file-size rejection, persisted baseline, concurrent reservations, release behavior, and quota reconciliation after revoked objects are deleted. Hosted CI result is pending.
 - PR-head CI: GitHub-hosted Backend CI run [#971](https://github.com/jupi-z/Monarque-Connect/actions/runs/47637633640) succeeded on `78a2a59833adf415816173af3a2028cbf4b617d3`.
 - Post-merge CI: GitHub-hosted Backend CI run [#972](https://github.com/jupi-z/Monarque-Connect/actions/runs/47638668470) succeeded on merge commit `384de47141e26ea68278443eb3f03c7b63b71ebc`.
 - The shared CI validation completed on both SHAs, including repository-configured Prisma, lint, typecheck, contract, PostgreSQL, integration/E2E, and production-build checks. No local test execution is claimed.

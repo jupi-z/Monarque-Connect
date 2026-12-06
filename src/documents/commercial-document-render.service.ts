@@ -8,7 +8,7 @@ import { createDomainEvent } from '../events/domain-event.factory.js';
 import { createRequestContext, currentEventContext } from '../events/event-context.js';
 import { PrismaOutboxWriter } from '../events/prisma-outbox.writer.js';
 import { AuthorizationService } from '../tenancy/authorization.service.js';
-import { MAX_COMMERCIAL_DOCUMENTS_MONTHLY, QuotaService } from '../entitlements/quota.service.js';
+import { MAX_COMMERCIAL_DOCUMENTS_MONTHLY, MAX_DOCUMENT_FILE_BYTES, MAX_STORAGE_BYTES, QuotaService } from '../entitlements/quota.service.js';
 import { STORAGE_ADAPTER, type StorageAdapter, type UploadSession } from './storage-adapter.js';
 import type { CommercialDocumentRenderRequestDto } from './documents.dto.js';
 import { buildRefundReceiptSnapshot, buildSaleReceiptSnapshot } from './commercial-receipt-snapshot.js';
@@ -151,7 +151,12 @@ export class CommercialDocumentRenderService {
         const session = await this.storage.beginUpload({ documentId: randomUUID(), mediaType: 'application/pdf', byteSize: BigInt(bytes.byteLength) });
         try { document = await this.replaceUploadSession(job, document.id, session, BigInt(bytes.byteLength), leaseToken); }
         catch (error) { try { await this.storage.revoke(session.storageKey); } catch { /* retryable orphan cleanup */ } throw error; }
-        if (previousKey) { try { await this.storage.revoke(previousKey); } catch { /* orphan cleanup is retried by the storage lifecycle */ } }
+        if (previousKey) {
+          try {
+            await this.storage.revoke(previousKey);
+            await this.releasePendingStorageReservation(job.organizationId, previousKey);
+          } catch { /* retain the quota hold while orphan cleanup is retried */ }
+        }
       }
       const receipt = await this.storage.writeUpload(document.storageKey!, document.uploadToken!, Readable.from(Buffer.from(bytes)));
       if (receipt.byteSize !== BigInt(bytes.byteLength) || receipt.checksumSha256 !== checksum) throw new Error('STORAGE_RECEIPT_MISMATCH');
@@ -181,6 +186,7 @@ export class CommercialDocumentRenderService {
         ? await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "pos_sales" WHERE "id" = ${job.sourceId}::uuid AND "organization_id" = ${job.organizationId}::uuid FOR UPDATE`
         : await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "pos_refunds" WHERE "id" = ${job.sourceId}::uuid AND "organization_id" = ${job.organizationId}::uuid FOR UPDATE`;
       if (sourceRows.length !== 1) throw new NotFoundException('Receipt source not found');
+      await this.reserveDocumentStorage(tx, job.organizationId, job.productCode, id, session.storageKey, byteSize);
       const document = await tx.document.create({ data: {
         id, organizationId: job.organizationId, productCode: job.productCode, establishmentId: job.establishmentId,
         originalFilename: `${job.sourceType === 'POS_SALE' ? 'receipt' : 'refund'}-${job.sourceId}.pdf`,
@@ -218,6 +224,7 @@ export class CommercialDocumentRenderService {
   private async replaceUploadSession(job: CommercialDocumentRenderJob, documentId: string, session: UploadSession, byteSize: bigint, leaseToken: string) {
     return this.prisma.$transaction(async (tx) => {
       await tx.commercialDocumentRenderJob.findFirstOrThrow({ where: { id: job.id, organizationId: job.organizationId, leaseToken, leaseExpiresAt: { gt: new Date() } }, select: { id: true } });
+      await this.reserveDocumentStorage(tx, job.organizationId, job.productCode, documentId, session.storageKey, byteSize);
       const changed = await tx.document.updateMany({ where: { id: documentId, organizationId: job.organizationId, status: 'PENDING_UPLOAD' }, data: { byteSize, storageKey: session.storageKey, uploadToken: session.uploadToken, uploadExpiresAt: session.expiresAt } });
       if (!changed.count) throw new ConflictException('Pending receipt upload changed concurrently');
       return tx.document.findFirstOrThrow({ where: { id: documentId, organizationId: job.organizationId } });
@@ -232,6 +239,8 @@ export class CommercialDocumentRenderService {
       if (!locked.leaseExpiresAt || locked.leaseExpiresAt.getTime() <= Date.now()) throw new ConflictException('Receipt render lease expired before finalization');
       const changed = await tx.document.updateMany({ where: { id: documentId, organizationId: job.organizationId, status: 'PENDING_UPLOAD', byteSize }, data: { status: 'AVAILABLE', checksumSha256: checksum, uploadToken: null, uploadExpiresAt: null } });
       if (!changed.count) throw new ConflictException('Receipt document changed before finalization');
+      const storageReservation = await tx.quotaReservation.findUnique({ where: { organizationId_productCode_idempotencyKey: { organizationId: job.organizationId, productCode: job.productCode, idempotencyKey: this.storageReservationKey((await tx.document.findFirstOrThrow({ where: { id: documentId, organizationId: job.organizationId }, select: { storageKey: true } })).storageKey!) } }, select: { id: true, status: true } });
+      if (storageReservation?.status === 'HELD') await this.quotas.commitForProductInTransaction(tx, storageReservation.id, job.productCode as typeof PRODUCT);
       const reservation = await tx.quotaReservation.findUnique({ where: { organizationId_productCode_idempotencyKey: { organizationId: job.organizationId, productCode: PRODUCT, idempotencyKey: this.quotaReservationKey(job.id) } }, select: { id: true, status: true } });
       if (reservation?.status === 'HELD') await this.quotas.commitForProductInTransaction(tx, reservation.id, PRODUCT);
       await tx.commercialDocumentRenderJob.update({ where: { id: job.id }, data: { status: 'AVAILABLE', availableAt: new Date(), lastErrorCode: null, leaseToken: null, leaseExpiresAt: null } });
@@ -274,6 +283,27 @@ export class CommercialDocumentRenderService {
     const reservation = await tx.quotaReservation.findUnique({ where: { organizationId_productCode_idempotencyKey: { organizationId: job.organizationId, productCode: PRODUCT, idempotencyKey: this.quotaReservationKey(job.id) } }, select: { id: true, status: true } });
     if (reservation?.status === 'HELD') await this.quotas.releaseForProductInTransaction(tx, reservation.id, PRODUCT);
   }
+
+  private async reserveDocumentStorage(tx: Prisma.TransactionClient, organizationId: string, productCode: string, documentId: string, storageKey: string, byteSize: bigint): Promise<void> {
+    await tx.$queryRaw`SELECT "id" FROM "organizations" WHERE "id" = ${organizationId}::uuid FOR UPDATE`;
+    const fileLimitConfigured = await this.quotas.assertConfiguredAmountWithinLimitForProduct(tx, productCode as typeof PRODUCT, { organizationId, quotaCode: MAX_DOCUMENT_FILE_BYTES, amount: byteSize }, 'BYTES');
+    const storageLimitConfigured = await this.quotas.assertConfiguredAmountWithinLimitForProduct(tx, productCode as typeof PRODUCT, { organizationId, quotaCode: MAX_STORAGE_BYTES, amount: byteSize }, 'BYTES');
+    if (fileLimitConfigured !== storageLimitConfigured) throw new ConflictException('Storage plan quotas are incomplete');
+    if (!storageLimitConfigured) return;
+    const usage = await tx.organizationQuotaUsage.findUnique({ where: { organizationId_productCode_quotaCode_periodKey: { organizationId, productCode, quotaCode: MAX_STORAGE_BYTES, periodKey: 'CURRENT' } }, select: { id: true } });
+    const baseline = usage ? 0n : ((await tx.document.aggregate({ where: { organizationId, productCode, status: { in: ['PENDING_UPLOAD', 'AVAILABLE'] }, id: { not: documentId } }, _sum: { byteSize: true } }))._sum.byteSize ?? 0n);
+    await this.quotas.reserveIfConfiguredForProduct(tx, productCode as typeof PRODUCT, { organizationId, quotaCode: MAX_STORAGE_BYTES, amount: byteSize, idempotencyKey: this.storageReservationKey(storageKey) }, 'CAPACITY', 'BYTES', undefined, baseline);
+  }
+
+  private async releasePendingStorageReservation(organizationId: string, storageKey: string): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "organizations" WHERE "id" = ${organizationId}::uuid FOR UPDATE`;
+      const reservation = await tx.quotaReservation.findUnique({ where: { organizationId_productCode_idempotencyKey: { organizationId, productCode: PRODUCT, idempotencyKey: this.storageReservationKey(storageKey) } }, select: { id: true, status: true } });
+      if (reservation?.status === 'HELD') await this.quotas.releaseForProductInTransaction(tx, reservation.id, PRODUCT);
+    });
+  }
+
+  private storageReservationKey(storageKey: string): string { return `document-storage:${storageKey}`; }
 
   private quotaReservationKey(jobId: string): string { return `commercial-document-render:${jobId}`; }
 
