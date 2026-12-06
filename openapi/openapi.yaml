@@ -4385,7 +4385,7 @@ paths:
     get:
       tags: [Platform]
       operationId: listPlatformEconomicCostRecords
-      description: Lists at most 100 platform-only cost records. Only independently reviewed VERIFIED entries are eligible for cost aggregates; this endpoint does not establish completeness or calculate margin.
+      description: Lists platform-only cost records using stable keyset pagination. Only independently reviewed VERIFIED entries are eligible for cost aggregates; this endpoint does not establish completeness or calculate margin.
       parameters:
         - name: from
           in: query
@@ -4399,6 +4399,15 @@ paths:
           in: query
           required: false
           schema: { $ref: "#/components/schemas/EconomicCostStatus" }
+        - name: after
+          in: query
+          required: false
+          description: Record UUID returned as nextCursor by the previous page.
+          schema: { type: string, format: uuid }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 100 }
       responses:
         "200":
           description: Platform-only cost record list
@@ -6506,12 +6515,13 @@ components:
     EconomicCostRecordList:
       type: object
       additionalProperties: false
-      required: [records, limit]
+      required: [records, limit, nextCursor]
       properties:
         records:
           type: array
           items: { $ref: "#/components/schemas/EconomicCostRecord" }
-        limit: { type: integer, const: 100 }
+        limit: { type: integer, minimum: 1, maximum: 100 }
+        nextCursor: { type: [string, 'null'], format: uuid }
     PilotAccessReasonRequest:
       type: object
       additionalProperties: false

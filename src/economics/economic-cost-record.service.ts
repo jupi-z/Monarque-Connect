@@ -93,7 +93,8 @@ export class EconomicCostRecordService {
     if (input.reason.trim().length < 5) throw new BadRequestException('A review reason of at least five characters is required.');
     this.rejectControlCharacters(input.reason, 'Review reason');
     const context = currentEventContext() ?? createRequestContext();
-    return this.prisma.$transaction(async (tx) => {
+    try {
+      return await this.prisma.$transaction(async (tx) => {
       const existing = await tx.economicCostRecord.findUnique({ where: { id } });
       if (!existing) throw new NotFoundException('Economic cost record not found');
       if (existing.status !== EconomicCostStatus.PENDING_REVIEW) {
@@ -128,8 +129,14 @@ export class EconomicCostRecordService {
         correlationId: context.correlationId, ...(context.requestId ? { requestId: context.requestId } : {}),
         dataClassification: 'CONFIDENTIAL', purpose: 'economic-cost-evidence', payload,
       }));
-      return this.serialize(record);
-    });
+        return this.serialize(record);
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new ConflictException('Idempotency-Key was already used for a different cost review.');
+      }
+      throw error;
+    }
   }
 
   async list(query: EconomicCostRecordsQuery) {
@@ -141,8 +148,16 @@ export class EconomicCostRecordService {
       where.periodEnd = { lte: new Date(query.to) };
     }
     if (query.status) where.status = query.status;
-    const records = await this.prisma.economicCostRecord.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 100 });
-    return { records: records.map((record) => this.serialize(record)), limit: 100 };
+    const limit = query.limit ?? 100;
+    const records = await this.prisma.economicCostRecord.findMany({
+      where,
+      ...(query.after ? { cursor: { id: query.after }, skip: 1 } : {}),
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: limit + 1,
+    });
+    const hasMore = records.length > limit;
+    const page = hasMore ? records.slice(0, limit) : records;
+    return { records: page.map((record) => this.serialize(record)), limit, nextCursor: hasMore ? page.at(-1)?.id ?? null : null };
   }
 
   private validatePeriod(startText: string, endText: string): void {

@@ -23,6 +23,7 @@ describe('platform economic usage report', () => {
   let otherOrganizationId: string;
   let costOrganizationId: string;
   let ownerUserId: string;
+  let platformAdminUserId: string;
   const from = '2026-12-01T00:00:00.000Z';
   const to = '2027-01-01T00:00:00.000Z';
 
@@ -48,14 +49,14 @@ describe('platform economic usage report', () => {
     const server = app.getHttpServer() as Server;
     const admin = await registerAndLogin(server, `economic-admin-${randomUUID()}@example.test`);
     adminToken = admin.token;
-    const adminUserId = (await prisma.user.findUniqueOrThrow({ where: { normalizedEmail: admin.email }, select: { id: true } })).id;
+    platformAdminUserId = (await prisma.user.findUniqueOrThrow({ where: { normalizedEmail: admin.email }, select: { id: true } })).id;
     const reviewer = await registerAndLogin(server, `economic-reviewer-${randomUUID()}@example.test`);
     reviewerToken = reviewer.token;
     const reviewerUserId = (await prisma.user.findUniqueOrThrow({ where: { normalizedEmail: reviewer.email }, select: { id: true } })).id;
     const secondReviewer = await registerAndLogin(server, `economic-reviewer-two-${randomUUID()}@example.test`);
     secondReviewerToken = secondReviewer.token;
     const secondReviewerId = (await prisma.user.findUniqueOrThrow({ where: { normalizedEmail: secondReviewer.email }, select: { id: true } })).id;
-    app.get(ConfigService).set('PLATFORM_ADMIN_USER_IDS', [adminUserId, reviewerUserId, secondReviewerId]);
+    app.get(ConfigService).set('PLATFORM_ADMIN_USER_IDS', [platformAdminUserId, reviewerUserId, secondReviewerId]);
 
     const owner = await registerAndLogin(server, `economic-owner-${randomUUID()}@example.test`);
     ownerToken = owner.token;
@@ -192,6 +193,38 @@ describe('platform economic usage report', () => {
       .set({ Authorization: `Bearer ${reviewerToken}`, 'Idempotency-Key': 'cost-review-reject' })
       .send({ decision: 'REJECTED', reason: 'Evidence does not support this line' }).expect(200));
     expect(rejectedResult.status).toBe('REJECTED');
+
+    await request(server).post(`${base}/${rejected.id}/review`)
+      .set({ Authorization: `Bearer ${winningToken}`, 'Idempotency-Key': winningKey })
+      .send({ decision: 'REJECTED', reason: 'Reuse another record review key' }).expect(409);
+    expect((await prisma.economicCostRecord.findUniqueOrThrow({ where: { id: rejected.id } })).status).toBe('REJECTED');
+  });
+
+  it('paginates cost records without skipping or repeating entries', async () => {
+    const server = app.getHttpServer() as Server;
+    const base = '/api/v1/platform/economics/cost-records';
+    const fixtureIds = Array.from({ length: 101 }, () => randomUUID());
+    await prisma.economicCostRecord.createMany({
+      data: fixtureIds.map((id, index) => ({
+        id, providerCode: 'PAGINATION_FIXTURE', sourceKeySha256: index.toString(16).padStart(64, '0'),
+        periodStart: new Date(from), periodEnd: new Date(to), amount: '1.000000', currency: 'USD',
+        allocationScope: 'PLATFORM_OVERHEAD' as const, organizationId: null, productCode: null,
+        evidenceSha256: 'a'.repeat(64), evidenceReference: `pagination-fixture/${index}`,
+        idempotencyKey: `pagination-fixture-${index}`, status: 'PENDING_REVIEW' as const, createdByUserId: platformAdminUserId,
+        createdAt: new Date(Date.UTC(2026, 11, 1, 0, 0, index)),
+      })),
+    });
+    const first = bodyOf<{ records: Array<{ id: string }>; nextCursor: string | null }>(await request(server).get(base)
+      .set('Authorization', `Bearer ${adminToken}`).query({ status: 'PENDING_REVIEW', limit: 100 }).expect(200));
+    expect(first.records).toHaveLength(100);
+    expect(first.nextCursor).toBeTruthy();
+    const second = bodyOf<{ records: Array<{ id: string }>; nextCursor: string | null }>(await request(server).get(base)
+      .set('Authorization', `Bearer ${adminToken}`).query({ status: 'PENDING_REVIEW', limit: 100, after: first.nextCursor }).expect(200));
+    const listedIds = [...first.records, ...second.records].map(({ id }) => id);
+    expect(second.records).toHaveLength(1);
+    expect(second.nextCursor).toBeNull();
+    expect(new Set(listedIds).size).toBe(101);
+    expect(listedIds).toEqual(expect.arrayContaining(fixtureIds));
   });
 
   it('rejects non-platform access and prevents arbitrary allocation of shared costs', async () => {

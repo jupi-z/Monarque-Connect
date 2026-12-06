@@ -1,4 +1,4 @@
-import { IsDateString, IsEnum, IsIn, IsOptional, IsString, IsUUID, Matches, MaxLength } from 'class-validator';
+import { IsDateString, IsEnum, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min } from 'class-validator';
 
 export enum EconomicCostAllocationScopeDto {
   DIRECT_ORG_PRODUCT = 'DIRECT_ORG_PRODUCT',
@@ -77,4 +77,14 @@ export class EconomicCostRecordsQuery {
   @IsOptional()
   @IsIn(['PENDING_REVIEW', 'VERIFIED', 'REJECTED'])
   status?: 'PENDING_REVIEW' | 'VERIFIED' | 'REJECTED';
+
+  @IsOptional()
+  @IsUUID()
+  after?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit?: number;
 }
