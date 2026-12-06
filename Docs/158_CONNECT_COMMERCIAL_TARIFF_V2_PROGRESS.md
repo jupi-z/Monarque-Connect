@@ -1,7 +1,8 @@
 # Connect commercial tariff v2 — implementation evidence
 
-**Status:** IN_PROGRESS pending CI and review.  
-**Scope:** Monarque Connect FairScale tariff only.  
+**Status:** IN_PROGRESS pending CI and review.
+
+**Scope:** Monarque Connect FairScale tariff only.
 **No live billing activation, provider configuration, deployment, or historical repricing is included.**
 
 ## Approved tariff represented in the catalog
