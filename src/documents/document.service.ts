@@ -8,6 +8,8 @@ import { createRequestContext, currentEventContext } from '../events/event-conte
 import { PrismaOutboxWriter } from '../events/prisma-outbox.writer.js';
 import type { AuthPrincipal, AuthorizationContext } from '../auth/auth.types.js';
 import { AuthorizationService, type Permission } from '../tenancy/authorization.service.js';
+import { MAX_DOCUMENT_FILE_BYTES, MAX_STORAGE_BYTES, QuotaService } from '../entitlements/quota.service.js';
+import type { ProductCode } from '../products/product-code.js';
 import type { CreateDocumentLinkDto, DocumentListQuery, RevokeDocumentDto, StartDocumentUploadDto, CompleteDocumentUploadDto, DocumentTargetType } from './documents.dto.js';
 import type { StorageAdapter } from './storage-adapter.js';
 import { STORAGE_ADAPTER } from './storage-adapter.js';
@@ -39,7 +41,7 @@ type DocumentLinkRow = Prisma.DocumentLinkGetPayload<{ select: typeof documentLi
 export class DocumentService {
   private readonly storage: StorageAdapter;
 
-  constructor(private readonly prisma: PrismaService, private readonly authorization: AuthorizationService, private readonly outbox: PrismaOutboxWriter, @Inject(STORAGE_ADAPTER) storage: StorageAdapter) {
+  constructor(private readonly prisma: PrismaService, private readonly authorization: AuthorizationService, private readonly outbox: PrismaOutboxWriter, private readonly quotas: QuotaService, @Inject(STORAGE_ADAPTER) storage: StorageAdapter) {
     this.storage = storage;
   }
 
@@ -97,6 +99,7 @@ export class DocumentService {
       const outcome = await this.prisma.$transaction(async (tx) => {
         const replay = await this.findCommand(tx, organizationId, principal.userId, 'DOCUMENT_UPLOAD_START', key, payloadHash);
         if (replay) return { replayed: true, response: await this.uploadSession(tx, organizationId, replay.resourceId) };
+        await this.reserveDocumentStorage(tx, organizationId, 'MONARQUE_CONNECT', id, session.storageKey, input.byteSize);
         // This API is protected by the legacy Connect DOCUMENTS entitlement; product ownership is server-derived.
         const document = await tx.document.create({ data: { id, organizationId, productCode: 'MONARQUE_CONNECT', establishmentId: input.establishmentId, originalFilename: input.originalFilename.trim(), mediaType: input.mediaType.trim(), byteSize: input.byteSize, status: 'PENDING_UPLOAD', classification: input.classification, storageKey: session.storageKey, uploadToken: session.uploadToken, uploadExpiresAt: session.expiresAt, uploadedByUserId: principal.userId }, select: documentSelect });
         await this.createCommand(tx, { organizationId, actorUserId: principal.userId, operation: 'DOCUMENT_UPLOAD_START', key, payloadHash, resourceType: 'Document', resourceId: id, establishmentId: input.establishmentId });
@@ -154,6 +157,7 @@ export class DocumentService {
         const changed = await tx.document.updateMany({ where: { id: documentId, organizationId, status: 'PENDING_UPLOAD' }, data: { status: 'AVAILABLE', checksumSha256: input.checksumSha256.toLowerCase() } });
         if (changed.count === 0) throw new ConflictException('Document was changed concurrently');
         const document = await tx.document.findFirstOrThrow({ where: { id: documentId, organizationId }, select: documentSelect });
+        await this.commitDocumentStorage(tx, organizationId, document.productCode as ProductCode, document.storageKey);
         await this.createCommand(tx, { organizationId, actorUserId: principal.userId, operation: 'DOCUMENT_UPLOAD_COMPLETE', key, payloadHash, resourceType: 'Document', resourceId: documentId, establishmentId: document.establishmentId });
         await this.recordMutation(tx, 'DOCUMENT_AVAILABLE', 'document.available.v1', principal, organizationId, document.establishmentId, documentId, event, { checksumSha256: document.checksumSha256, byteSize: document.byteSize.toString() });
         return { resourceId: document.id };
@@ -233,20 +237,38 @@ export class DocumentService {
     try {
       const outcome = await this.prisma.$transaction(async (tx) => {
         const replay = await this.findCommand(tx, organizationId, principal.userId, 'DOCUMENT_REVOKE', key, payloadHash);
-        if (replay) { const document = await tx.document.findFirstOrThrow({ where: { id: replay.resourceId, organizationId }, select: documentSelect }); return { resourceId: document.id, storageKey: document.storageKey }; }
+        if (replay) {
+          const document = await tx.document.findFirstOrThrow({ where: { id: replay.resourceId, organizationId }, select: documentSelect });
+          return { resourceId: document.id, organizationId, storageKey: document.storageKey, byteSize: document.byteSize, productCode: document.productCode as ProductCode, revokedAt: document.revokedAt };
+        }
         const current = await tx.document.findFirst({ where: { id: documentId, organizationId }, select: documentSelect });
         if (!current) throw new NotFoundException();
         if (current.status === 'REVOKED') throw new ConflictException('Document is already revoked');
+        const productCode = current.productCode as ProductCode;
+        if (current.storageKey) {
+          await tx.$queryRaw`SELECT "id" FROM "organizations" WHERE "id" = ${organizationId}::uuid FOR UPDATE`;
+          const storageReservation = await this.findDocumentStorageReservation(tx, organizationId, productCode, current.storageKey);
+          const usage = await tx.organizationQuotaUsage.findUnique({ where: { organizationId_productCode_quotaCode_periodKey: { organizationId, productCode, quotaCode: MAX_STORAGE_BYTES, periodKey: 'CURRENT' } }, select: { id: true } });
+          if (!storageReservation && !usage) {
+            const baseline = await tx.document.aggregate({ where: { organizationId, productCode, status: { in: ['PENDING_UPLOAD', 'AVAILABLE'] } }, _sum: { byteSize: true } });
+            await this.quotas.initializeCapacityUsageIfConfiguredForProduct(tx, productCode, {
+              organizationId,
+              quotaCode: MAX_STORAGE_BYTES,
+              initialUsedValue: baseline._sum.byteSize ?? 0n,
+            }, 'BYTES');
+          }
+        }
         const changed = await tx.document.updateMany({ where: { id: documentId, organizationId, status: { not: 'REVOKED' } }, data: { status: 'REVOKED', revokedAt: new Date(), revocationReason: input.reason.trim() } });
         if (changed.count === 0) throw new ConflictException('Document was changed concurrently');
         const document = await tx.document.findFirstOrThrow({ where: { id: documentId, organizationId }, select: documentSelect });
         await this.createCommand(tx, { organizationId, actorUserId: principal.userId, operation: 'DOCUMENT_REVOKE', key, payloadHash, resourceType: 'Document', resourceId: documentId, establishmentId: document.establishmentId });
         await this.recordMutation(tx, 'DOCUMENT_REVOKED', 'document.revoked.v1', principal, organizationId, document.establishmentId, documentId, event, { reason: input.reason.trim() });
-        return { resourceId: document.id, storageKey: document.storageKey };
+        return { resourceId: document.id, organizationId, storageKey: document.storageKey, byteSize: document.byteSize, productCode, revokedAt: document.revokedAt };
       });
       if (outcome.storageKey) {
         try { await this.storage.revoke(outcome.storageKey); } catch { throw new ServiceUnavailableException('Document storage revocation is pending retry'); }
       }
+      if (outcome.storageKey) await this.releaseDocumentStorage(outcome);
       const revoked = await this.findScoped(context, organizationId, outcome.resourceId);
       await this.assertReadableDocumentTargets(principal, organizationId, revoked);
       return this.serialize(revoked);
@@ -261,6 +283,50 @@ export class DocumentService {
   }
 
   private async findScoped(context: AuthorizationContext, organizationId: string, documentId: string): Promise<DocumentRow> { const document = await this.prisma.document.findFirst({ where: { id: documentId, organizationId }, select: documentSelect }); if (!document) throw new NotFoundException(); if (document.establishmentId) await this.authorization.assertEstablishment(context, document.establishmentId); return document; }
+  private async reserveDocumentStorage(tx: Prisma.TransactionClient, organizationId: string, productCode: ProductCode, documentId: string, storageKey: string, byteSize: bigint): Promise<void> {
+    await tx.$queryRaw`SELECT "id" FROM "organizations" WHERE "id" = ${organizationId}::uuid FOR UPDATE`;
+    await this.quotas.assertConfiguredAmountWithinLimitForProduct(tx, productCode, { organizationId, quotaCode: MAX_DOCUMENT_FILE_BYTES, amount: byteSize }, 'BYTES');
+    const baseline = await tx.document.aggregate({ where: { organizationId, productCode, status: { in: ['PENDING_UPLOAD', 'AVAILABLE'] }, id: { not: documentId } }, _sum: { byteSize: true } });
+    await this.quotas.reserveIfConfiguredForProduct(tx, productCode, { organizationId, quotaCode: MAX_STORAGE_BYTES, amount: byteSize, idempotencyKey: `document-storage:${storageKey}` }, 'CAPACITY', 'BYTES', undefined, baseline._sum.byteSize ?? 0n);
+  }
+  private async releaseDocumentStorage(input: { resourceId: string; organizationId: string; storageKey: string; byteSize: bigint; productCode: ProductCode; revokedAt: Date | null }): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "organizations" WHERE "id" = ${input.organizationId}::uuid FOR UPDATE`;
+      const reservation = await this.findDocumentStorageReservation(tx, input.organizationId, input.productCode, input.storageKey);
+      if (reservation?.status === 'HELD') {
+        await this.quotas.releaseForProductInTransaction(tx, reservation.id, input.productCode);
+        return;
+      }
+      if (reservation?.status === 'RELEASED') return;
+      const usage = await tx.organizationQuotaUsage.findUnique({ where: { organizationId_productCode_quotaCode_periodKey: { organizationId: input.organizationId, productCode: input.productCode, quotaCode: MAX_STORAGE_BYTES, periodKey: 'CURRENT' } }, select: { id: true, createdAt: true } });
+      if (!reservation && usage && input.revokedAt && input.revokedAt < usage.createdAt) return;
+      if (!reservation && !usage) {
+        const baseline = await tx.document.aggregate({ where: { organizationId: input.organizationId, productCode: input.productCode, status: { in: ['PENDING_UPLOAD', 'AVAILABLE'] } }, _sum: { byteSize: true } });
+        await this.quotas.initializeCapacityUsageIfConfiguredForProduct(tx, input.productCode, {
+          organizationId: input.organizationId,
+          quotaCode: MAX_STORAGE_BYTES,
+          initialUsedValue: (baseline._sum.byteSize ?? 0n) + input.byteSize,
+        }, 'BYTES');
+      }
+      await this.quotas.releaseCapacityIfConfiguredForProduct(tx, input.productCode, {
+        organizationId: input.organizationId,
+        quotaCode: MAX_STORAGE_BYTES,
+        amount: input.byteSize,
+        direction: 'DECREASE',
+        idempotencyKey: `document-storage-release:${input.resourceId}`,
+        resourceType: 'Document',
+        resourceId: input.resourceId,
+      });
+    });
+  }
+  private findDocumentStorageReservation(tx: Prisma.TransactionClient, organizationId: string, productCode: ProductCode, storageKey: string) {
+    return tx.quotaReservation.findUnique({ where: { organizationId_productCode_idempotencyKey: { organizationId, productCode, idempotencyKey: `document-storage:${storageKey}` } }, select: { id: true, status: true } });
+  }
+  private async commitDocumentStorage(tx: Prisma.TransactionClient, organizationId: string, productCode: ProductCode, storageKey: string | null): Promise<void> {
+    if (!storageKey) return;
+    const reservation = await this.findDocumentStorageReservation(tx, organizationId, productCode, storageKey);
+    if (reservation?.status === 'HELD') await this.quotas.commitForProductInTransaction(tx, reservation.id, productCode);
+  }
   private async assertTargetReadable(principal: AuthPrincipal, organizationId: string, targetType: DocumentTargetType, targetId: string): Promise<string | null> {
     const requirement = targetReadRequirements[targetType];
     const targetContext = await this.authorization.requireModule(principal, organizationId, requirement.moduleCode, requirement.permission);

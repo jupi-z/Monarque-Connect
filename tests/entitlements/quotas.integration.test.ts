@@ -5,7 +5,7 @@ import { createTestPool } from '../events/test-database.js';
 import { seedReferenceData } from '../../prisma/seed.js';
 import { PrismaOutboxWriter } from '../../src/events/prisma-outbox.writer.js';
 import { SubscriptionService } from '../../src/entitlements/subscription.service.js';
-import { MAX_CATALOG_REFERENCES, MAX_COMMERCIAL_DOCUMENTS_MONTHLY, QuotaService } from '../../src/entitlements/quota.service.js';
+import { MAX_CATALOG_REFERENCES, MAX_COMMERCIAL_DOCUMENTS_MONTHLY, MAX_DOCUMENT_FILE_BYTES, MAX_STORAGE_BYTES, QuotaService } from '../../src/entitlements/quota.service.js';
 
 describe('Organization quota reservations', () => {
   const connectionString = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL ?? 'postgresql://postgres:postgres@localhost:5432/monarque_connect_test';
@@ -229,6 +229,44 @@ describe('Organization quota reservations', () => {
       }, 'PERIODIC', 'COUNT', 'UTC_CALENDAR_MONTH'));
       expect(nextMonth).toMatchObject({ status: 'HELD', periodKey: '2027-01' });
       await prisma.$transaction((tx) => quotas.releaseForProductInTransaction(tx, nextMonth!.id, 'MONARQUE_CONNECT'));
+    } finally {
+      await prisma.subscription.update({ where: { id: subscription.id }, data: { planVersionId: subscription.planVersionId } });
+      await prisma.planVersion.update({ where: { id: versionId }, data: { status: 'DRAFT' } });
+      await prisma.planVersion.delete({ where: { id: versionId } });
+      await prisma.plan.delete({ where: { code: plan.code } });
+    }
+  });
+
+  it('enforces byte capacity from the persisted baseline under concurrent reservations and releases held uploads', async () => {
+    const subscription = await prisma.subscription.findFirstOrThrow({ where: { organizationId, productCode: 'MONARQUE_CONNECT', status: 'ACTIVE' }, select: { id: true, planVersionId: true } });
+    const planCode = `STORAGE_QUOTA_${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`;
+    const plan = await prisma.plan.create({ data: { code: planCode, productCode: 'MONARQUE_CONNECT', name: planCode } });
+    const versionId = crypto.randomUUID();
+    await prisma.planVersion.create({ data: { id: versionId, productCode: 'MONARQUE_CONNECT', planCode: plan.code, version: 1, status: 'DRAFT', currency: 'USD', billingPeriod: 'MONTHLY' } });
+    await prisma.planVersionQuota.createMany({ data: [
+      { id: crypto.randomUUID(), planVersionId: versionId, quotaCode: MAX_STORAGE_BYTES, unit: 'BYTES', mode: 'CAPACITY', limitValue: 100n },
+      { id: crypto.randomUUID(), planVersionId: versionId, quotaCode: MAX_DOCUMENT_FILE_BYTES, unit: 'BYTES', mode: 'CAPACITY', limitValue: 60n },
+    ] });
+    await prisma.planVersion.update({ where: { id: versionId }, data: { status: 'ACTIVE', publishedAt: new Date() } });
+    await prisma.subscription.update({ where: { id: subscription.id }, data: { planVersionId: versionId } });
+    try {
+      await expect(prisma.$transaction((tx) => quotas.assertConfiguredAmountWithinLimitForProduct(tx, 'MONARQUE_CONNECT', {
+        organizationId, quotaCode: MAX_DOCUMENT_FILE_BYTES, amount: 61n,
+      }, 'BYTES'))).rejects.toThrow('Quota capacity exceeded');
+
+      const inputs = [1, 2].map((index) => ({ organizationId, quotaCode: MAX_STORAGE_BYTES, amount: 30n, idempotencyKey: `storage-concurrent-${index}` }));
+      const concurrent = await Promise.allSettled(inputs.map((input) => prisma.$transaction((tx) => quotas.reserveIfConfiguredForProduct(
+        tx, 'MONARQUE_CONNECT', input, 'CAPACITY', 'BYTES', undefined, 60n,
+      ))));
+      expect(concurrent.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+      expect(concurrent.filter((result) => result.status === 'rejected')).toHaveLength(1);
+      const winnerResult = concurrent.find((result) => result.status === 'fulfilled');
+      if (!winnerResult || winnerResult.status !== 'fulfilled' || !winnerResult.value) throw new Error('Expected one storage reservation to fit the remaining capacity');
+      const winner = winnerResult.value;
+      await expect(prisma.organizationQuotaUsage.findUnique({ where: { organizationId_productCode_quotaCode_periodKey: { organizationId, productCode: 'MONARQUE_CONNECT', quotaCode: MAX_STORAGE_BYTES, periodKey: 'CURRENT' } } })).resolves.toMatchObject({ usedValue: 60n, reservedValue: 30n, limitValue: 100n });
+
+      await prisma.$transaction((tx) => quotas.releaseForProductInTransaction(tx, winner.id, 'MONARQUE_CONNECT'));
+      await expect(prisma.organizationQuotaUsage.findUnique({ where: { organizationId_productCode_quotaCode_periodKey: { organizationId, productCode: 'MONARQUE_CONNECT', quotaCode: MAX_STORAGE_BYTES, periodKey: 'CURRENT' } } })).resolves.toMatchObject({ usedValue: 60n, reservedValue: 0n });
     } finally {
       await prisma.subscription.update({ where: { id: subscription.id }, data: { planVersionId: subscription.planVersionId } });
       await prisma.planVersion.update({ where: { id: versionId }, data: { status: 'DRAFT' } });

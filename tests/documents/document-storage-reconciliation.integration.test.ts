@@ -6,6 +6,9 @@ import { seedReferenceData } from '../../prisma/seed.js';
 import { PrismaService } from '../../src/database/prisma.service.js';
 import { DocumentStorageReconciliationService } from '../../src/documents/document-storage-reconciliation.service.js';
 import type { StorageAdapter, StoredObject } from '../../src/documents/storage-adapter.js';
+import { PrismaOutboxWriter } from '../../src/events/prisma-outbox.writer.js';
+import { QuotaService, MAX_STORAGE_BYTES } from '../../src/entitlements/quota.service.js';
+import { SubscriptionService } from '../../src/entitlements/subscription.service.js';
 
 const connectionString = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL;
 if (!connectionString) throw new Error('TEST_DATABASE_URL is required for document storage reconciliation tests');
@@ -75,7 +78,22 @@ describe('C5 object-storage reconciliation', () => {
       })),
       revoke: revokeMock,
     } as unknown as StorageAdapter;
-    const service = new DocumentStorageReconciliationService(prisma as unknown as PrismaService, storage);
+    const outbox = new PrismaOutboxWriter();
+    const realQuotas = new QuotaService(prisma as never, new SubscriptionService(prisma as never, outbox), outbox);
+    const usageId = randomUUID();
+    const reservationId = randomUUID();
+    await prisma.organizationQuotaUsage.create({ data: { id: usageId, organizationId, productCode: 'MONARQUE_CONNECT', quotaCode: MAX_STORAGE_BYTES, periodKey: 'CURRENT', limitValue: 100n, reservedValue: 1n } });
+    await prisma.quotaReservation.create({ data: { id: reservationId, organizationId, productCode: 'MONARQUE_CONNECT', quotaCode: MAX_STORAGE_BYTES, periodKey: 'CURRENT', amount: 1n, limitValue: 100n, status: 'HELD', idempotencyKey: `document-storage:${revokedKey}` } });
+    let failQuotaReleaseOnce = true;
+    const quotaOperations = {
+      releaseForProductInTransaction: vi.fn(async (...args: Parameters<typeof realQuotas.releaseForProductInTransaction>) => {
+        if (failQuotaReleaseOnce) { failQuotaReleaseOnce = false; throw new Error('synthetic quota database failure'); }
+        return realQuotas.releaseForProductInTransaction(...args);
+      }),
+      releaseCapacityIfConfiguredForProduct: realQuotas.releaseCapacityIfConfiguredForProduct.bind(realQuotas),
+      initializeCapacityUsageIfConfiguredForProduct: realQuotas.initializeCapacityUsageIfConfiguredForProduct.bind(realQuotas),
+    };
+    const service = new DocumentStorageReconciliationService(prisma as unknown as PrismaService, storage, quotaOperations as never);
 
     await expect(service.reconcile({ olderThanHours: 1 })).rejects.toThrow(/minimum|between/i);
     const dryRun = await service.reconcile();
@@ -83,7 +101,10 @@ describe('C5 object-storage reconciliation', () => {
     expect(revokeMock.mock.calls).toHaveLength(0);
 
     const firstApply = await service.reconcile({ apply: true });
-    expect(firstApply).toMatchObject({ mode: 'APPLY', candidates: 2, deleted: 1, retainedReferenced: 1, failures: 1, complete: true });
+    expect(firstApply).toMatchObject({ mode: 'APPLY', candidates: 2, deleted: 1, retainedReferenced: 1, failures: 2, quotaReconciled: 1, complete: true });
+    expect(quotaOperations.releaseForProductInTransaction).toHaveBeenCalledTimes(2);
+    await expect(prisma.quotaReservation.findUnique({ where: { id: reservationId } })).resolves.toMatchObject({ status: 'RELEASED' });
+    await expect(prisma.organizationQuotaUsage.findUnique({ where: { id: usageId } })).resolves.toMatchObject({ reservedValue: 0n });
     expect(deleted.has(liveKey)).toBe(false);
     expect(deleted.has(revokedKey)).toBe(true);
     expect(deleted.has(orphanKey)).toBe(false);

@@ -12,6 +12,8 @@ import { quotaPeriodKey, type QuotaPeriodBasis } from './quota-period.js';
 const LEGACY_PRODUCT_CODE = 'MONARQUE_CONNECT' as const;
 export const MAX_CATALOG_REFERENCES = 'MAX_CATALOG_REFERENCES';
 export const MAX_COMMERCIAL_DOCUMENTS_MONTHLY = 'MAX_COMMERCIAL_DOCUMENTS_MONTHLY';
+export const MAX_STORAGE_BYTES = 'MAX_STORAGE_BYTES';
+export const MAX_DOCUMENT_FILE_BYTES = 'MAX_DOCUMENT_FILE_BYTES';
 
 export interface ReserveQuotaInput {
   organizationId: string;
@@ -180,9 +182,11 @@ export class QuotaService {
     expectedMode: 'CAPACITY' | 'PERIODIC',
     expectedUnit?: 'COUNT' | 'BYTES',
     expectedPeriodBasis?: QuotaPeriodBasis,
+    initialUsedValue = 0n,
   ): Promise<QuotaReservationResult | null> {
     if (!isProductCode(productCode)) throw new BadRequestException('Product code is invalid');
     this.assertInput(input);
+    if (initialUsedValue < 0n) throw new BadRequestException('Initial quota usage must be non-negative');
     const at = input.at ?? new Date();
     const subscription = await this.subscriptions.resolveEffectiveForProduct(input.organizationId, productCode, at, tx);
     if (!subscription) return null;
@@ -202,8 +206,8 @@ export class QuotaService {
     const limit = await this.effectiveLimit(tx, input.organizationId, productCode, input.quotaCode, quota.limitValue, at);
     const usageId = randomUUID();
     await tx.$executeRaw(Prisma.sql`
-      INSERT INTO "organization_quota_usages" ("id", "organization_id", "product_code", "quota_code", "period_key", "limit_value")
-      VALUES (${usageId}::uuid, ${input.organizationId}::uuid, ${productCode}, ${input.quotaCode}, ${periodKey}, ${limit})
+      INSERT INTO "organization_quota_usages" ("id", "organization_id", "product_code", "quota_code", "period_key", "limit_value", "used_value")
+      VALUES (${usageId}::uuid, ${input.organizationId}::uuid, ${productCode}, ${input.quotaCode}, ${periodKey}, ${limit}, ${initialUsedValue})
       ON CONFLICT ("organization_id", "product_code", "quota_code", "period_key") DO NOTHING
     `);
     await tx.$executeRaw(Prisma.sql`
@@ -220,6 +224,51 @@ export class QuotaService {
     const context = currentEventContext() ?? createRequestContext();
     await this.recordMutation(tx, 'QUOTA_RESERVED', 'quota.reserved', reservation, context, { amount: input.amount.toString() });
     return this.result(reservation);
+  }
+
+  /** Seeds a capacity counter once from an authoritative total; an existing counter is never overwritten. */
+  async initializeCapacityUsageIfConfiguredForProduct(
+    tx: Prisma.TransactionClient,
+    productCode: ProductCode,
+    input: { organizationId: string; quotaCode: string; initialUsedValue: bigint; at?: Date },
+    expectedUnit: 'COUNT' | 'BYTES',
+  ): Promise<boolean> {
+    if (!isProductCode(productCode)) throw new BadRequestException('Product code is invalid');
+    if (!/^[A-Z][A-Z0-9_]{1,79}$/.test(input.quotaCode) || input.initialUsedValue < 0n) throw new BadRequestException('Initial quota usage is invalid');
+    const at = input.at ?? new Date();
+    const subscription = await this.subscriptions.resolveEffectiveForProduct(input.organizationId, productCode, at, tx);
+    if (!subscription) return false;
+    const plan = await tx.planVersion.findUniqueOrThrow({ where: { productCode_id: { productCode, id: subscription.planVersionId } }, select: { id: true } });
+    const quota = await tx.planVersionQuota.findUnique({ where: { planVersionId_quotaCode: { planVersionId: plan.id, quotaCode: input.quotaCode } } });
+    if (!quota) return false;
+    if (quota.mode !== 'CAPACITY' || quota.unit !== expectedUnit) throw new ConflictException('Configured resource quota has incompatible mode or unit');
+    const limit = await this.effectiveLimit(tx, input.organizationId, productCode, quota.quotaCode, quota.limitValue, at);
+    await tx.$executeRaw(Prisma.sql`
+      INSERT INTO "organization_quota_usages" ("id", "organization_id", "product_code", "quota_code", "period_key", "limit_value", "used_value")
+      VALUES (${randomUUID()}::uuid, ${input.organizationId}::uuid, ${productCode}, ${input.quotaCode}, 'CURRENT', ${limit}, ${input.initialUsedValue})
+      ON CONFLICT ("organization_id", "product_code", "quota_code", "period_key") DO NOTHING
+    `);
+    return true;
+  }
+
+  async assertConfiguredAmountWithinLimitForProduct(
+    tx: Prisma.TransactionClient,
+    productCode: ProductCode,
+    input: { organizationId: string; quotaCode: string; amount: bigint; at?: Date },
+    expectedUnit: 'COUNT' | 'BYTES',
+  ): Promise<boolean> {
+    if (!isProductCode(productCode)) throw new BadRequestException('Product code is invalid');
+    if (!/^[A-Z][A-Z0-9_]{1,79}$/.test(input.quotaCode) || input.amount < 0n) throw new BadRequestException('Quota amount is invalid');
+    const at = input.at ?? new Date();
+    const subscription = await this.subscriptions.resolveEffectiveForProduct(input.organizationId, productCode, at, tx);
+    if (!subscription) return false;
+    const plan = await tx.planVersion.findUniqueOrThrow({ where: { productCode_id: { productCode, id: subscription.planVersionId } }, select: { id: true } });
+    const quota = await tx.planVersionQuota.findUnique({ where: { planVersionId_quotaCode: { planVersionId: plan.id, quotaCode: input.quotaCode } } });
+    if (!quota) return false;
+    if (quota.mode !== 'CAPACITY' || quota.unit !== expectedUnit) throw new ConflictException('Configured resource quota has incompatible mode or unit');
+    const limit = await this.effectiveLimit(tx, input.organizationId, productCode, quota.quotaCode, quota.limitValue, at);
+    if (input.amount > limit) throw new ConflictException('Quota capacity exceeded');
+    return true;
   }
 
   async releaseCapacityIfConfiguredForProduct(tx: Prisma.TransactionClient, productCode: ProductCode, input: ReconcileCapacityInput): Promise<QuotaReservationResult | null> {

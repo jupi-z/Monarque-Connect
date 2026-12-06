@@ -148,10 +148,10 @@ const approvedTariffPriceVersions = [
 ] as const;
 
 const commercialResourceLimits = {
-  CONNECT: { catalogReferences: 25, commercialDocumentsMonthly: 0 },
-  OPERATIONS: { catalogReferences: 1_000, commercialDocumentsMonthly: 500 },
-  BUSINESS: { catalogReferences: 10_000, commercialDocumentsMonthly: 3_000 },
-  ENTERPRISE: { catalogReferences: 50_000, commercialDocumentsMonthly: 15_000 },
+  CONNECT: { catalogReferences: 25, commercialDocumentsMonthly: 0, storageBytes: 50_000_000, documentFileBytes: 2_000_000 },
+  OPERATIONS: { catalogReferences: 1_000, commercialDocumentsMonthly: 500, storageBytes: 1_000_000_000, documentFileBytes: 10_000_000 },
+  BUSINESS: { catalogReferences: 10_000, commercialDocumentsMonthly: 3_000, storageBytes: 5_000_000_000, documentFileBytes: 20_000_000 },
+  ENTERPRISE: { catalogReferences: 50_000, commercialDocumentsMonthly: 15_000, storageBytes: 20_000_000_000, documentFileBytes: 50_000_000 },
 } as const;
 
 async function seedReferenceDataOnce(prisma: Prisma.TransactionClient): Promise<void> {
@@ -384,7 +384,7 @@ async function seedReferenceDataOnce(prisma: Prisma.TransactionClient): Promise<
 
     for (const billingPeriod of ["MONTHLY", "YEARLY"] as const) {
       const resourcePlan = commercialResourceLimits[plan.code];
-      const version = billingPeriod === 'MONTHLY' ? 4 : 5;
+      const version = billingPeriod === 'MONTHLY' ? 6 : 7;
       const resourcePlanVersion = await prisma.planVersion.upsert({
         where: { planCode_version: { planCode: plan.code, version } },
         update: {},
@@ -416,6 +416,12 @@ async function seedReferenceDataOnce(prisma: Prisma.TransactionClient): Promise<
       });
       await seedVersionedQuota(resourcePlanVersion.id, 'MAX_COMMERCIAL_DOCUMENTS_MONTHLY', {
         unit: 'COUNT', mode: 'PERIODIC', periodBasis: 'UTC_CALENDAR_MONTH', limitValue: resourcePlan.commercialDocumentsMonthly,
+      });
+      await seedVersionedQuota(resourcePlanVersion.id, 'MAX_STORAGE_BYTES', {
+        unit: 'BYTES', mode: 'CAPACITY', limitValue: resourcePlan.storageBytes,
+      });
+      await seedVersionedQuota(resourcePlanVersion.id, 'MAX_DOCUMENT_FILE_BYTES', {
+        unit: 'BYTES', mode: 'CAPACITY', limitValue: resourcePlan.documentFileBytes,
       });
     }
 
