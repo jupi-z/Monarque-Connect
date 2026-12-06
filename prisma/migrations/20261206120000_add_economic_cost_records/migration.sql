@@ -42,16 +42,16 @@ CREATE TABLE "economic_cost_records" (
   CONSTRAINT "economic_cost_records_period_check" CHECK ("period_end" > "period_start"),
   CONSTRAINT "economic_cost_records_amount_check" CHECK ("amount" <> 0),
   CONSTRAINT "economic_cost_records_currency_check" CHECK ("currency" ~ '^[A-Z]{3}$'),
-  CONSTRAINT "economic_cost_records_evidence_reference_check" CHECK ("evidence_reference" ~ '^[^[:cntrl:]]{1,200}$' AND length(btrim("evidence_reference")) > 0),
-  CONSTRAINT "economic_cost_records_idempotency_key_check" CHECK ("idempotency_key" ~ '^[^[:cntrl:]]{1,200}$' AND length(btrim("idempotency_key")) > 0),
+  CONSTRAINT "economic_cost_records_evidence_reference_check" CHECK ("evidence_reference" ~ '^[^[:cntrl:]]+$' AND length(btrim("evidence_reference")) BETWEEN 1 AND 200),
+  CONSTRAINT "economic_cost_records_idempotency_key_check" CHECK ("idempotency_key" ~ '^[^[:cntrl:]]+$' AND length(btrim("idempotency_key")) BETWEEN 1 AND 200),
   CONSTRAINT "economic_cost_records_scope_check" CHECK (
     ("allocation_scope" = 'DIRECT_ORG_PRODUCT' AND "organization_id" IS NOT NULL AND "product_code" IS NOT NULL)
     OR ("allocation_scope" IN ('SHARED_UNALLOCATED', 'PLATFORM_OVERHEAD') AND "organization_id" IS NULL AND "product_code" IS NULL)
   ),
   CONSTRAINT "economic_cost_records_review_check" CHECK (
     ("status" = 'PENDING_REVIEW' AND "reviewed_by_user_id" IS NULL AND "review_idempotency_key" IS NULL AND "reviewed_at" IS NULL AND "review_reason" IS NULL)
-    OR ("status" = 'VERIFIED' AND "reviewed_by_user_id" IS NOT NULL AND "review_idempotency_key" IS NOT NULL AND "review_idempotency_key" ~ '^[^[:cntrl:]]{1,200}$' AND "reviewed_at" IS NOT NULL AND "reviewed_by_user_id" <> "created_by_user_id" AND "review_reason" IS NOT NULL AND "review_reason" ~ '^[^[:cntrl:]]{5,500}$' AND length(btrim("review_reason")) >= 5)
-    OR ("status" = 'REJECTED' AND "reviewed_by_user_id" IS NOT NULL AND "review_idempotency_key" IS NOT NULL AND "review_idempotency_key" ~ '^[^[:cntrl:]]{1,200}$' AND "reviewed_at" IS NOT NULL AND "reviewed_by_user_id" <> "created_by_user_id" AND "review_reason" IS NOT NULL AND "review_reason" ~ '^[^[:cntrl:]]{5,500}$' AND length(btrim("review_reason")) >= 5)
+    OR ("status" = 'VERIFIED' AND "reviewed_by_user_id" IS NOT NULL AND "review_idempotency_key" IS NOT NULL AND "review_idempotency_key" ~ '^[^[:cntrl:]]+$' AND length(btrim("review_idempotency_key")) BETWEEN 1 AND 200 AND "reviewed_at" IS NOT NULL AND "reviewed_by_user_id" <> "created_by_user_id" AND "review_reason" IS NOT NULL AND "review_reason" ~ '^[^[:cntrl:]]+$' AND length(btrim("review_reason")) BETWEEN 5 AND 500)
+    OR ("status" = 'REJECTED' AND "reviewed_by_user_id" IS NOT NULL AND "review_idempotency_key" IS NOT NULL AND "review_idempotency_key" ~ '^[^[:cntrl:]]+$' AND length(btrim("review_idempotency_key")) BETWEEN 1 AND 200 AND "reviewed_at" IS NOT NULL AND "reviewed_by_user_id" <> "created_by_user_id" AND "review_reason" IS NOT NULL AND "review_reason" ~ '^[^[:cntrl:]]+$' AND length(btrim("review_reason")) BETWEEN 5 AND 500)
   ),
   CONSTRAINT "economic_cost_records_organization_id_fkey" FOREIGN KEY ("organization_id") REFERENCES "organizations"("id") ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT "economic_cost_records_product_code_fkey" FOREIGN KEY ("product_code") REFERENCES "product_catalog"("code") ON DELETE RESTRICT ON UPDATE CASCADE,

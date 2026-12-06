@@ -198,7 +198,12 @@ describe('platform economic usage report', () => {
     const server = app.getHttpServer() as Server;
     const base = '/api/v1/platform/economics/cost-records';
     await request(server).get(base).set('Authorization', `Bearer ${ownerToken}`).expect(403);
-    await request(server).post(base).set('Authorization', `Bearer ${ownerToken}`).send({}).expect(403);
+    await request(server).post(base).set({ Authorization: `Bearer ${ownerToken}`, 'Idempotency-Key': 'non-platform-cost-create' }).send({
+      providerCode: 'HOSTING_PROVIDER', sourceKeySha256: 'a'.repeat(64), periodStart: from, periodEnd: to,
+      amount: '12.50', currency: 'USD', allocationScope: 'DIRECT_ORG_PRODUCT',
+      organizationId: costOrganizationId, productCode: 'MONARQUE_CONNECT', evidenceSha256: 'b'.repeat(64),
+      evidenceReference: 'vault-record/non-platform-test',
+    }).expect(403);
     await request(server).post(base).set({ Authorization: `Bearer ${adminToken}`, 'Idempotency-Key': 'cost-shared-invalid' }).send({
       providerCode: 'HOSTING_PROVIDER', sourceKeySha256: 'd'.repeat(64), periodStart: from, periodEnd: to,
       amount: '12.50', currency: 'USD', allocationScope: 'SHARED_UNALLOCATED', organizationId: costOrganizationId,
