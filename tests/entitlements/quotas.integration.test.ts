@@ -106,16 +106,20 @@ describe('Organization quota reservations', () => {
   });
 
   it('enforces versioned resource quotas and uses UTC calendar months for annual document plans', async () => {
-    const yearlyOperations = await prisma.planVersion.findUniqueOrThrow({
-      where: { planCode_version: { planCode: 'OPERATIONS', version: 5 } },
-      select: { id: true },
-    });
+    const testPlanCode = `QUOTA_POLICY_${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`;
+    const testPlan = await prisma.plan.create({ data: { code: testPlanCode, productCode: 'MONARQUE_CONNECT', name: testPlanCode } });
+    const yearlyOperationsId = crypto.randomUUID();
+    await prisma.planVersion.create({ data: { id: yearlyOperationsId, productCode: 'MONARQUE_CONNECT', planCode: testPlan.code, version: 1, status: 'DRAFT', currency: 'USD', billingPeriod: 'YEARLY' } });
+    await prisma.planVersionQuota.createMany({ data: [
+      { id: crypto.randomUUID(), planVersionId: yearlyOperationsId, quotaCode: MAX_CATALOG_REFERENCES, unit: 'COUNT', mode: 'CAPACITY', limitValue: 1_000n },
+      { id: crypto.randomUUID(), planVersionId: yearlyOperationsId, quotaCode: MAX_COMMERCIAL_DOCUMENTS_MONTHLY, unit: 'COUNT', mode: 'PERIODIC', periodBasis: 'UTC_CALENDAR_MONTH', limitValue: 500n },
+    ] });
     const subscription = await prisma.subscription.findFirstOrThrow({ where: { organizationId, productCode: 'MONARQUE_CONNECT', status: 'ACTIVE' }, select: { id: true } });
     const currentPlanVersionId = (await prisma.subscription.findUniqueOrThrow({ where: { id: subscription.id }, select: { planVersionId: true } })).planVersionId;
-    await prisma.planVersion.update({ where: { id: yearlyOperations.id }, data: { status: 'ACTIVE', publishedAt: new Date('2026-12-06T00:00:00.000Z') } });
+    await prisma.planVersion.update({ where: { id: yearlyOperationsId }, data: { status: 'ACTIVE', publishedAt: new Date('2026-12-06T00:00:00.000Z') } });
 
     try {
-      await prisma.subscription.update({ where: { id: subscription.id }, data: { planVersionId: yearlyOperations.id } });
+      await prisma.subscription.update({ where: { id: subscription.id }, data: { planVersionId: yearlyOperationsId } });
       const at = new Date('2026-12-31T23:59:59.000Z');
       const configured = await quotas.list(organizationId, at);
       expect(configured).toEqual(expect.arrayContaining([
@@ -140,7 +144,9 @@ describe('Organization quota reservations', () => {
       })).resolves.toMatchObject({ usedValue: 1n, reservedValue: 0n, limitValue: 500n });
     } finally {
       await prisma.subscription.update({ where: { id: subscription.id }, data: { planVersionId: currentPlanVersionId } });
-      await prisma.planVersion.update({ where: { id: yearlyOperations.id }, data: { status: 'DRAFT', publishedAt: null } });
+      await prisma.planVersion.update({ where: { id: yearlyOperationsId }, data: { status: 'DRAFT', publishedAt: null } });
+      await prisma.planVersion.delete({ where: { id: yearlyOperationsId } });
+      await prisma.plan.delete({ where: { code: testPlan.code } });
     }
   });
 

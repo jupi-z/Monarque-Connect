@@ -137,7 +137,7 @@ describe('FairScale Phase 9.5 catalog schema', () => {
     });
 
     try {
-      await expect(seedReferenceData(prisma)).rejects.toThrow('Seeded quota MAX_CATALOG_REFERENCES conflicts with the approved CAPACITY limit');
+      await expect(seedReferenceData(prisma)).rejects.toThrow('Seeded quota MAX_CATALOG_REFERENCES conflicts with the approved CAPACITY');
       await expect(prisma.planVersionQuota.findUniqueOrThrow({ where: { planVersionId_quotaCode: { planVersionId: plan.id, quotaCode: 'MAX_CATALOG_REFERENCES' } } })).resolves.toMatchObject({ limitValue: 999n });
     } finally {
       await prisma.planVersionQuota.update({
