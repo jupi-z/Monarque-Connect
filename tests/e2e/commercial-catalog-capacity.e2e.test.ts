@@ -132,7 +132,7 @@ async function createCapacityPlan(prisma: PrismaService, productCode: 'MONARQUE_
     await prisma.planVersion.create({
       data: {
         id: versionId, productCode, planCode: plan.code, version: 1, status: 'ACTIVE', currency: 'USD', billingPeriod: 'MONTHLY',
-        ...(productCode === 'MONARQUE_CONNECT' ? { modules: { create: [{ productModule: { connect: { productCode, moduleCode: 'CATALOG' } }, defaultEnabled: true }] } } : {}),
+        ...(productCode === 'MONARQUE_CONNECT' ? { modules: { create: [{ productModule: { connect: { productCode_moduleCode: { productCode, moduleCode: 'CATALOG' } } }, defaultEnabled: true }] } } : {}),
         quotas: { create: [{ id: randomUUID(), quotaCode: 'MAX_CATALOG_REFERENCES', unit: 'COUNT', mode: 'CAPACITY', limitValue: limit }] },
       },
     });
