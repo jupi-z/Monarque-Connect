@@ -182,7 +182,7 @@ export class CommercialDocumentRenderService {
         : await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "pos_refunds" WHERE "id" = ${job.sourceId}::uuid AND "organization_id" = ${job.organizationId}::uuid FOR UPDATE`;
       if (sourceRows.length !== 1) throw new NotFoundException('Receipt source not found');
       const document = await tx.document.create({ data: {
-        id, organizationId: job.organizationId, establishmentId: job.establishmentId,
+        id, organizationId: job.organizationId, productCode: job.productCode, establishmentId: job.establishmentId,
         originalFilename: `${job.sourceType === 'POS_SALE' ? 'receipt' : 'refund'}-${job.sourceId}.pdf`,
         mediaType: 'application/pdf', byteSize, status: 'PENDING_UPLOAD', classification: 'CONFIDENTIAL',
         uploadedByUserId: principal.userId, storageKey: session.storageKey, uploadToken: session.uploadToken, uploadExpiresAt: session.expiresAt,
