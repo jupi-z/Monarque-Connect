@@ -35,13 +35,21 @@ ON CONFLICT ("plan_code", "version", "billing_period") DO NOTHING;
 INSERT INTO "price_components" (
   "id", "price_version_id", "code", "kind", "currency", "amount_minor", "capacity_units"
 )
-VALUES
-  ('73000000-0000-4000-8000-000000000001', '72000000-0000-4000-8000-000000000003', 'ESTABLISHMENT', 'ESTABLISHMENT_ADDON', 'USD', 800, 1),
-  ('73000000-0000-4000-8000-000000000002', '72000000-0000-4000-8000-000000000004', 'ESTABLISHMENT', 'ESTABLISHMENT_ADDON', 'USD', 9600, 1),
-  ('73000000-0000-4000-8000-000000000003', '72000000-0000-4000-8000-000000000005', 'ESTABLISHMENT', 'ESTABLISHMENT_ADDON', 'USD', 800, 1),
-  ('73000000-0000-4000-8000-000000000004', '72000000-0000-4000-8000-000000000006', 'ESTABLISHMENT', 'ESTABLISHMENT_ADDON', 'USD', 9600, 1),
-  ('73000000-0000-4000-8000-000000000005', '72000000-0000-4000-8000-000000000007', 'ESTABLISHMENT', 'ESTABLISHMENT_ADDON', 'USD', 800, 1),
-  ('73000000-0000-4000-8000-000000000006', '72000000-0000-4000-8000-000000000008', 'ESTABLISHMENT', 'ESTABLISHMENT_ADDON', 'USD', 9600, 1)
+SELECT component."id", price."id", component."code", component."kind"::"PriceComponentKind",
+       component."currency", component."amount_minor", component."capacity_units"
+FROM (VALUES
+  ('73000000-0000-4000-8000-000000000001'::uuid, 'OPERATIONS', 'MONTHLY'::"BillingPeriod", 'ESTABLISHMENT', 'ESTABLISHMENT_ADDON', 'USD', 800::bigint, 1),
+  ('73000000-0000-4000-8000-000000000002'::uuid, 'OPERATIONS', 'YEARLY'::"BillingPeriod", 'ESTABLISHMENT', 'ESTABLISHMENT_ADDON', 'USD', 9600::bigint, 1),
+  ('73000000-0000-4000-8000-000000000003'::uuid, 'BUSINESS', 'MONTHLY'::"BillingPeriod", 'ESTABLISHMENT', 'ESTABLISHMENT_ADDON', 'USD', 800::bigint, 1),
+  ('73000000-0000-4000-8000-000000000004'::uuid, 'BUSINESS', 'YEARLY'::"BillingPeriod", 'ESTABLISHMENT', 'ESTABLISHMENT_ADDON', 'USD', 9600::bigint, 1),
+  ('73000000-0000-4000-8000-000000000005'::uuid, 'ENTERPRISE', 'MONTHLY'::"BillingPeriod", 'ESTABLISHMENT', 'ESTABLISHMENT_ADDON', 'USD', 800::bigint, 1),
+  ('73000000-0000-4000-8000-000000000006'::uuid, 'ENTERPRISE', 'YEARLY'::"BillingPeriod", 'ESTABLISHMENT', 'ESTABLISHMENT_ADDON', 'USD', 9600::bigint, 1)
+) AS component("id", "plan_code", "billing_period", "code", "kind", "currency", "amount_minor", "capacity_units")
+JOIN "price_versions" price
+  ON price."product_code" = 'MONARQUE_CONNECT'
+  AND price."plan_code" = component."plan_code"
+  AND price."version" = 2
+  AND price."billing_period" = component."billing_period"
 ON CONFLICT ("price_version_id", "code") DO NOTHING;
 
 DO $$
