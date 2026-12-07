@@ -64,6 +64,34 @@ BEGIN
     RAISE EXCEPTION 'Cannot publish Connect resource quotas: candidate module entitlements differ from the approved active plan versions';
   END IF;
 
+  -- Older supported upgrade fixtures seed these versions before the
+  -- UTC_CALENDAR_MONTH enum/column exists, so the monthly document quota is
+  -- intentionally omitted by that seed. Backfill only that known missing row;
+  -- conflicting or other missing values remain visible to the exact checks below.
+  WITH plan_caps("plan_code", "version", "billing_period", "documents") AS (
+    VALUES
+      ('CONNECT', 8, 'MONTHLY', 0::bigint),
+      ('CONNECT', 9, 'YEARLY', 0::bigint),
+      ('OPERATIONS', 8, 'MONTHLY', 500::bigint),
+      ('OPERATIONS', 9, 'YEARLY', 500::bigint),
+      ('BUSINESS', 8, 'MONTHLY', 3000::bigint),
+      ('BUSINESS', 9, 'YEARLY', 3000::bigint),
+      ('ENTERPRISE', 8, 'MONTHLY', 15000::bigint),
+      ('ENTERPRISE', 9, 'YEARLY', 15000::bigint)
+  )
+  INSERT INTO "plan_version_quotas" (
+    "id", "plan_version_id", "quota_code", "unit", "mode", "period_basis", "limit_value"
+  )
+  SELECT gen_random_uuid(), p."id", 'MAX_COMMERCIAL_DOCUMENTS_MONTHLY',
+    'COUNT'::"QuotaUnit", 'PERIODIC'::"QuotaMode", 'UTC_CALENDAR_MONTH'::"QuotaPeriodBasis", caps."documents"
+  FROM plan_caps caps
+  JOIN "plan_versions" p ON p."product_code" = 'MONARQUE_CONNECT' AND p."plan_code" = caps."plan_code"
+    AND p."version" = caps."version" AND p."billing_period"::text = caps."billing_period"
+  WHERE NOT EXISTS (
+    SELECT 1 FROM "plan_version_quotas" q
+    WHERE q."plan_version_id" = p."id" AND q."quota_code" = 'MAX_COMMERCIAL_DOCUMENTS_MONTHLY'
+  );
+
   WITH plan_caps("plan_code", "version", "billing_period", "members", "establishments", "catalog", "documents", "storage", "file_size") AS (
     VALUES
       ('CONNECT', 8, 'MONTHLY', 2::bigint, 1::bigint, 25::bigint, 0::bigint, 50000000::bigint, 2000000::bigint),
