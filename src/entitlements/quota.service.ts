@@ -6,7 +6,7 @@ import { PrismaOutboxWriter } from '../events/prisma-outbox.writer.js';
 import { createDomainEvent } from '../events/domain-event.factory.js';
 import { createRequestContext, currentEventContext, type EventContext } from '../events/event-context.js';
 import { SubscriptionService } from './subscription.service.js';
-import { isProductCode, type ProductCode } from '../products/product-code.js';
+import { isProductCode, PRODUCT_CODES, type ProductCode } from '../products/product-code.js';
 import { quotaPeriodKey, type QuotaPeriodBasis } from './quota-period.js';
 
 const LEGACY_PRODUCT_CODE = 'MONARQUE_CONNECT' as const;
@@ -114,6 +114,58 @@ export class QuotaService {
 
   async consume(tx: Prisma.TransactionClient, input: ConsumeQuotaInput): Promise<QuotaReservationResult> {
     return this.consumeForProduct(tx, LEGACY_PRODUCT_CODE, input);
+  }
+
+  /** Checks organization-wide resources against the highest effective capacity among
+   * active products. Membership and establishment rows are shared resources: they are
+   * counted once and never charged to a product-specific usage ledger.
+   */
+  async assertSharedCapacity(
+    tx: Prisma.TransactionClient,
+    input: { organizationId: string; quotaCode: 'MAX_USERS' | 'MAX_ESTABLISHMENTS'; additional: bigint; at?: Date },
+  ): Promise<{ used: bigint; limit: bigint }> {
+    if (input.additional < 0n) throw new BadRequestException('Shared capacity increment cannot be negative');
+    const at = input.at ?? new Date();
+    const organization = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+      SELECT id FROM organizations WHERE id = ${input.organizationId}::uuid FOR UPDATE
+    `);
+    if (organization.length === 0) throw new NotFoundException('Organization not found');
+    const snapshot = await this.sharedCapacitySnapshot(tx, input.organizationId, input.quotaCode, at);
+    if (snapshot.limit === null) throw new ConflictException('No active product defines this shared capacity');
+    if (snapshot.used + input.additional > snapshot.limit) throw new ConflictException('Shared organization capacity exceeded');
+    return { used: snapshot.used, limit: snapshot.limit };
+  }
+
+  private async sharedCapacitySnapshot(
+    client: PrismaService | Prisma.TransactionClient,
+    organizationId: string,
+    quotaCode: 'MAX_USERS' | 'MAX_ESTABLISHMENTS',
+    at: Date,
+  ): Promise<{ used: bigint; limit: bigint | null }> {
+    let limit: bigint | null = null;
+    for (const productCode of PRODUCT_CODES) {
+      const subscription = await this.subscriptions.resolveEffectiveForProduct(organizationId, productCode, at, client);
+      if (!subscription) continue;
+      const plan = await client.planVersion.findUniqueOrThrow({
+        where: { productCode_id: { productCode, id: subscription.planVersionId } },
+        select: { planCode: true },
+      });
+      const quota = await client.planVersionQuota.findUnique({
+        where: { planVersionId_quotaCode: { planVersionId: subscription.planVersionId, quotaCode } },
+        select: { limitValue: true },
+      });
+      if (!quota) continue;
+      if (productCode === LEGACY_PRODUCT_CODE && quotaCode === 'MAX_USERS' && plan.planCode !== 'CONNECT' && await this.hasVerifiedFairScaleCustomer(client, organizationId)) {
+        limit = 9223372036854775807n;
+        break;
+      }
+      const effective = await this.effectiveLimit(client, organizationId, productCode, quotaCode, quota.limitValue, at);
+      if (limit === null || effective > limit) limit = effective;
+    }
+    const used = quotaCode === 'MAX_USERS'
+      ? BigInt(await client.membership.count({ where: { organizationId, status: 'ACTIVE' } }))
+      : BigInt(await client.establishment.count({ where: { organizationId, status: 'ACTIVE' } }));
+    return { used, limit };
   }
 
   async consumeForProduct(tx: Prisma.TransactionClient, productCode: ProductCode, input: ConsumeQuotaInput): Promise<QuotaReservationResult> {
@@ -379,12 +431,19 @@ export class QuotaService {
     const limits = await this.effectiveLimits(this.prisma, organizationId, productCode, quotas, at);
     const usages = await this.prisma.organizationQuotaUsage.findMany({ where: { organizationId, productCode: productCode, periodKey: { in: periodKeys } }, select: { quotaCode: true, periodKey: true, usedValue: true, reservedValue: true } });
     const usageByCode = new Map(usages.map((usage) => [`${usage.quotaCode}:${usage.periodKey}`, usage]));
+    const sharedSnapshots = new Map<string, { used: bigint; limit: bigint | null }>();
+    for (const quota of quotas) {
+      if (quota.quotaCode === 'MAX_USERS' || quota.quotaCode === 'MAX_ESTABLISHMENTS') {
+        sharedSnapshots.set(quota.quotaCode, await this.sharedCapacitySnapshot(this.prisma, organizationId, quota.quotaCode, at));
+      }
+    }
     return quotas.map((quota) => {
       const periodKey = quotaPeriodKey(quota.mode, plan.billingPeriod, at, quota.periodBasis);
       const usage = usageByCode.get(`${quota.quotaCode}:${periodKey}`);
-      const used = usage?.usedValue ?? 0n;
-      const reserved = usage?.reservedValue ?? 0n;
-      const limit = limits.get(quota.quotaCode) ?? quota.limitValue;
+      const shared = sharedSnapshots.get(quota.quotaCode);
+      const used = shared ? shared.used : usage?.usedValue ?? 0n;
+      const reserved = shared ? 0n : usage?.reservedValue ?? 0n;
+      const limit = shared?.limit ?? limits.get(quota.quotaCode) ?? quota.limitValue;
       return { quotaCode: quota.quotaCode, unit: quota.unit, mode: quota.mode, limit: limit.toString(), used: used.toString(), reserved: reserved.toString(), available: (limit - used - reserved).toString(), periodKey };
     });
   }

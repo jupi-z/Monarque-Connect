@@ -31,6 +31,7 @@ describe('Identity and tenancy integration', () => {
   let ownerId = '';
   let secondUserId = '';
   let invitations: InvitationService;
+  let quotas: QuotaService;
 
   beforeAll(async () => {
     const { privateKey, publicKey } = await generateKeyPairAsync('rsa', { modulusLength: 2048 });
@@ -45,7 +46,7 @@ describe('Identity and tenancy integration', () => {
     const entitlements = new EffectiveEntitlementsService(prismaService, subscriptions);
     authorization = new AuthorizationService(prismaService, entitlements);
     auth = new AuthService(prismaService, password, token, outbox, new LoginRateLimiter(prismaService));
-    const quotas = new QuotaService(prismaService, subscriptions, outbox);
+    quotas = new QuotaService(prismaService, subscriptions, outbox);
     organizations = new OrganizationService(prismaService, authorization, outbox, entitlements, quotas, subscriptions);
     invitations = new InvitationService(prismaService, authorization, outbox, quotas);
     await prisma.$connect();
@@ -115,9 +116,11 @@ describe('Identity and tenancy integration', () => {
     await expect(prisma.auditEvent.count({ where: { organizationId: created.id, action: 'INVITATION_ACCEPTED', targetId: invitation.id } })).resolves.toBe(1);
     await expect(prisma.outboxEvent.count({ where: { organizationId: created.id, eventType: 'membership.invitation.accepted' } })).resolves.toBe(1);
     await expect(organizations.updateMember({ userId: owner.id, sessionId: '00000000-0000-0000-0000-000000000003' }, created.id, accepted.membershipId, { status: 'SUSPENDED' })).resolves.toMatchObject({ status: 'SUSPENDED' });
-    await expect(prisma.organizationQuotaUsage.findUnique({ where: { organizationId_productCode_quotaCode_periodKey: { productCode: 'MONARQUE_CONNECT', organizationId: created.id, quotaCode: 'MAX_USERS', periodKey: 'CURRENT' } } })).resolves.toMatchObject({ usedValue: 1n });
+    await expect(prisma.membership.count({ where: { organizationId: created.id, status: 'ACTIVE' } })).resolves.toBe(1);
+    await expect(quotas.listForProduct('MONARQUE_CONNECT', created.id)).resolves.toEqual(expect.arrayContaining([expect.objectContaining({ quotaCode: 'MAX_USERS', used: '1', limit: '5', reserved: '0' })]));
     await expect(organizations.updateMember({ userId: owner.id, sessionId: '00000000-0000-0000-0000-000000000003' }, created.id, accepted.membershipId, { status: 'ACTIVE' })).resolves.toMatchObject({ status: 'ACTIVE' });
-    await expect(prisma.organizationQuotaUsage.findUnique({ where: { organizationId_productCode_quotaCode_periodKey: { productCode: 'MONARQUE_CONNECT', organizationId: created.id, quotaCode: 'MAX_USERS', periodKey: 'CURRENT' } } })).resolves.toMatchObject({ usedValue: 2n });
+    await expect(prisma.membership.count({ where: { organizationId: created.id, status: 'ACTIVE' } })).resolves.toBe(2);
+    await expect(quotas.listForProduct('MONARQUE_CONNECT', created.id)).resolves.toEqual(expect.arrayContaining([expect.objectContaining({ quotaCode: 'MAX_USERS', used: '2', limit: '5', reserved: '0' })]));
     await expect(organizations.update({ userId: owner.id, sessionId: '00000000-0000-0000-0000-000000000003' }, created.id, { name: 'Tenant C updated' })).resolves.toMatchObject({ name: 'Tenant C updated' });
     await expect(organizations.update({ userId: invited.id, sessionId: '00000000-0000-0000-0000-000000000004' }, created.id, { name: 'Unauthorized update' })).rejects.toThrow();
     await expect(organizations.getEstablishment({ userId: invited.id, sessionId: '00000000-0000-0000-0000-000000000004' }, created.id, created.establishment.id)).resolves.toMatchObject({ id: created.establishment.id });

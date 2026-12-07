@@ -93,6 +93,7 @@ export class BillingProviderService {
   }
 
   private async settleRenewal(tx: Prisma.TransactionClient, attempt: { id: string; invoiceId: string | null; billingCustomerId: string; organizationId: string; provider: string }, event: VerifiedBillingProviderEvent, context: EventContext, provider: string): Promise<void> {
+    await tx.$queryRaw(Prisma.sql`SELECT id FROM organizations WHERE id = ${attempt.organizationId}::uuid FOR UPDATE`);
     const invoiceId = attempt.invoiceId;
     if (!invoiceId) throw new ConflictException('Renewal payment attempt has no invoice');
     const invoice = await tx.billingInvoice.findUnique({ where: { id: invoiceId }, include: { subscriptionTerm: true } });
@@ -115,6 +116,7 @@ export class BillingProviderService {
   }
 
   private async reconcileReversal(tx: Prisma.TransactionClient, attempt: { id: string; billingCustomerId: string; organizationId: string; status: string; provider: string; providerPaymentId: string | null; invoiceId: string | null }, event: VerifiedBillingProviderEvent, context: EventContext, provider: string): Promise<void> {
+    await tx.$queryRaw(Prisma.sql`SELECT id FROM organizations WHERE id = ${attempt.organizationId}::uuid FOR UPDATE`);
     const payment = await tx.billingPayment.findUnique({ where: { externalTransactionId: event.providerPaymentId }, include: { invoice: true } });
     if (!payment) {
       await tx.billingPaymentAttempt.update({ where: { id: attempt.id }, data: { status: 'FAILED', failureCode: event.status } });

@@ -63,7 +63,7 @@ export class InvitationService {
         const existing = await tx.membership.findUnique({ where: { organizationId_userId: { organizationId: invitation.organizationId, userId: principal.userId } } });
         if (existing) throw new ConflictException('User already has a membership in this organization');
         const membershipId = randomUUID();
-        await this.quotas.consume(tx, { organizationId: invitation.organizationId, quotaCode: 'MAX_USERS', amount: 1n, idempotencyKey: `organization:${invitation.organizationId}:membership:${membershipId}`, resourceType: 'Membership', resourceId: membershipId });
+        await this.quotas.assertSharedCapacity(tx, { organizationId: invitation.organizationId, quotaCode: 'MAX_USERS', additional: 1n });
         await tx.membership.create({ data: { id: membershipId, organizationId: invitation.organizationId, userId: principal.userId, role: invitation.role, scopeMode: invitation.scopeMode } });
         if (invitation.scopeMode === 'SELECTED_ESTABLISHMENTS') await tx.membershipEstablishmentScope.createMany({ data: invitation.scopeLinks.map((scope) => ({ membershipId, establishmentId: scope.establishmentId, organizationId: invitation.organizationId })) });
         await tx.invitation.update({ where: { id: invitation.id }, data: { status: 'ACCEPTED', acceptedAt: new Date() } });
