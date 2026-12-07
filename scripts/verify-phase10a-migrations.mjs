@@ -27,12 +27,16 @@ const suffix = `${process.pid}_${randomUUID().replaceAll('-', '')}`;
 const costCategoryMigration = '20261207100000_economic_cost_categories';
 const sharedCostAllocationMigration = '20261207110000_economic_shared_cost_allocations';
 const connectTariffV2Migration = '20261207130000_publish_connect_tariff_v2';
+const connectQuotaActivationMigration = '20261207140000_activate_connect_resource_quotas';
+const connectQuotaSeedMigration = '20261207150000_seed_connect_resource_quota_versions';
 if (!migrationDirectories.includes(costCategoryMigration)) throw new Error('Economic cost category migration is missing');
 if (!migrationDirectories.includes(sharedCostAllocationMigration)) throw new Error('Economic shared cost allocation migration is missing');
 if (!migrationDirectories.includes(connectTariffV2Migration)) throw new Error('Connect tariff v2 migration is missing');
+if (!migrationDirectories.includes(connectQuotaActivationMigration) || !migrationDirectories.includes(connectQuotaSeedMigration)) throw new Error('Connect quota activation/publication migrations are missing');
 const preCostCategoryMigrationDirectories = migrationDirectories.filter((name) => name < costCategoryMigration);
 const preConnectTariffV2MigrationDirectories = migrationDirectories.filter((name) => name < connectTariffV2Migration);
-const databaseNames = { empty: `monarque_phase10a_empty_${suffix}`, upgrade: `monarque_phase10a_upgrade_${suffix}`, c1Upgrade: `monarque_c1_upgrade_${suffix}`, c4Upgrade: `monarque_c4_upgrade_${suffix}`, costUpgrade: `monarque_cost_upgrade_${suffix}`, tariffUpgrade: `monarque_tariff_upgrade_${suffix}` };
+const preConnectQuotaSeedMigrationDirectories = migrationDirectories.filter((name) => name <= connectQuotaActivationMigration);
+const databaseNames = { empty: `monarque_phase10a_empty_${suffix}`, upgrade: `monarque_phase10a_upgrade_${suffix}`, c1Upgrade: `monarque_c1_upgrade_${suffix}`, c4Upgrade: `monarque_c4_upgrade_${suffix}`, costUpgrade: `monarque_cost_upgrade_${suffix}`, tariffUpgrade: `monarque_tariff_upgrade_${suffix}`, quotaBackfillUpgrade: `monarque_quota_backfill_${suffix}` };
 const databaseUrls = Object.fromEntries(Object.entries(databaseNames).map(([key, name]) => {
   const url = new URL(baseUrl);
   url.pathname = `/${name}`;
@@ -360,6 +364,32 @@ async function verifyConnectCommercialResourceQuotas(databaseUrl) {
        WHERE pv.product_code = 'MONARQUE_CONNECT' AND pv.version IN (8, 9)`,
     );
     if (fullVersions.rowCount !== 48 || fullVersions.rows.some((row) => row.status !== 'ACTIVE' || row.published_at?.toISOString() !== '2026-12-07T00:00:00.000Z')) throw new Error('Complete Connect plan versions 8/9 must contain 6 published quotas per plan/period');
+  } finally { await pool.end(); }
+}
+
+async function removeConnectResourceQuotaVersionsFixture(databaseUrl) {
+  const pool = new Pool({ connectionString: databaseUrl });
+  try {
+    const referenced = await pool.query(
+      `SELECT COUNT(*)::int AS count FROM subscriptions s JOIN plan_versions p
+       ON p.id = s.plan_version_id AND p.product_code = s.product_code
+       WHERE p.product_code = 'MONARQUE_CONNECT' AND p.version IN (8, 9)`,
+    );
+    if (referenced.rows[0].count !== 0) throw new Error('Quota migration fixture unexpectedly has subscriptions pinned to v8/v9');
+    await pool.query('ALTER TABLE plan_version_modules DISABLE TRIGGER plan_version_modules_immutable_trigger');
+    await pool.query('ALTER TABLE plan_version_quotas DISABLE TRIGGER plan_version_quotas_immutable_trigger');
+    await pool.query('ALTER TABLE plan_versions DISABLE TRIGGER plan_versions_immutable_trigger');
+    await pool.query(
+      `DELETE FROM plan_versions WHERE product_code = 'MONARQUE_CONNECT'
+       AND ((version = 8 AND billing_period = 'MONTHLY') OR (version = 9 AND billing_period = 'YEARLY'))`,
+    );
+    await pool.query('ALTER TABLE plan_versions ENABLE TRIGGER plan_versions_immutable_trigger');
+    await pool.query('ALTER TABLE plan_version_quotas ENABLE TRIGGER plan_version_quotas_immutable_trigger');
+    await pool.query('ALTER TABLE plan_version_modules ENABLE TRIGGER plan_version_modules_immutable_trigger');
+    const remaining = await pool.query(
+      `SELECT COUNT(*)::int AS count FROM plan_versions WHERE product_code = 'MONARQUE_CONNECT' AND version IN (8, 9)`,
+    );
+    if (remaining.rows[0].count !== 0) throw new Error('Quota migration fixture did not remove all candidate versions');
   } finally { await pool.end(); }
 }
 
@@ -1292,6 +1322,7 @@ try {
   await createDatabase(adminPool, databaseNames.c4Upgrade);
   await createDatabase(adminPool, databaseNames.costUpgrade);
   await createDatabase(adminPool, databaseNames.tariffUpgrade);
+  await createDatabase(adminPool, databaseNames.quotaBackfillUpgrade);
 
   await writeMigrationSet(migrationDirectories);
   await migrate(databaseUrls.empty);
@@ -1394,7 +1425,28 @@ try {
   await seed(databaseUrls.tariffUpgrade);
   await verifyConnectTariffV2(databaseUrls.tariffUpgrade);
 
-  console.log(`Phase 10A.5 migration proof passed: empty database (${migrationDirectories.length} migrations), Phase 9.6 upgrade, C1 main upgrade, and pre-C4 main upgrade containing synthetic historical sales/invoice/payment/cash/inventory/Outbox rows; C4 product provenance/defaults and same-product PostgreSQL constraints; C4.2b POS terminal/session scopes, currency binding, closure checks, open-session concurrency constraints, CashMovement session linkage, and C4.2b.2 POS sale/line/tender constraints with valid and rejected cross-scope ledger links; C6 nullable Outbox product provenance preserving unclassified historical rows and product-catalog FK; product catalog/backfill, scoped entitlements, identity registry/challenges and immutability, exact C3 measure/currency registries, tenant-scoped catalog and pricing policy constraints/idempotency/immutability, audit enum values, projection constraints, economic cost-category and shared-allocation upgrade preserving historical cost data, append-only allocation triggers, Connect tariff v2 on empty/upgrade databases, exact no-discount price values and add-ons, unchanged legacy v1 price/add-on snapshots, idempotent seed, and historical source-row preservation verified.`);
+  // Simulate the current production deployment path: all migrations through
+  // quota activation have run, the broad seed created the published baseline,
+  // but the later v8/v9 rows were not present when the activation migration
+  // ran. Remove only these unreferenced versions in this disposable fixture,
+  // then prove the additive follow-up migration reconstructs them from v2/v3.
+  await writeMigrationSet(preConnectQuotaSeedMigrationDirectories);
+  await migrate(databaseUrls.quotaBackfillUpgrade);
+  await seed(databaseUrls.quotaBackfillUpgrade);
+  await removeConnectResourceQuotaVersionsFixture(databaseUrls.quotaBackfillUpgrade);
+  await writeMigrationSet(migrationDirectories);
+  await migrate(databaseUrls.quotaBackfillUpgrade);
+  await verifyConnectCommercialResourceQuotas(databaseUrls.quotaBackfillUpgrade);
+  const quotaPool = new Pool({ connectionString: databaseUrls.quotaBackfillUpgrade });
+  try {
+    const quotaVersions = await quotaPool.query(
+      `SELECT COUNT(*)::int AS count FROM plan_versions WHERE product_code = 'MONARQUE_CONNECT'
+       AND version IN (8, 9) AND status = 'ACTIVE' AND published_at = '2026-12-07T00:00:00Z'::timestamptz`,
+    );
+    if (quotaVersions.rows[0].count !== 8) throw new Error('Additive quota backfill did not publish all eight Connect v8/v9 versions');
+  } finally { await quotaPool.end(); }
+
+  console.log(`Phase 10A.5 migration proof passed: empty database (${migrationDirectories.length} migrations), Phase 9.6 upgrade, C1 main upgrade, pre-C4 main upgrade, current production-like quota baseline without seeded v8/v9 rows and additive quota backfill, and synthetic historical sales/invoice/payment/cash/inventory/Outbox rows; C4 product provenance/defaults and same-product PostgreSQL constraints; C4.2b POS terminal/session scopes, currency binding, closure checks, open-session concurrency constraints, CashMovement session linkage, and C4.2b.2 POS sale/line/tender constraints with valid and rejected cross-scope ledger links; C6 nullable Outbox product provenance preserving unclassified historical rows and product-catalog FK; product catalog/backfill, scoped entitlements, identity registry/challenges and immutability, exact C3 measure/currency registries, tenant-scoped catalog and pricing policy constraints/idempotency/immutability, audit enum values, projection constraints, economic cost-category and shared-allocation upgrade preserving historical cost data, append-only allocation triggers, Connect tariff v2 on empty/upgrade databases, exact no-discount price values and add-ons, unchanged legacy v1 price/add-on snapshots, idempotent seed, and historical source-row preservation verified.`);
 } finally {
   await dropDatabase(adminPool, databaseNames.empty);
   await dropDatabase(adminPool, databaseNames.upgrade);
@@ -1402,6 +1454,7 @@ try {
   await dropDatabase(adminPool, databaseNames.c4Upgrade);
   await dropDatabase(adminPool, databaseNames.costUpgrade);
   await dropDatabase(adminPool, databaseNames.tariffUpgrade);
+  await dropDatabase(adminPool, databaseNames.quotaBackfillUpgrade);
   await adminPool.end();
   await rm(tempRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 250 });
 }
