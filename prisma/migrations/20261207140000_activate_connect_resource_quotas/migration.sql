@@ -89,7 +89,7 @@ BEGIN
   SELECT COUNT(*) INTO mismatch_count
   FROM expected e
   JOIN "plan_versions" p ON p."product_code" = 'MONARQUE_CONNECT' AND p."plan_code" = e."plan_code"
-    AND p."version" = e."version" AND p."billing_period" = e."billing_period"
+    AND p."version" = e."version" AND p."billing_period"::text = e."billing_period"
   LEFT JOIN "plan_version_quotas" q ON q."plan_version_id" = p."id" AND q."quota_code" = e."quota_code"
   WHERE q."id" IS NULL OR q."unit"::text <> e."unit" OR q."mode"::text <> e."mode"
     OR q."period_basis"::text <> e."period_basis" OR q."limit_value" <> e."limit_value";
