@@ -1,8 +1,8 @@
 # ADR — Monarque Connect : politique commerciale durable et maîtrise des coûts
 
-**Date : 2026-12-05 | Décision propriétaire : ACCEPTED | Implémentation : PENDING | Commercialisation : BLOCKED jusqu'aux gates applicables.**
+**Date : 2026-12-05 | Décision propriétaire : ACCEPTED | Implémentation : PARTIELLE (catalogue tarifaire v2 et quotas Connect déployés le 07/12/2026; voir Docs/158) | Commercialisation : BLOCKED jusqu'aux gates applicables.**
 
-Cette décision approuvée par le propriétaire remplace, pour les **futures offres commerciales Monarque Connect uniquement**, les dispositions tarifaires incompatibles de Docs/89, Docs/90–95, Docs/33 et des autres documents historiques. Les preuves de livraison, versions de prix historiques, engagements acquis, migrations, contrats API et invariants de sécurité ne sont pas réécrits. La grille ci-dessous est une cible approuvée, non le catalogue runtime actif. Les capacités et prix d'extensions doivent être démontrés économiquement avant publication. Aucun droit de propriété intellectuelle ou d'exploitation n'est transféré par cet ADR; respecter les accords autonomes et le registre IP Vault.
+Cette décision approuvée par le propriétaire remplace, pour les **futures offres commerciales Monarque Connect uniquement**, les dispositions tarifaires incompatibles de Docs/89, Docs/90–95, Docs/33 et des autres documents historiques. Les preuves de livraison, versions de prix historiques, engagements acquis, migrations, contrats API et invariants de sécurité ne sont pas réécrits. Au 2026-12-07, le catalogue tarifaire v2 et les nouvelles versions de quotas Connect sont publiés et déployés; le checkout reste désactivé et les gates de commercialisation restent bloquantes. L'avancement vérifié et les limites figurent dans [Docs/158](158_CONNECT_COMMERCIAL_TARIFF_V2_PROGRESS.md). Les capacités et prix des autres extensions doivent être démontrés économiquement avant publication. Aucun droit de propriété intellectuelle ou d'exploitation n'est transféré par cet ADR; respecter les accords autonomes et le registre IP Vault.
 
 ## 1. Positionnement et périmètre
 

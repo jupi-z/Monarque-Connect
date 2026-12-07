@@ -1,6 +1,6 @@
 # 89 — Monarque FairScale V1 : spécification normative
 
-> **Décision commerciale du 05/12/2026 :** [politique commerciale durable Connect](ADR_CONNECT_COMMERCIAL_POLICY_2026-12-05.md) est normative pour les futures offres Monarque Connect et prévaut sur les tarifs, promotions et capacités incompatibles de la présente baseline historique. L’état d’implémentation est suivi dans [Docs/153](153_CONNECT_COMMERCIAL_POLICY_EXECUTION_BASELINE.md). Implémentation et gates commerciales restent ouvertes ; aucun changement de runtime ni de prix Zamurek. Les prix, réductions, snapshots et engagements historiques ne sont pas modifiés rétroactivement.
+> **Décision commerciale du 05/12/2026 :** [politique commerciale durable Connect](ADR_CONNECT_COMMERCIAL_POLICY_2026-12-05.md) est normative pour les futures offres Monarque Connect et prévaut sur les tarifs, promotions et capacités incompatibles de la présente baseline historique. Le catalogue tarifaire v2 et les versions de quotas Connect sont livrés et déployés; les autres lots et gates de commercialisation restent ouverts, voir [Docs/158](158_CONNECT_COMMERCIAL_TARIFF_V2_PROGRESS.md). Aucun changement de prix ZAMUREK. Les prix, réductions, snapshots et engagements historiques ne sont pas modifiés rétroactivement.
 
 **Statut vérifié au 17/11/2026 :** Phase 9.5 et Phase 9.6 sont techniquement livrées selon leurs preuves; fournisseur de paiement live et lancement commercial restent `EXTERNAL_PENDING`.
 **Baseline de préparation : main@becef9a96163b2331e1d459583d6dde551857c73 (Phase 9 clôturée).**
