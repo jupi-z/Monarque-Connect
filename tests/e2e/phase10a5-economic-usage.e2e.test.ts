@@ -347,7 +347,7 @@ describe('platform economic usage report', () => {
       excludedPartialPeriodRecordCount: number;
       contributionMargin: { status: string };
     }>(await request(server).get(summaryUrl).set(auth).query({ from: fromAt, to: toAt }).expect(200));
-    expect(summary.schemaVersion).toBe(2);
+    expect(summary.schemaVersion).toBe(3);
     expect(summary.coverage).toBe('MANUALLY_ENTERED_EVIDENCE_ONLY');
     expect(summary.verifiedCostsByScopeAndCurrency).toEqual(expect.arrayContaining([
       { allocationScope: 'DIRECT_ORG_PRODUCT', costCategory: 'COMPUTE', currency: 'USD', amount: '101.500000', recordCount: 2 },

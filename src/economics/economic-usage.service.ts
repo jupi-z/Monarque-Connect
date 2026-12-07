@@ -137,7 +137,7 @@ export class EconomicUsageService {
     const inventoryMovementsByProduct = new Map(inventoryMovements.map((row) => [row.productCode, row._count._all]));
 
     return {
-      schemaVersion: 4,
+      schemaVersion: 5,
       organizationId,
       measuredAt: measuredAt.toISOString(),
       period: { from: from.toISOString(), toExclusive: to.toISOString() },
