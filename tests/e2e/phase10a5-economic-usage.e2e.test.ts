@@ -70,7 +70,7 @@ describe('platform economic usage report', () => {
     const currentConnectSubscription = await prisma.subscription.findFirstOrThrow({ where: { organizationId, productCode: 'MONARQUE_CONNECT' }, select: { planVersionId: true } });
     await expect(prisma.planVersionQuota.findMany({ where: { planVersionId: currentConnectSubscription.planVersionId }, orderBy: { quotaCode: 'asc' }, select: { quotaCode: true, limitValue: true } })).resolves.toEqual(expect.arrayContaining([
       { quotaCode: 'MAX_CATALOG_REFERENCES', limitValue: 25n },
-      { quotaCode: 'MAX_COMMERCIAL_DOCUMENTS_MONTHLY', limitValue: 500n },
+      { quotaCode: 'MAX_COMMERCIAL_DOCUMENTS_MONTHLY', limitValue: 0n },
       { quotaCode: 'MAX_DOCUMENT_FILE_BYTES', limitValue: 2_000_000n },
     ]));
     const quotaMonth = new Date().toISOString().slice(0, 7);
