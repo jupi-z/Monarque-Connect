@@ -6410,7 +6410,7 @@ components:
       additionalProperties: false
       required: [schemaVersion, organizationId, measuredAt, period, sharedOrganizationResources, byProduct, providerCosts, contributionMargin, unmeasuredResources]
       properties:
-        schemaVersion: { type: integer, const: 2, description: Version 2 adds period-scoped product-attributed canonical business activity counts. }
+        schemaVersion: { type: integer, const: 3, description: Version 3 adds current effective quota consumption and organization-shared capacity limits. }
         organizationId: { type: string, format: uuid }
         measuredAt: { type: string, format: date-time }
         period:
@@ -6423,19 +6423,38 @@ components:
         sharedOrganizationResources:
           type: object
           additionalProperties: false
-          required: [attribution, activeMembers, activeEstablishments, activeCanonicalItems, activeVariants]
+          required: [attribution, activeMembers, activeEstablishments, activeCanonicalItems, activeVariants, currentEffectiveCapacityLimits]
           properties:
             attribution: { type: string, const: ORGANIZATION_SHARED }
             activeMembers: { type: integer, minimum: 0 }
             activeEstablishments: { type: integer, minimum: 0 }
             activeCanonicalItems: { type: integer, minimum: 0 }
             activeVariants: { type: integer, minimum: 0 }
+            currentEffectiveCapacityLimits:
+              type: object
+              additionalProperties: false
+              required: [attribution, quotas, interpretation]
+              properties:
+                attribution: { type: string, const: ORGANIZATION_SHARED_EFFECTIVE_CAPACITY }
+                quotas:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [quotaCode, unit, limit, used, available]
+                    properties:
+                      quotaCode: { type: string, enum: [MAX_USERS, MAX_ESTABLISHMENTS] }
+                      unit: { type: string, enum: [COUNT, BYTES] }
+                      limit: { type: string, pattern: "^[0-9]+$" }
+                      used: { type: string, pattern: "^[0-9]+$" }
+                      available: { type: string, pattern: "^-?[0-9]+$" }
+                interpretation: { type: string, const: "Only capacities returned by current effective product plans are included. Missing definitions are not interpreted as unlimited." }
         byProduct:
           type: array
           items:
             type: object
             additionalProperties: false
-            required: [productCode, currentAvailableDocumentStorage, availableDocumentsCreatedInPeriod, commercialDocumentsRenderedInPeriod, activeOffers, businessActivityRecordsInPeriod]
+            required: [productCode, currentAvailableDocumentStorage, availableDocumentsCreatedInPeriod, commercialDocumentsRenderedInPeriod, activeOffers, businessActivityRecordsInPeriod, effectiveQuotaUsage]
             properties:
               productCode: { type: string, minLength: 1, maxLength: 64 }
               currentAvailableDocumentStorage:
@@ -6470,6 +6489,39 @@ components:
                   inventoryMovementsOccurred: { type: integer, minimum: 0, description: Rows with occurredAt in the requested interval. }
                   attribution: { type: string, const: PRODUCT_SCOPED_CANONICAL_ROWS }
                   interpretation: { type: string, const: "Entity counts are separate workload indicators; do not sum them into unique operations or infer revenue or provider cost." }
+              effectiveQuotaUsage:
+                type: object
+                additionalProperties: false
+                required: [asOf, attribution, trackedQuotas, perFileLimits, interpretation]
+                properties:
+                  asOf: { type: string, format: date-time }
+                  attribution: { type: string, const: CURRENT_EFFECTIVE_PRODUCT_SUBSCRIPTION }
+                  trackedQuotas:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [quotaCode, unit, mode, limit, used, reserved, available, periodKey]
+                      properties:
+                        quotaCode: { type: string, minLength: 1, maxLength: 80 }
+                        unit: { type: string, enum: [COUNT, BYTES] }
+                        mode: { type: string, enum: [CAPACITY, PERIODIC] }
+                        limit: { type: string, pattern: "^[0-9]+$" }
+                        used: { type: string, pattern: "^[0-9]+$" }
+                        reserved: { type: string, pattern: "^[0-9]+$" }
+                        available: { type: string, pattern: "^-?[0-9]+$" }
+                        periodKey: { type: string, minLength: 1, maxLength: 32 }
+                  perFileLimits:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [quotaCode, unit, maximum]
+                      properties:
+                        quotaCode: { type: string, const: MAX_DOCUMENT_FILE_BYTES }
+                        unit: { type: string, const: BYTES }
+                        maximum: { type: string, pattern: "^[0-9]+$" }
+                  interpretation: { type: string, const: "Only quotas returned by the effective subscription at asOf are shown. Draft plans are excluded; tracked consumption comes from the canonical quota service, while per-file maxima are not aggregate usage." }
         providerCosts:
           type: object
           additionalProperties: false

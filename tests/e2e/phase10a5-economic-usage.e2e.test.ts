@@ -67,6 +67,18 @@ describe('platform economic usage report', () => {
     }).expect(201));
     organizationId = created.id;
 
+    const currentConnectSubscription = await prisma.subscription.findFirstOrThrow({ where: { organizationId, productCode: 'MONARQUE_CONNECT' }, select: { planVersionId: true } });
+    await prisma.planVersionQuota.createMany({ data: [
+      { id: randomUUID(), planVersionId: currentConnectSubscription.planVersionId, quotaCode: 'MAX_CATALOG_REFERENCES', unit: 'COUNT', mode: 'CAPACITY', periodBasis: 'BILLING_PERIOD', limitValue: 25n },
+      { id: randomUUID(), planVersionId: currentConnectSubscription.planVersionId, quotaCode: 'MAX_COMMERCIAL_DOCUMENTS_MONTHLY', unit: 'COUNT', mode: 'PERIODIC', periodBasis: 'UTC_CALENDAR_MONTH', limitValue: 1000n },
+      { id: randomUUID(), planVersionId: currentConnectSubscription.planVersionId, quotaCode: 'MAX_DOCUMENT_FILE_BYTES', unit: 'BYTES', mode: 'CAPACITY', periodBasis: 'BILLING_PERIOD', limitValue: 2_000_000n },
+    ] });
+    const quotaMonth = new Date().toISOString().slice(0, 7);
+    await prisma.organizationQuotaUsage.createMany({ data: [
+      { id: randomUUID(), organizationId, productCode: 'MONARQUE_CONNECT', quotaCode: 'MAX_CATALOG_REFERENCES', periodKey: 'CURRENT', limitValue: 25n, usedValue: 7n, reservedValue: 2n },
+      { id: randomUUID(), organizationId, productCode: 'MONARQUE_CONNECT', quotaCode: 'MAX_COMMERCIAL_DOCUMENTS_MONTHLY', periodKey: quotaMonth, limitValue: 1000n, usedValue: 12n, reservedValue: 3n },
+    ] });
+
     await createAvailableDocument(prisma, organizationId, ownerUserId, 'MONARQUE_CONNECT', 1234n);
     await createAvailableDocument(prisma, organizationId, ownerUserId, 'ZAMUREK', 5432n);
     const establishment = await prisma.establishment.findFirstOrThrow({ where: { organizationId }, select: { id: true } });
@@ -124,10 +136,20 @@ describe('platform economic usage report', () => {
     const report = bodyOf<{
       schemaVersion: number;
       organizationId: string;
-      sharedOrganizationResources: { attribution: string; activeMembers: number; activeEstablishments: number };
+      measuredAt: string;
+      sharedOrganizationResources: {
+        attribution: string; activeMembers: number; activeEstablishments: number;
+        currentEffectiveCapacityLimits: { attribution: string; quotas: Array<{ quotaCode: string; unit: string; limit: string; used: string; available: string }>; interpretation: string };
+      };
       byProduct: Array<{
         productCode: string;
         currentAvailableDocumentStorage: { objectCount: number; bytes: string };
+        effectiveQuotaUsage: {
+          asOf: string; attribution: string;
+          trackedQuotas: Array<{ quotaCode: string; limit: string; used: string; reserved: string; available: string }>;
+          perFileLimits: Array<{ quotaCode: string; maximum: string }>;
+          interpretation: string;
+        };
         businessActivityRecordsInPeriod: {
           salesOrdersCreated: number; invoicesCreated: number; paymentsRecorded: number;
           posSalesConfirmed: number; cashMovementsOccurred: number; inventoryMovementsOccurred: number;
@@ -138,9 +160,14 @@ describe('platform economic usage report', () => {
       providerCosts: { status: string };
       contributionMargin: { status: string };
     }>(response);
-    expect(report.schemaVersion).toBe(2);
+    expect(report.schemaVersion).toBe(3);
     expect(report.organizationId).toBe(organizationId);
     expect(report.sharedOrganizationResources).toMatchObject({ attribution: 'ORGANIZATION_SHARED', activeMembers: 1, activeEstablishments: 1 });
+    expect(report.sharedOrganizationResources.currentEffectiveCapacityLimits.attribution).toBe('ORGANIZATION_SHARED_EFFECTIVE_CAPACITY');
+    expect(report.sharedOrganizationResources.currentEffectiveCapacityLimits.quotas).toEqual([
+      { quotaCode: 'MAX_ESTABLISHMENTS', unit: 'COUNT', limit: '1', used: '1', available: '0' },
+      { quotaCode: 'MAX_USERS', unit: 'COUNT', limit: '5', used: '1', available: '4' },
+    ]);
     expect(report.byProduct.find(({ productCode }) => productCode === 'MONARQUE_CONNECT')?.currentAvailableDocumentStorage).toEqual({ objectCount: 1, bytes: '1234', unit: 'BYTE_SI' });
     expect(report.byProduct.find(({ productCode }) => productCode === 'ZAMUREK')?.currentAvailableDocumentStorage).toEqual({ objectCount: 1, bytes: '5432', unit: 'BYTE_SI' });
     expect(report.byProduct.find(({ productCode }) => productCode === 'MONARQUE_CONNECT')?.businessActivityRecordsInPeriod).toEqual({
@@ -150,6 +177,17 @@ describe('platform economic usage report', () => {
     });
     expect(report.byProduct.find(({ productCode }) => productCode === 'ZAMUREK')?.businessActivityRecordsInPeriod).toMatchObject({
       salesOrdersCreated: 0, invoicesCreated: 1, paymentsRecorded: 1,
+    });
+    const connectQuotaUsage = report.byProduct.find(({ productCode }) => productCode === 'MONARQUE_CONNECT')?.effectiveQuotaUsage;
+    expect(connectQuotaUsage).toMatchObject({ attribution: 'CURRENT_EFFECTIVE_PRODUCT_SUBSCRIPTION' });
+    expect(connectQuotaUsage?.asOf).toBe(report.measuredAt);
+    expect(connectQuotaUsage?.trackedQuotas).toEqual(expect.arrayContaining([
+      { quotaCode: 'MAX_CATALOG_REFERENCES', unit: 'COUNT', mode: 'CAPACITY', limit: '25', used: '7', reserved: '2', available: '16', periodKey: 'CURRENT' },
+      { quotaCode: 'MAX_COMMERCIAL_DOCUMENTS_MONTHLY', unit: 'COUNT', mode: 'PERIODIC', limit: '1000', used: '12', reserved: '3', available: '985', periodKey: new Date().toISOString().slice(0, 7) },
+    ]));
+    expect(connectQuotaUsage?.perFileLimits).toEqual([{ quotaCode: 'MAX_DOCUMENT_FILE_BYTES', unit: 'BYTES', maximum: '2000000' }]);
+    expect(report.byProduct.find(({ productCode }) => productCode === 'ZAMUREK')?.effectiveQuotaUsage).toMatchObject({
+      attribution: 'CURRENT_EFFECTIVE_PRODUCT_SUBSCRIPTION', trackedQuotas: [], perFileLimits: [],
     });
     expect(report.providerCosts.status).toBe('NOT_MEASURED');
     expect(report.contributionMargin.status).toBe('NOT_MEASURED');

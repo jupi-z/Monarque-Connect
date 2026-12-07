@@ -1,11 +1,13 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service.js';
+import { QuotaService } from '../entitlements/quota.service.js';
+import { isProductCode } from '../products/product-code.js';
 
 const MAX_PERIOD_MS = 366 * 24 * 60 * 60 * 1000;
 
 @Injectable()
 export class EconomicUsageService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, private readonly quotas: QuotaService) {}
 
   async organizationUsage(organizationId: string, fromText: string, toText: string) {
     const from = new Date(fromText);
@@ -17,6 +19,7 @@ export class EconomicUsageService {
       throw new NotFoundException('Organization not found');
     }
 
+    const measuredAt = new Date();
     const [products, activeMembers, activeEstablishments, activeItems, activeVariants, currentDocuments, periodDocuments, renders, activeOffers, directCosts,
       salesOrders, invoices, payments, posSales, cashMovements, inventoryMovements] = await Promise.all([
       this.prisma.productCatalog.findMany({ select: { code: true }, orderBy: { code: 'asc' } }),
@@ -86,6 +89,24 @@ export class EconomicUsageService {
       }),
     ]);
 
+    const quotaEntries = await Promise.all(products.map(async ({ code: productCode }) => ({
+      productCode,
+      quotas: isProductCode(productCode) ? await this.quotas.listForProduct(productCode, organizationId, measuredAt) : [],
+    })));
+    const quotasByProduct = new Map(quotaEntries.map(({ productCode, quotas }) => [productCode, quotas]));
+    const sharedCapacityByCode = new Map<string, { unit: string; limit: string; used: string; available: string }>();
+    for (const { quotas } of quotaEntries) {
+      for (const quota of quotas) {
+        if (quota.quotaCode !== 'MAX_USERS' && quota.quotaCode !== 'MAX_ESTABLISHMENTS') continue;
+        const candidate = { unit: quota.unit, limit: quota.limit, used: quota.used, available: quota.available };
+        const prior = sharedCapacityByCode.get(quota.quotaCode);
+        if (prior && (prior.limit !== candidate.limit || prior.used !== candidate.used || prior.available !== candidate.available)) {
+          throw new Error(`Inconsistent shared effective capacity snapshot for ${quota.quotaCode}`);
+        }
+        sharedCapacityByCode.set(quota.quotaCode, candidate);
+      }
+    }
+
     const currentByProduct = new Map(currentDocuments.map((row) => [row.productCode, row]));
     const periodByProduct = new Map(periodDocuments.map((row) => [row.productCode, row]));
     const renderByProduct = new Map(renders.map((row) => [row.productCode, row._count._all]));
@@ -98,9 +119,9 @@ export class EconomicUsageService {
     const inventoryMovementsByProduct = new Map(inventoryMovements.map((row) => [row.productCode, row._count._all]));
 
     return {
-      schemaVersion: 2,
+      schemaVersion: 3,
       organizationId,
-      measuredAt: new Date().toISOString(),
+      measuredAt: measuredAt.toISOString(),
       period: { from: from.toISOString(), toExclusive: to.toISOString() },
       sharedOrganizationResources: {
         attribution: 'ORGANIZATION_SHARED',
@@ -108,6 +129,14 @@ export class EconomicUsageService {
         activeEstablishments,
         activeCanonicalItems: activeItems,
         activeVariants,
+        currentEffectiveCapacityLimits: {
+          attribution: 'ORGANIZATION_SHARED_EFFECTIVE_CAPACITY',
+          quotas: [...sharedCapacityByCode.entries()].sort(([left], [right]) => left.localeCompare(right)).map(([quotaCode, quota]) => ({
+            quotaCode,
+            ...quota,
+          })),
+          interpretation: 'Only capacities returned by current effective product plans are included. Missing definitions are not interpreted as unlimited.',
+        },
       },
       byProduct: products.map(({ code: productCode }) => {
         const storage = currentByProduct.get(productCode);
@@ -135,6 +164,17 @@ export class EconomicUsageService {
             inventoryMovementsOccurred: inventoryMovementsByProduct.get(productCode) ?? 0,
             attribution: 'PRODUCT_SCOPED_CANONICAL_ROWS',
             interpretation: 'Entity counts are separate workload indicators; do not sum them into unique operations or infer revenue or provider cost.',
+          },
+          effectiveQuotaUsage: {
+            asOf: measuredAt.toISOString(),
+            attribution: 'CURRENT_EFFECTIVE_PRODUCT_SUBSCRIPTION',
+            trackedQuotas: (quotasByProduct.get(productCode) ?? [])
+              .filter(({ quotaCode }) => quotaCode !== 'MAX_USERS' && quotaCode !== 'MAX_ESTABLISHMENTS' && quotaCode !== 'MAX_DOCUMENT_FILE_BYTES')
+              .map(({ quotaCode, unit, mode, limit, used, reserved, available, periodKey }) => ({ quotaCode, unit, mode, limit, used, reserved, available, periodKey })),
+            perFileLimits: (quotasByProduct.get(productCode) ?? [])
+              .filter(({ quotaCode }) => quotaCode === 'MAX_DOCUMENT_FILE_BYTES')
+              .map(({ quotaCode, unit, limit }) => ({ quotaCode, unit, maximum: limit })),
+            interpretation: 'Only quotas returned by the effective subscription at asOf are shown. Draft plans are excluded; tracked consumption comes from the canonical quota service, while per-file maxima are not aggregate usage.',
           },
         };
       }),
