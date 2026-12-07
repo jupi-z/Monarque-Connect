@@ -17,7 +17,8 @@ export class EconomicUsageService {
       throw new NotFoundException('Organization not found');
     }
 
-    const [products, activeMembers, activeEstablishments, activeItems, activeVariants, currentDocuments, periodDocuments, renders, activeOffers, directCosts] = await Promise.all([
+    const [products, activeMembers, activeEstablishments, activeItems, activeVariants, currentDocuments, periodDocuments, renders, activeOffers, directCosts,
+      salesOrders, invoices, payments, posSales, cashMovements, inventoryMovements] = await Promise.all([
       this.prisma.productCatalog.findMany({ select: { code: true }, orderBy: { code: 'asc' } }),
       this.prisma.membership.count({ where: { organizationId, status: 'ACTIVE' } }),
       this.prisma.establishment.count({ where: { organizationId, status: 'ACTIVE' } }),
@@ -53,15 +54,51 @@ export class EconomicUsageService {
         },
         _sum: { amount: true },
       }),
+      this.prisma.salesOrder.groupBy({
+        by: ['productCode'],
+        where: { organizationId, createdAt: { gte: from, lt: to } },
+        _count: { _all: true },
+      }),
+      this.prisma.invoice.groupBy({
+        by: ['productCode'],
+        where: { organizationId, createdAt: { gte: from, lt: to } },
+        _count: { _all: true },
+      }),
+      this.prisma.paymentRecord.groupBy({
+        by: ['productCode'],
+        where: { organizationId, recordedAt: { gte: from, lt: to } },
+        _count: { _all: true },
+      }),
+      this.prisma.posSale.groupBy({
+        by: ['productCode'],
+        where: { organizationId, confirmedAt: { gte: from, lt: to } },
+        _count: { _all: true },
+      }),
+      this.prisma.cashMovement.groupBy({
+        by: ['productCode'],
+        where: { organizationId, occurredAt: { gte: from, lt: to } },
+        _count: { _all: true },
+      }),
+      this.prisma.inventoryMovement.groupBy({
+        by: ['productCode'],
+        where: { organizationId, occurredAt: { gte: from, lt: to } },
+        _count: { _all: true },
+      }),
     ]);
 
     const currentByProduct = new Map(currentDocuments.map((row) => [row.productCode, row]));
     const periodByProduct = new Map(periodDocuments.map((row) => [row.productCode, row]));
     const renderByProduct = new Map(renders.map((row) => [row.productCode, row._count._all]));
     const offersByProduct = new Map(activeOffers.map((row) => [row.productCode, row._count._all]));
+    const salesOrdersByProduct = new Map(salesOrders.map((row) => [row.productCode, row._count._all]));
+    const invoicesByProduct = new Map(invoices.map((row) => [row.productCode, row._count._all]));
+    const paymentsByProduct = new Map(payments.map((row) => [row.productCode, row._count._all]));
+    const posSalesByProduct = new Map(posSales.map((row) => [row.productCode, row._count._all]));
+    const cashMovementsByProduct = new Map(cashMovements.map((row) => [row.productCode, row._count._all]));
+    const inventoryMovementsByProduct = new Map(inventoryMovements.map((row) => [row.productCode, row._count._all]));
 
     return {
-      schemaVersion: 1,
+      schemaVersion: 2,
       organizationId,
       measuredAt: new Date().toISOString(),
       period: { from: from.toISOString(), toExclusive: to.toISOString() },
@@ -89,6 +126,16 @@ export class EconomicUsageService {
           },
           commercialDocumentsRenderedInPeriod: renderByProduct.get(productCode) ?? 0,
           activeOffers: offersByProduct.get(productCode) ?? 0,
+          businessActivityRecordsInPeriod: {
+            salesOrdersCreated: salesOrdersByProduct.get(productCode) ?? 0,
+            invoicesCreated: invoicesByProduct.get(productCode) ?? 0,
+            paymentsRecorded: paymentsByProduct.get(productCode) ?? 0,
+            posSalesConfirmed: posSalesByProduct.get(productCode) ?? 0,
+            cashMovementsOccurred: cashMovementsByProduct.get(productCode) ?? 0,
+            inventoryMovementsOccurred: inventoryMovementsByProduct.get(productCode) ?? 0,
+            attribution: 'PRODUCT_SCOPED_CANONICAL_ROWS',
+            interpretation: 'Entity counts are separate workload indicators; do not sum them into unique operations or infer revenue or provider cost.',
+          },
         };
       }),
       providerCosts: {

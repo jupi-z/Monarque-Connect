@@ -6410,7 +6410,7 @@ components:
       additionalProperties: false
       required: [schemaVersion, organizationId, measuredAt, period, sharedOrganizationResources, byProduct, providerCosts, contributionMargin, unmeasuredResources]
       properties:
-        schemaVersion: { type: integer, const: 1 }
+        schemaVersion: { type: integer, const: 2, description: Version 2 adds period-scoped product-attributed canonical business activity counts. }
         organizationId: { type: string, format: uuid }
         measuredAt: { type: string, format: date-time }
         period:
@@ -6435,7 +6435,7 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [productCode, currentAvailableDocumentStorage, availableDocumentsCreatedInPeriod, commercialDocumentsRenderedInPeriod, activeOffers]
+            required: [productCode, currentAvailableDocumentStorage, availableDocumentsCreatedInPeriod, commercialDocumentsRenderedInPeriod, activeOffers, businessActivityRecordsInPeriod]
             properties:
               productCode: { type: string, minLength: 1, maxLength: 64 }
               currentAvailableDocumentStorage:
@@ -6456,6 +6456,20 @@ components:
                   unit: { type: string, const: BYTE_SI }
               commercialDocumentsRenderedInPeriod: { type: integer, minimum: 0 }
               activeOffers: { type: integer, minimum: 0 }
+              businessActivityRecordsInPeriod:
+                type: object
+                description: Product-attributed counts of canonical rows by their domain event timestamp. These are separate workload indicators, not unique operations, revenue, or provider cost.
+                additionalProperties: false
+                required: [salesOrdersCreated, invoicesCreated, paymentsRecorded, posSalesConfirmed, cashMovementsOccurred, inventoryMovementsOccurred, attribution, interpretation]
+                properties:
+                  salesOrdersCreated: { type: integer, minimum: 0, description: Rows with createdAt in the requested interval. }
+                  invoicesCreated: { type: integer, minimum: 0, description: Rows with createdAt in the requested interval. }
+                  paymentsRecorded: { type: integer, minimum: 0, description: Rows with recordedAt in the requested interval. }
+                  posSalesConfirmed: { type: integer, minimum: 0, description: Rows with confirmedAt in the requested interval. }
+                  cashMovementsOccurred: { type: integer, minimum: 0, description: Rows with occurredAt in the requested interval. }
+                  inventoryMovementsOccurred: { type: integer, minimum: 0, description: Rows with occurredAt in the requested interval. }
+                  attribution: { type: string, const: PRODUCT_SCOPED_CANONICAL_ROWS }
+                  interpretation: { type: string, const: "Entity counts are separate workload indicators; do not sum them into unique operations or infer revenue or provider cost." }
         providerCosts:
           type: object
           additionalProperties: false
