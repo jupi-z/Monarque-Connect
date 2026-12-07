@@ -165,7 +165,7 @@ export class EconomicCostAllocationService {
     const rows = await this.prisma.economicCostAllocation.findMany({
       where: {
         ...(query.sourceCostRecordId ? { sourceCostRecordId: query.sourceCostRecordId } : {}),
-        ...(query.status ? { status: query.status as EconomicCostAllocationStatus } : {}),
+        ...(query.status ? { status: query.status } : {}),
       },
       ...(query.after ? { cursor: { id: query.after }, skip: 1 } : {}),
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: limit + 1,
