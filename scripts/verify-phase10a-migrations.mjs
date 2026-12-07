@@ -315,7 +315,7 @@ async function verifyConnectCommercialResourceQuotas(databaseUrl) {
   const pool = new Pool({ connectionString: databaseUrl });
   try {
     const rows = await pool.query(
-      `SELECT pv.plan_code, pv.version, pv.billing_period, pv.status, q.quota_code, q.unit::text AS unit,
+      `SELECT pv.plan_code, pv.version, pv.billing_period, pv.status, pv.published_at, q.quota_code, q.unit::text AS unit,
               q.mode::text AS mode, q.period_basis::text AS period_basis, q.limit_value
        FROM plan_versions pv
        JOIN plan_version_quotas q ON q.plan_version_id = pv.id
@@ -332,7 +332,11 @@ async function verifyConnectCommercialResourceQuotas(databaseUrl) {
     for (const row of rows.rows) {
       const plan = expected[row.plan_code];
       if (!plan) throw new Error(`Unexpected commercial resource quota plan ${row.plan_code}`);
-      if (row.status !== 'DRAFT') throw new Error(`Connect resource quota plan ${row.plan_code} v${row.version} was unexpectedly activated`);
+      const expectedStatus = row.version >= 8 ? 'ACTIVE' : 'DRAFT';
+      if (row.status !== expectedStatus) throw new Error(`Connect resource quota plan ${row.plan_code} v${row.version} has status ${row.status}; expected ${expectedStatus}`);
+      if ((row.version >= 8 && row.published_at?.toISOString() !== '2026-12-07T00:00:00.000Z') || (row.version < 8 && row.published_at !== null)) {
+        throw new Error(`Connect resource quota plan ${row.plan_code} v${row.version} has an unexpected publication timestamp`);
+      }
       const isCatalog = row.quota_code === 'MAX_CATALOG_REFERENCES';
       const isDocuments = row.quota_code === 'MAX_COMMERCIAL_DOCUMENTS_MONTHLY';
       const isStorage = row.quota_code === 'MAX_STORAGE_BYTES';
@@ -351,11 +355,11 @@ async function verifyConnectCommercialResourceQuotas(databaseUrl) {
       if ((isStorage || isFile) && row.mode !== 'CAPACITY') throw new Error(`Storage quota on ${row.plan_code} v${row.version} is not a non-resetting capacity quota`);
     }
     const fullVersions = await pool.query(
-      `SELECT pv.plan_code, pv.version, pv.billing_period, pv.status, q.quota_code
+      `SELECT pv.plan_code, pv.version, pv.billing_period, pv.status, pv.published_at, q.quota_code
        FROM plan_versions pv JOIN plan_version_quotas q ON q.plan_version_id = pv.id
        WHERE pv.product_code = 'MONARQUE_CONNECT' AND pv.version IN (8, 9)`,
     );
-    if (fullVersions.rowCount !== 48 || fullVersions.rows.some((row) => row.status !== 'DRAFT')) throw new Error('Complete Connect plan versions 8/9 must contain 6 unactivated quotas per plan/period');
+    if (fullVersions.rowCount !== 48 || fullVersions.rows.some((row) => row.status !== 'ACTIVE' || row.published_at?.toISOString() !== '2026-12-07T00:00:00.000Z')) throw new Error('Complete Connect plan versions 8/9 must contain 6 published quotas per plan/period');
   } finally { await pool.end(); }
 }
 

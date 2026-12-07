@@ -293,6 +293,24 @@ describe('Organization quota reservations', () => {
     await expect(quotas.list(organizationId)).resolves.not.toEqual(expect.arrayContaining([expect.objectContaining({ quotaCode: 'MAX_USERS' })]));
   });
 
+  it('enforces the approved member capacity on new published versions despite a verified FairScale link', async () => {
+    await prisma.billingCustomer.create({
+      data: {
+        id: crypto.randomUUID(),
+        displayName: 'Verified FairScale customer with versioned quotas',
+        status: 'VERIFIED',
+        verifiedAt: new Date(),
+        organizations: { create: { organizationId, role: 'OWNER', evidenceJson: { source: 'test' }, verifiedAt: new Date() } },
+      },
+    });
+    const newPlan = await prisma.planVersion.findUniqueOrThrow({ where: { planCode_version: { planCode: 'OPERATIONS', version: 8 } } });
+    await prisma.subscription.updateMany({ where: { organizationId }, data: { planVersionId: newPlan.id, startsAt: new Date('2020-01-01T00:00:00.000Z') } });
+
+    await expect(prisma.$transaction((tx) => quotas.consume(tx, { organizationId, quotaCode: 'MAX_USERS', amount: 3n, idempotencyKey: 'versioned-paid-user-capacity', resourceType: 'Membership', resourceId: crypto.randomUUID() }))).resolves.toMatchObject({ amount: 3n, limit: 3n, status: 'COMMITTED' });
+    await expect(prisma.$transaction((tx) => quotas.consume(tx, { organizationId, quotaCode: 'MAX_USERS', amount: 1n, idempotencyKey: 'versioned-paid-user-capacity-over', resourceType: 'Membership', resourceId: crypto.randomUUID() }))).rejects.toThrow('Quota capacity exceeded');
+    await expect(quotas.list(organizationId)).resolves.toEqual(expect.arrayContaining([expect.objectContaining({ quotaCode: 'MAX_USERS', limit: '3' })]));
+  });
+
   it('uses the FairScale included establishment capacity for paid plans', async () => {
     await prisma.billingCustomer.create({
       data: {

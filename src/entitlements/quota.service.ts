@@ -64,8 +64,8 @@ export class QuotaService {
     const at = input.at ?? new Date();
     const subscription = await this.subscriptions.resolveEffectiveForProduct(input.organizationId, productCode, at);
     if (!subscription) throw new ConflictException('Organization has no active subscription');
-    const plan = await this.prisma.planVersion.findUniqueOrThrow({ where: { productCode_id: { productCode, id: subscription.planVersionId } }, select: { billingPeriod: true, planCode: true, currency: true } });
-    if (productCode === 'MONARQUE_CONNECT' && input.quotaCode === 'MAX_USERS' && plan.planCode !== 'CONNECT' && await this.hasVerifiedFairScaleCustomer(this.prisma, input.organizationId)) return this.unlimitedResult(input);
+    const plan = await this.prisma.planVersion.findUniqueOrThrow({ where: { productCode_id: { productCode, id: subscription.planVersionId } }, select: { billingPeriod: true, planCode: true, version: true, currency: true } });
+    if (productCode === 'MONARQUE_CONNECT' && input.quotaCode === 'MAX_USERS' && plan.version <= 3 && plan.planCode !== 'CONNECT' && await this.hasVerifiedFairScaleCustomer(this.prisma, input.organizationId)) return this.unlimitedResult(input);
     const quota = await this.prisma.planVersionQuota.findUnique({ where: { planVersionId_quotaCode: { planVersionId: subscription.planVersionId, quotaCode: input.quotaCode } } });
     if (!quota) throw new ConflictException('Quota is not included in the active plan');
     const periodKey = quotaPeriodKey(quota.mode, plan.billingPeriod, at, quota.periodBasis);
@@ -148,14 +148,14 @@ export class QuotaService {
       if (!subscription) continue;
       const plan = await client.planVersion.findUniqueOrThrow({
         where: { productCode_id: { productCode, id: subscription.planVersionId } },
-        select: { planCode: true },
+        select: { planCode: true, version: true },
       });
       const quota = await client.planVersionQuota.findUnique({
         where: { planVersionId_quotaCode: { planVersionId: subscription.planVersionId, quotaCode } },
         select: { limitValue: true },
       });
       if (!quota) continue;
-      if (productCode === LEGACY_PRODUCT_CODE && quotaCode === 'MAX_USERS' && plan.planCode !== 'CONNECT' && await this.hasVerifiedFairScaleCustomer(client, organizationId)) {
+      if (productCode === LEGACY_PRODUCT_CODE && quotaCode === 'MAX_USERS' && plan.version <= 3 && plan.planCode !== 'CONNECT' && await this.hasVerifiedFairScaleCustomer(client, organizationId)) {
         limit = 9223372036854775807n;
         break;
       }
@@ -175,8 +175,8 @@ export class QuotaService {
     const at = input.at ?? new Date();
     const subscription = await this.subscriptions.resolveEffectiveForProduct(input.organizationId, productCode, at, tx);
     if (!subscription) throw new ConflictException('Organization has no active subscription');
-    const plan = await tx.planVersion.findUniqueOrThrow({ where: { productCode_id: { productCode, id: subscription.planVersionId } }, select: { id: true, planCode: true, currency: true, billingPeriod: true } });
-    if (productCode === 'MONARQUE_CONNECT' && input.quotaCode === 'MAX_USERS' && plan.planCode !== 'CONNECT' && await this.hasVerifiedFairScaleCustomer(tx, input.organizationId)) return this.unlimitedResult(input);
+    const plan = await tx.planVersion.findUniqueOrThrow({ where: { productCode_id: { productCode, id: subscription.planVersionId } }, select: { id: true, planCode: true, version: true, currency: true, billingPeriod: true } });
+    if (productCode === 'MONARQUE_CONNECT' && input.quotaCode === 'MAX_USERS' && plan.version <= 3 && plan.planCode !== 'CONNECT' && await this.hasVerifiedFairScaleCustomer(tx, input.organizationId)) return this.unlimitedResult(input);
     const quota = await tx.planVersionQuota.findUnique({ where: { planVersionId_quotaCode: { planVersionId: plan.id, quotaCode: input.quotaCode } } });
     if (!quota) throw new ConflictException('Quota is not included in the active plan');
     const periodKey = quotaPeriodKey(quota.mode, plan.billingPeriod, at, quota.periodBasis);
@@ -242,8 +242,8 @@ export class QuotaService {
     const at = input.at ?? new Date();
     const subscription = await this.subscriptions.resolveEffectiveForProduct(input.organizationId, productCode, at, tx);
     if (!subscription) return null;
-    const plan = await tx.planVersion.findUniqueOrThrow({ where: { productCode_id: { productCode, id: subscription.planVersionId } }, select: { id: true, billingPeriod: true, planCode: true, currency: true } });
-    if (productCode === 'MONARQUE_CONNECT' && input.quotaCode === 'MAX_USERS' && plan.planCode !== 'CONNECT' && await this.hasVerifiedFairScaleCustomer(tx, input.organizationId)) return this.unlimitedResult(input);
+    const plan = await tx.planVersion.findUniqueOrThrow({ where: { productCode_id: { productCode, id: subscription.planVersionId } }, select: { id: true, billingPeriod: true, planCode: true, version: true, currency: true } });
+    if (productCode === 'MONARQUE_CONNECT' && input.quotaCode === 'MAX_USERS' && plan.version <= 3 && plan.planCode !== 'CONNECT' && await this.hasVerifiedFairScaleCustomer(tx, input.organizationId)) return this.unlimitedResult(input);
     const quota = await tx.planVersionQuota.findUnique({ where: { planVersionId_quotaCode: { planVersionId: plan.id, quotaCode: input.quotaCode } } });
     if (!quota) return null;
     if (quota.mode !== expectedMode || (expectedUnit && quota.unit !== expectedUnit) || (expectedPeriodBasis && quota.periodBasis !== expectedPeriodBasis)) {
@@ -424,8 +424,8 @@ export class QuotaService {
     if (!isProductCode(productCode)) throw new BadRequestException('Product code is invalid');
     const subscription = await this.subscriptions.resolveEffectiveForProduct(organizationId, productCode, at);
     if (!subscription) return [];
-    const plan = await this.prisma.planVersion.findUniqueOrThrow({ where: { productCode_id: { productCode, id: subscription.planVersionId } }, select: { planCode: true, currency: true, billingPeriod: true, quotas: { select: { quotaCode: true, unit: true, mode: true, periodBasis: true, limitValue: true } } } });
-    const fairScalePaid = productCode === 'MONARQUE_CONNECT' && plan.planCode !== 'CONNECT' && await this.hasVerifiedFairScaleCustomer(this.prisma, organizationId);
+    const plan = await this.prisma.planVersion.findUniqueOrThrow({ where: { productCode_id: { productCode, id: subscription.planVersionId } }, select: { planCode: true, version: true, currency: true, billingPeriod: true, quotas: { select: { quotaCode: true, unit: true, mode: true, periodBasis: true, limitValue: true } } } });
+    const fairScalePaid = productCode === 'MONARQUE_CONNECT' && plan.version <= 3 && plan.planCode !== 'CONNECT' && await this.hasVerifiedFairScaleCustomer(this.prisma, organizationId);
     const quotas = fairScalePaid ? plan.quotas.filter((quota) => quota.quotaCode !== 'MAX_USERS') : plan.quotas;
     const periodKeys = [...new Set(quotas.map((quota) => quotaPeriodKey(quota.mode, plan.billingPeriod, at, quota.periodBasis)))];
     const limits = await this.effectiveLimits(this.prisma, organizationId, productCode, quotas, at);
