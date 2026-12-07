@@ -24,7 +24,10 @@ const baseUrl = new URL(process.env.DATABASE_URL ?? 'postgresql://postgres:postg
 const adminUrl = new URL(baseUrl);
 adminUrl.pathname = '/postgres';
 const suffix = `${process.pid}_${randomUUID().replaceAll('-', '')}`;
-const databaseNames = { empty: `monarque_phase10a_empty_${suffix}`, upgrade: `monarque_phase10a_upgrade_${suffix}`, c1Upgrade: `monarque_c1_upgrade_${suffix}`, c4Upgrade: `monarque_c4_upgrade_${suffix}` };
+const costCategoryMigration = '20261207100000_economic_cost_categories';
+if (!migrationDirectories.includes(costCategoryMigration)) throw new Error('Economic cost category migration is missing');
+const preCostCategoryMigrationDirectories = migrationDirectories.filter((name) => name < costCategoryMigration);
+const databaseNames = { empty: `monarque_phase10a_empty_${suffix}`, upgrade: `monarque_phase10a_upgrade_${suffix}`, c1Upgrade: `monarque_c1_upgrade_${suffix}`, c4Upgrade: `monarque_c4_upgrade_${suffix}`, costUpgrade: `monarque_cost_upgrade_${suffix}` };
 const databaseUrls = Object.fromEntries(Object.entries(databaseNames).map(([key, name]) => {
   const url = new URL(baseUrl);
   url.pathname = `/${name}`;
@@ -121,6 +124,54 @@ async function insertLegacyOutboxFixture(databaseUrl) {
   } finally {
     await pool.end();
   }
+}
+
+async function insertLegacyEconomicCostFixture(databaseUrl) {
+  const pool = new Pool({ connectionString: databaseUrl });
+  const client = await pool.connect();
+  const id = randomUUID();
+  const userId = randomUUID();
+  try {
+    await client.query('BEGIN');
+    await client.query(
+      `INSERT INTO users (id, email, normalized_email, password_hash, first_name, last_name, updated_at)
+       VALUES ($1, $2, $2, 'migration-proof-only', 'Cost', 'Fixture', now())`,
+      [userId, `cost-migration-${userId}@example.invalid`],
+    );
+    await client.query(
+      `INSERT INTO economic_cost_records
+        (id, provider_code, source_key_sha256, period_start, period_end, amount, currency,
+         allocation_scope, evidence_sha256, evidence_reference, idempotency_key, created_by_user_id)
+       VALUES ($1, 'MIGRATION_FIXTURE', $2, '2026-12-01T00:00:00Z', '2027-01-01T00:00:00Z',
+         12.500000, 'USD', 'PLATFORM_OVERHEAD', $3, 'synthetic/migration-cost-category',
+         $4, $5)`,
+      [id, randomUUID().replaceAll('-', '').padEnd(64, '0'), randomUUID().replaceAll('-', '').padEnd(64, '0'), `migration-fixture-${id}`, userId],
+    );
+    await client.query('COMMIT');
+    return id;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+    await pool.end();
+  }
+}
+
+async function verifyEconomicCostCategoryUpgrade(databaseUrl, id) {
+  const pool = new Pool({ connectionString: databaseUrl });
+  try {
+    const result = await pool.query(
+      'SELECT amount::text, currency, allocation_scope::text, cost_category::text, status::text FROM economic_cost_records WHERE id = $1',
+      [id],
+    );
+    const row = result.rows[0];
+    if (!row || row.amount !== '12.500000' || row.currency.trim() !== 'USD'
+      || row.allocation_scope !== 'PLATFORM_OVERHEAD' || row.cost_category !== 'UNSPECIFIED'
+      || row.status !== 'PENDING_REVIEW') {
+      throw new Error('Economic cost category migration changed or failed to classify a pre-existing cost record safely');
+    }
+  } finally { await pool.end(); }
 }
 
 async function verifyLegacyOutboxProductScope(databaseUrl, eventId) {
@@ -1124,6 +1175,7 @@ try {
   await createDatabase(adminPool, databaseNames.upgrade);
   await createDatabase(adminPool, databaseNames.c1Upgrade);
   await createDatabase(adminPool, databaseNames.c4Upgrade);
+  await createDatabase(adminPool, databaseNames.costUpgrade);
 
   await writeMigrationSet(migrationDirectories);
   await migrate(databaseUrls.empty);
@@ -1192,12 +1244,22 @@ try {
   await verifyCashSessionSchema(databaseUrls.c4Upgrade, legacyLedgerIds);
   await verifyLegacyOutboxProductScope(databaseUrls.c4Upgrade, legacyOutboxEventId);
 
-  console.log(`Phase 10A.5 migration proof passed: empty database (${migrationDirectories.length} migrations), Phase 9.6 upgrade, C1 main upgrade, and pre-C4 main upgrade containing synthetic historical sales/invoice/payment/cash/inventory/Outbox rows; C4 product provenance/defaults and same-product PostgreSQL constraints; C4.2b POS terminal/session scopes, currency binding, closure checks, open-session concurrency constraints, CashMovement session linkage, and C4.2b.2 POS sale/line/tender constraints with valid and rejected cross-scope ledger links; C6 nullable Outbox product provenance preserving unclassified historical rows and product-catalog FK; product catalog/backfill, scoped entitlements, identity registry/challenges and immutability, exact C3 measure/currency registries, tenant-scoped catalog and pricing policy constraints/idempotency/immutability, audit enum values, projection constraints, idempotent seed, and historical source-row preservation verified.`);
+  await writeMigrationSet(preCostCategoryMigrationDirectories);
+  await migrate(databaseUrls.costUpgrade);
+  await seed(databaseUrls.costUpgrade);
+  const legacyEconomicCostId = await insertLegacyEconomicCostFixture(databaseUrls.costUpgrade);
+  await writeMigrationSet(migrationDirectories);
+  await migrate(databaseUrls.costUpgrade);
+  await assertMigrationSet(await appliedNames(databaseUrls.costUpgrade), migrationDirectories, 'Economic cost category upgrade');
+  await verifyEconomicCostCategoryUpgrade(databaseUrls.costUpgrade, legacyEconomicCostId);
+
+  console.log(`Phase 10A.5 migration proof passed: empty database (${migrationDirectories.length} migrations), Phase 9.6 upgrade, C1 main upgrade, and pre-C4 main upgrade containing synthetic historical sales/invoice/payment/cash/inventory/Outbox rows; C4 product provenance/defaults and same-product PostgreSQL constraints; C4.2b POS terminal/session scopes, currency binding, closure checks, open-session concurrency constraints, CashMovement session linkage, and C4.2b.2 POS sale/line/tender constraints with valid and rejected cross-scope ledger links; C6 nullable Outbox product provenance preserving unclassified historical rows and product-catalog FK; product catalog/backfill, scoped entitlements, identity registry/challenges and immutability, exact C3 measure/currency registries, tenant-scoped catalog and pricing policy constraints/idempotency/immutability, audit enum values, projection constraints, economic cost-category upgrade preserving pre-existing records as UNSPECIFIED, idempotent seed, and historical source-row preservation verified.`);
 } finally {
   await dropDatabase(adminPool, databaseNames.empty);
   await dropDatabase(adminPool, databaseNames.upgrade);
   await dropDatabase(adminPool, databaseNames.c1Upgrade);
   await dropDatabase(adminPool, databaseNames.c4Upgrade);
+  await dropDatabase(adminPool, databaseNames.costUpgrade);
   await adminPool.end();
   await rm(tempRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 250 });
 }

@@ -160,7 +160,7 @@ describe('platform economic usage report', () => {
       providerCosts: { status: string };
       contributionMargin: { status: string };
     }>(response);
-    expect(report.schemaVersion).toBe(3);
+    expect(report.schemaVersion).toBe(4);
     expect(report.organizationId).toBe(organizationId);
     expect(report.sharedOrganizationResources).toMatchObject({ attribution: 'ORGANIZATION_SHARED', activeMembers: 1, activeEstablishments: 1 });
     expect(report.sharedOrganizationResources.currentEffectiveCapacityLimits.attribution).toBe('ORGANIZATION_SHARED_EFFECTIVE_CAPACITY');
@@ -224,18 +224,23 @@ describe('platform economic usage report', () => {
     const auth = { Authorization: `Bearer ${adminToken}` };
     const sourceHash = 'b'.repeat(64);
     const evidenceHash = 'c'.repeat(64);
-    const record = bodyOf<{ id: string; amount: string; status: string; createdByUserId: string }>(await request(server).post(base).set({ ...auth, 'Idempotency-Key': 'cost-record-create-1' }).send({
+    await request(server).post(base).set({ ...auth, 'Idempotency-Key': 'cost-category-null' }).send({
+      providerCode: 'HOSTING_PROVIDER', sourceKeySha256: 'a'.repeat(64), periodStart: from, periodEnd: to,
+      amount: '1.000000', currency: 'USD', allocationScope: 'PLATFORM_OVERHEAD', costCategory: null,
+      evidenceSha256: 'd'.repeat(64), evidenceReference: 'vault-record/economic-test-null-category',
+    }).expect(400);
+    const record = bodyOf<{ id: string; amount: string; status: string; costCategory: string; createdByUserId: string }>(await request(server).post(base).set({ ...auth, 'Idempotency-Key': 'cost-record-create-1' }).send({
       providerCode: 'HOSTING_PROVIDER', sourceKeySha256: sourceHash, periodStart: from, periodEnd: to,
-      amount: '125.340000', currency: 'USD', allocationScope: 'DIRECT_ORG_PRODUCT',
+      amount: '125.340000', currency: 'USD', allocationScope: 'DIRECT_ORG_PRODUCT', costCategory: 'COMPUTE',
       organizationId: costOrganizationId, productCode: 'MONARQUE_CONNECT', evidenceSha256: evidenceHash,
       evidenceReference: 'vault-record/economic-test-001',
     }).expect(201));
-    expect(record).toMatchObject({ amount: '125.340000', currency: 'USD', status: 'PENDING_REVIEW' });
+    expect(record).toMatchObject({ amount: '125.340000', currency: 'USD', costCategory: 'COMPUTE', status: 'PENDING_REVIEW' });
     expect(typeof record.createdByUserId).toBe('string');
     await request(server).post(`${base}/${record.id}/review`).set({ ...auth, 'Idempotency-Key': 'cost-review-self' }).send({ decision: 'VERIFIED', reason: 'Self review must be refused' }).expect(409);
     const replay = bodyOf<{ id: string }>(await request(server).post(base).set({ ...auth, 'Idempotency-Key': 'cost-record-create-1' }).send({
       providerCode: 'HOSTING_PROVIDER', sourceKeySha256: sourceHash, periodStart: from, periodEnd: to,
-      amount: '125.340000', currency: 'USD', allocationScope: 'DIRECT_ORG_PRODUCT',
+      amount: '125.340000', currency: 'USD', allocationScope: 'DIRECT_ORG_PRODUCT', costCategory: 'COMPUTE',
       organizationId: costOrganizationId, productCode: 'MONARQUE_CONNECT', evidenceSha256: evidenceHash,
       evidenceReference: 'vault-record/economic-test-001',
     }).expect(201));
@@ -243,6 +248,12 @@ describe('platform economic usage report', () => {
     await request(server).post(base).set({ ...auth, 'Idempotency-Key': 'cost-record-conflict-1' }).send({
       providerCode: 'HOSTING_PROVIDER', sourceKeySha256: sourceHash, periodStart: from, periodEnd: to,
       amount: '126.000000', currency: 'USD', allocationScope: 'DIRECT_ORG_PRODUCT',
+      organizationId: costOrganizationId, productCode: 'MONARQUE_CONNECT', evidenceSha256: evidenceHash,
+      evidenceReference: 'vault-record/economic-test-001',
+    }).expect(409);
+    await request(server).post(base).set({ ...auth, 'Idempotency-Key': 'cost-record-create-1' }).send({
+      providerCode: 'HOSTING_PROVIDER', sourceKeySha256: sourceHash, periodStart: from, periodEnd: to,
+      amount: '125.340000', currency: 'USD', allocationScope: 'DIRECT_ORG_PRODUCT', costCategory: 'OBJECT_STORAGE',
       organizationId: costOrganizationId, productCode: 'MONARQUE_CONNECT', evidenceSha256: evidenceHash,
       evidenceReference: 'vault-record/economic-test-001',
     }).expect(409);
@@ -257,25 +268,27 @@ describe('platform economic usage report', () => {
     const winningKey = winnerIndex === 0 ? 'cost-review-a' : 'cost-review-b';
     await request(server).post(`${base}/${record.id}/review`).set({ Authorization: `Bearer ${winningToken}`, 'Idempotency-Key': winningKey }).send({ decision: 'VERIFIED', reason: 'Evidence checked independently' }).expect(200);
 
-    const list = bodyOf<{ records: Array<{ id: string; status: string }> }>(await request(server).get(base).set(auth).query({ from, to, status: 'VERIFIED' }).expect(200));
-    expect(list.records.some((entry) => entry.id === record.id && entry.status === 'VERIFIED')).toBe(true);
-    const report = bodyOf<{ providerCosts: { status: string; verifiedDirectCosts: Array<{ productCode: string; currency: string; amount: string }> }; contributionMargin: { status: string } }>(
+    const list = bodyOf<{ records: Array<{ id: string; status: string; costCategory: string }> }>(await request(server).get(base).set(auth).query({ from, to, status: 'VERIFIED' }).expect(200));
+    expect(list.records.some((entry) => entry.id === record.id && entry.status === 'VERIFIED' && entry.costCategory === 'COMPUTE')).toBe(true);
+    const report = bodyOf<{ providerCosts: { status: string; verifiedDirectCosts: Array<{ productCode: string; costCategory: string; currency: string; amount: string }> }; contributionMargin: { status: string } }>(
       await request(server).get(`/api/v1/platform/economics/organizations/${costOrganizationId}/usage`).set(auth).query({ from, to }).expect(200),
     );
     expect(report.providerCosts.status).toBe('PARTIALLY_MEASURED');
-    expect(report.providerCosts.verifiedDirectCosts).toContainEqual({ productCode: 'MONARQUE_CONNECT', currency: 'USD', amount: '125.340000' });
+    expect(report.providerCosts.verifiedDirectCosts).toContainEqual({ productCode: 'MONARQUE_CONNECT', costCategory: 'COMPUTE', currency: 'USD', amount: '125.340000' });
     expect(report.contributionMargin.status).toBe('NOT_MEASURED');
     expect(await prisma.auditEvent.count({ where: { targetType: 'EconomicCostRecord', targetId: record.id } })).toBe(2);
     expect(await prisma.outboxEvent.count({ where: { aggregateType: 'EconomicCostRecord', aggregateId: record.id } })).toBe(2);
     await expect(prisma.economicCostRecord.update({ where: { id: record.id }, data: { amount: '1.000000' } })).rejects.toThrow();
+    await expect(prisma.economicCostRecord.update({ where: { id: record.id }, data: { costCategory: 'DATABASE' } })).rejects.toThrow();
     await expect(prisma.economicCostRecord.delete({ where: { id: record.id } })).rejects.toThrow();
 
-    const rejected = bodyOf<{ id: string }>(await request(server).post(base).set({ ...auth, 'Idempotency-Key': 'cost-record-reject' }).send({
+    const rejected = bodyOf<{ id: string; costCategory: string }>(await request(server).post(base).set({ ...auth, 'Idempotency-Key': 'cost-record-reject' }).send({
       providerCode: 'HOSTING_PROVIDER', sourceKeySha256: 'f'.repeat(64), periodStart: from, periodEnd: to,
       amount: '-2.000000', currency: 'CDF', allocationScope: 'DIRECT_ORG_PRODUCT',
       organizationId: costOrganizationId, productCode: 'MONARQUE_CONNECT', evidenceSha256: '9'.repeat(64),
       evidenceReference: 'vault-record/economic-test-rejected',
     }).expect(201));
+    expect(rejected.costCategory).toBe('UNSPECIFIED');
     const rejectedResult = bodyOf<{ status: string }>(await request(server).post(`${base}/${rejected.id}/review`)
       .set({ Authorization: `Bearer ${reviewerToken}`, 'Idempotency-Key': 'cost-review-reject' })
       .send({ decision: 'REJECTED', reason: 'Evidence does not support this line' }).expect(200));
@@ -298,7 +311,7 @@ describe('platform economic usage report', () => {
     const toAt = new Date(periodEnd.getTime() + 60 * 60 * 1000).toISOString();
     let sequence = 0;
 
-    const record = async (scope: 'DIRECT_ORG_PRODUCT' | 'SHARED_UNALLOCATED' | 'PLATFORM_OVERHEAD', currency: string, amount: string, start = periodStart, end = periodEnd, verify = true) => {
+    const record = async (scope: 'DIRECT_ORG_PRODUCT' | 'SHARED_UNALLOCATED' | 'PLATFORM_OVERHEAD', currency: string, amount: string, start = periodStart, end = periodEnd, verify = true, costCategory: 'COMPUTE' | 'DATABASE' | 'OBJECT_STORAGE' | 'NETWORK_EGRESS' | 'UNSPECIFIED' = 'UNSPECIFIED') => {
       sequence += 1;
       const uniqueHash = randomUUID().replaceAll('-', '').padEnd(64, '0');
       const created = bodyOf<{ id: string }>(await request(server).post(base)
@@ -306,7 +319,7 @@ describe('platform economic usage report', () => {
         .send({
           providerCode: 'SUMMARY_FIXTURE', sourceKeySha256: uniqueHash,
           periodStart: start.toISOString(), periodEnd: end.toISOString(), amount, currency,
-          allocationScope: scope,
+          allocationScope: scope, costCategory,
           ...(scope === 'DIRECT_ORG_PRODUCT' ? { organizationId: costOrganizationId, productCode: 'MONARQUE_CONNECT' } : {}),
           evidenceSha256: uniqueHash, evidenceReference: `synthetic-summary/${sequence}`,
         }).expect(201));
@@ -317,28 +330,32 @@ describe('platform economic usage report', () => {
       }
     };
 
-    await record('DIRECT_ORG_PRODUCT', 'USD', '100.250000');
-    await record('DIRECT_ORG_PRODUCT', 'USD', '1.250000');
-    await record('SHARED_UNALLOCATED', 'USD', '25.000000');
-    await record('PLATFORM_OVERHEAD', 'CDF', '10.000000');
-    await record('DIRECT_ORG_PRODUCT', 'USD', '7.000000', periodStart, periodEnd, false);
-    await record('DIRECT_ORG_PRODUCT', 'EUR', '50.000000', new Date(periodStart.getTime() - 2 * 60 * 60 * 1000), periodEnd);
+    await record('DIRECT_ORG_PRODUCT', 'USD', '100.250000', periodStart, periodEnd, true, 'COMPUTE');
+    await record('DIRECT_ORG_PRODUCT', 'USD', '1.250000', periodStart, periodEnd, true, 'COMPUTE');
+    await record('DIRECT_ORG_PRODUCT', 'USD', '5.000000', periodStart, periodEnd, true, 'OBJECT_STORAGE');
+    await record('SHARED_UNALLOCATED', 'USD', '25.000000', periodStart, periodEnd, true, 'NETWORK_EGRESS');
+    await record('PLATFORM_OVERHEAD', 'CDF', '10.000000', periodStart, periodEnd, true, 'DATABASE');
+    await record('DIRECT_ORG_PRODUCT', 'USD', '7.000000', periodStart, periodEnd, false, 'COMPUTE');
+    await record('DIRECT_ORG_PRODUCT', 'EUR', '50.000000', new Date(periodStart.getTime() - 2 * 60 * 60 * 1000), periodEnd, true, 'COMPUTE');
 
     const summary = bodyOf<{
       coverage: string;
-      verifiedCostsByScopeAndCurrency: Array<{ allocationScope: string; currency: string; amount: string; recordCount: number }>;
+      schemaVersion: number;
+      verifiedCostsByScopeAndCurrency: Array<{ allocationScope: string; costCategory: string; currency: string; amount: string; recordCount: number }>;
       pendingReviewRecordCount: number;
       rejectedRecordCount: number;
       excludedPartialPeriodRecordCount: number;
       contributionMargin: { status: string };
     }>(await request(server).get(summaryUrl).set(auth).query({ from: fromAt, to: toAt }).expect(200));
+    expect(summary.schemaVersion).toBe(2);
     expect(summary.coverage).toBe('MANUALLY_ENTERED_EVIDENCE_ONLY');
     expect(summary.verifiedCostsByScopeAndCurrency).toEqual(expect.arrayContaining([
-      { allocationScope: 'DIRECT_ORG_PRODUCT', currency: 'USD', amount: '101.500000', recordCount: 2 },
-      { allocationScope: 'SHARED_UNALLOCATED', currency: 'USD', amount: '25.000000', recordCount: 1 },
-      { allocationScope: 'PLATFORM_OVERHEAD', currency: 'CDF', amount: '10.000000', recordCount: 1 },
+      { allocationScope: 'DIRECT_ORG_PRODUCT', costCategory: 'COMPUTE', currency: 'USD', amount: '101.500000', recordCount: 2 },
+      { allocationScope: 'DIRECT_ORG_PRODUCT', costCategory: 'OBJECT_STORAGE', currency: 'USD', amount: '5.000000', recordCount: 1 },
+      { allocationScope: 'SHARED_UNALLOCATED', costCategory: 'NETWORK_EGRESS', currency: 'USD', amount: '25.000000', recordCount: 1 },
+      { allocationScope: 'PLATFORM_OVERHEAD', costCategory: 'DATABASE', currency: 'CDF', amount: '10.000000', recordCount: 1 },
     ]));
-    expect(summary.verifiedCostsByScopeAndCurrency).toHaveLength(3);
+    expect(summary.verifiedCostsByScopeAndCurrency).toHaveLength(4);
     expect(summary.pendingReviewRecordCount).toBe(1);
     expect(summary.rejectedRecordCount).toBe(0);
     expect(summary.excludedPartialPeriodRecordCount).toBe(1);

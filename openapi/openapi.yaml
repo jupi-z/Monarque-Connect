@@ -4385,7 +4385,7 @@ paths:
     get:
       tags: [Platform]
       operationId: getPlatformEconomicCostSummary
-      description: Platform-admin-only summary of manually entered cost evidence. Verified records are grouped by allocation scope and currency; currencies are never combined, shared costs remain unattributed, partial-period records are excluded, and contribution margin remains NOT_MEASURED.
+      description: Platform-admin-only summary of manually entered cost evidence. Verified records are grouped by allocation scope, cost category and currency; currencies are never combined, shared costs remain unattributed, partial-period records are excluded, and contribution margin remains NOT_MEASURED.
       parameters:
         - name: from
           in: query
@@ -4446,7 +4446,7 @@ paths:
     post:
       tags: [Platform]
       operationId: recordPlatformEconomicCost
-      description: Records an immutable provider cost line with evidence hash and opaque external reference. New entries require review by a different platform administrator before they affect usage aggregates.
+      description: Records an immutable provider cost line with evidence hash, opaque external reference and optional cost category. Omitted categories are stored as UNSPECIFIED. New entries require review by a different platform administrator before they affect usage aggregates.
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -6410,7 +6410,7 @@ components:
       additionalProperties: false
       required: [schemaVersion, organizationId, measuredAt, period, sharedOrganizationResources, byProduct, providerCosts, contributionMargin, unmeasuredResources]
       properties:
-        schemaVersion: { type: integer, const: 3, description: Version 3 adds current effective quota consumption and organization-shared capacity limits. }
+        schemaVersion: { type: integer, const: 4, description: Version 4 categorizes verified direct cost evidence; version 3 adds current effective quota consumption and shared capacity limits. }
         organizationId: { type: string, format: uuid }
         measuredAt: { type: string, format: date-time }
         period:
@@ -6534,9 +6534,10 @@ components:
               items:
                 type: object
                 additionalProperties: false
-                required: [productCode, currency, amount]
+                required: [productCode, costCategory, currency, amount]
                 properties:
                   productCode: { type: string, minLength: 1, maxLength: 64 }
+                  costCategory: { $ref: "#/components/schemas/EconomicCostCategory" }
                   currency: { type: string, pattern: "^[A-Z]{3}$" }
                   amount: { type: string, pattern: "^-?(?:0|[1-9][0-9]{0,13})(?:\\.[0-9]{1,6})?$" }
             reason: { type: string }
@@ -6553,6 +6554,9 @@ components:
     EconomicCostAllocationScope:
       type: string
       enum: [DIRECT_ORG_PRODUCT, SHARED_UNALLOCATED, PLATFORM_OVERHEAD]
+    EconomicCostCategory:
+      type: string
+      enum: [COMPUTE, DATABASE, OBJECT_STORAGE, NETWORK_EGRESS, BACKUP, PAYMENT_PROCESSING, MESSAGING, AI_INFERENCE, SUPPORT, SECURITY, OTHER, UNSPECIFIED]
     EconomicCostStatus:
       type: string
       enum: [PENDING_REVIEW, VERIFIED, REJECTED]
@@ -6568,6 +6572,7 @@ components:
         amount: { type: string, pattern: "^-?(?:0|[1-9][0-9]{0,13})(?:\\.[0-9]{1,6})?$" }
         currency: { type: string, pattern: "^[A-Z]{3}$" }
         allocationScope: { $ref: "#/components/schemas/EconomicCostAllocationScope" }
+        costCategory: { $ref: "#/components/schemas/EconomicCostCategory", description: Optional for compatibility; omitted values are stored as UNSPECIFIED. }
         organizationId: { type: string, format: uuid }
         productCode: { type: string, pattern: "^[A-Z0-9][A-Z0-9_-]{0,63}$" }
         evidenceSha256: { type: string, pattern: "^[0-9a-f]{64}$" }
@@ -6582,7 +6587,7 @@ components:
     EconomicCostRecord:
       type: object
       additionalProperties: false
-      required: [id, providerCode, sourceKeySha256, periodStart, periodEnd, amount, currency, allocationScope, organizationId, productCode, evidenceSha256, evidenceReference, idempotencyKey, status, createdByUserId, reviewedByUserId, reviewIdempotencyKey, reviewReason, reviewedAt, createdAt]
+      required: [id, providerCode, sourceKeySha256, periodStart, periodEnd, amount, currency, allocationScope, costCategory, organizationId, productCode, evidenceSha256, evidenceReference, idempotencyKey, status, createdByUserId, reviewedByUserId, reviewIdempotencyKey, reviewReason, reviewedAt, createdAt]
       properties:
         id: { type: string, format: uuid }
         providerCode: { type: string }
@@ -6592,6 +6597,7 @@ components:
         amount: { type: string, pattern: "^-?(?:0|[1-9][0-9]{0,13})(?:\\.[0-9]{1,6})?$" }
         currency: { type: string, pattern: "^[A-Z]{3}$" }
         allocationScope: { $ref: "#/components/schemas/EconomicCostAllocationScope" }
+        costCategory: { $ref: "#/components/schemas/EconomicCostCategory" }
         organizationId: { type: [string, 'null'], format: uuid }
         productCode: { type: [string, 'null'] }
         evidenceSha256: { type: string, pattern: "^[0-9a-f]{64}$" }
@@ -6619,7 +6625,7 @@ components:
       additionalProperties: false
       required: [schemaVersion, measuredAt, period, coverage, verifiedCostsByScopeAndCurrency, pendingReviewRecordCount, rejectedRecordCount, excludedPartialPeriodRecordCount, contributionMargin]
       properties:
-        schemaVersion: { type: integer, const: 1 }
+        schemaVersion: { type: integer, const: 2, description: Version 2 groups verified costs by allocation scope, category and currency. }
         measuredAt: { type: string, format: date-time }
         period:
           type: object
@@ -6634,9 +6640,10 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [allocationScope, currency, amount, recordCount]
+            required: [allocationScope, costCategory, currency, amount, recordCount]
             properties:
               allocationScope: { $ref: "#/components/schemas/EconomicCostAllocationScope" }
+              costCategory: { $ref: "#/components/schemas/EconomicCostCategory" }
               currency: { type: string, pattern: "^[A-Z]{3}$" }
               amount: { type: string, pattern: "^-?(?:0|[1-9][0-9]{0,13})(?:\\.[0-9]{1,6})?$" }
               recordCount: { type: integer, minimum: 1 }

@@ -50,7 +50,7 @@ export class EconomicUsageService {
         _count: { _all: true },
       }),
       this.prisma.economicCostRecord.groupBy({
-        by: ['productCode', 'currency'],
+        by: ['productCode', 'costCategory', 'currency'],
         where: {
           organizationId, allocationScope: 'DIRECT_ORG_PRODUCT', status: 'VERIFIED',
           periodStart: { gte: from }, periodEnd: { lte: to },
@@ -119,7 +119,7 @@ export class EconomicUsageService {
     const inventoryMovementsByProduct = new Map(inventoryMovements.map((row) => [row.productCode, row._count._all]));
 
     return {
-      schemaVersion: 3,
+      schemaVersion: 4,
       organizationId,
       measuredAt: measuredAt.toISOString(),
       period: { from: from.toISOString(), toExclusive: to.toISOString() },
@@ -181,7 +181,7 @@ export class EconomicUsageService {
       providerCosts: {
         status: directCosts.length ? 'PARTIALLY_MEASURED' : 'NOT_MEASURED',
         coverage: 'DIRECT_VERIFIED_ONLY; shared costs and platform overhead are not allocated',
-        verifiedDirectCosts: directCosts.map((row) => ({ productCode: row.productCode, currency: row.currency.trim(), amount: (row._sum.amount ?? 0).toFixed(6) })),
+        verifiedDirectCosts: directCosts.map((row) => ({ productCode: row.productCode, costCategory: row.costCategory, currency: row.currency.trim(), amount: (row._sum.amount ?? 0).toFixed(6) })),
         reason: directCosts.length
           ? 'Only independently verified, directly attributable records fully contained in the requested period are included; other cost coverage is incomplete.'
           : 'No independently verified direct provider cost records cover the complete requested interval.',

@@ -1,5 +1,6 @@
-import { IsDateString, IsEnum, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min } from 'class-validator';
+import { IsDateString, IsEnum, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, ValidateIf } from 'class-validator';
 import { Type } from 'class-transformer';
+import { EconomicCostCategory } from '@prisma/client';
 
 export enum EconomicCostAllocationScopeDto {
   DIRECT_ORG_PRODUCT = 'DIRECT_ORG_PRODUCT',
@@ -34,6 +35,10 @@ export class RecordEconomicCostDto {
 
   @IsEnum(EconomicCostAllocationScopeDto)
   allocationScope!: EconomicCostAllocationScopeDto;
+
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsEnum(EconomicCostCategory)
+  costCategory?: EconomicCostCategory;
 
   @IsOptional()
   @IsUUID()
