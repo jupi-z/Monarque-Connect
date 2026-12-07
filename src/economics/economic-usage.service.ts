@@ -136,8 +136,54 @@ export class EconomicUsageService {
     const cashMovementsByProduct = new Map(cashMovements.map((row) => [row.productCode, row._count._all]));
     const inventoryMovementsByProduct = new Map(inventoryMovements.map((row) => [row.productCode, row._count._all]));
 
+    const measurementCoverage = [
+      {
+        metricCode: 'ACTIVE_MEMBERS', status: 'MEASURED', scope: 'ORGANIZATION_SHARED', measurementWindow: 'AS_OF_MEASURED_AT',
+        source: 'Membership rows with status ACTIVE', limitation: 'Current count only; no historical membership timeline is inferred.',
+      },
+      {
+        metricCode: 'ACTIVE_ESTABLISHMENTS', status: 'MEASURED', scope: 'ORGANIZATION_SHARED', measurementWindow: 'AS_OF_MEASURED_AT',
+        source: 'Establishment rows with status ACTIVE', limitation: 'Current count only; no historical establishment timeline is inferred.',
+      },
+      {
+        metricCode: 'ACTIVE_CATALOG_ITEMS_AND_VARIANTS', status: 'MEASURED', scope: 'ORGANIZATION_SHARED', measurementWindow: 'AS_OF_MEASURED_AT',
+        source: 'Active Item and ItemVariant rows for the organization', limitation: 'Counts are organization-level and do not estimate hosting cost or provider-billed capacity.',
+      },
+      {
+        metricCode: 'LOGICAL_DOCUMENT_STORAGE', status: 'MEASURED', scope: 'PRODUCT', measurementWindow: 'AS_OF_MEASURED_AT_AND_REQUESTED_PERIOD',
+        source: 'Available, non-revoked Document.byteSize grouped by persisted productCode', limitation: 'Logical metadata bytes only; excludes provider object versions, backups, multipart fragments, egress, and provider billing units.',
+      },
+      {
+        metricCode: 'COMMERCIAL_DOCUMENT_RENDERS', status: 'MEASURED', scope: 'PRODUCT', measurementWindow: 'REQUESTED_PERIOD_UTC',
+        source: 'CommercialDocumentRender rows grouped by persisted productCode and renderedAt', limitation: 'Render counts do not measure CPU time, memory, provider charges, or successful customer delivery.',
+      },
+      {
+        metricCode: 'BUSINESS_ACTIVITY_ROWS', status: 'MEASURED', scope: 'PRODUCT', measurementWindow: 'REQUESTED_PERIOD_UTC',
+        source: 'Canonical SalesOrder, Invoice, PaymentRecord, PosSale, CashMovement, and InventoryMovement rows', limitation: 'Separate entity counts are workload indicators, not unique operations, revenue, or costs.',
+      },
+      {
+        metricCode: 'EFFECTIVE_QUOTA_CONSUMPTION', status: 'MEASURED', scope: 'PRODUCT_AND_ORGANIZATION_SHARED', measurementWindow: 'AS_OF_MEASURED_AT',
+        source: 'Canonical QuotaService using currently effective subscriptions', limitation: 'Current state only; it is not a historical quota snapshot and excludes draft plan versions.',
+      },
+      {
+        metricCode: 'VERIFIED_PROVIDER_COST_EVIDENCE', status: directCosts.length || allocatedSharedCosts.length ? 'PARTIALLY_MEASURED' : 'NOT_MEASURED', scope: 'PRODUCT_AND_ORGANIZATION_SHARED', measurementWindow: 'REQUESTED_PERIOD_UTC',
+        source: 'Manually entered, independently reviewed direct records and verified shared-cost allocations', limitation: 'Evidence completeness and provider statements are not automatically verified; platform overhead and unallocated shared costs are excluded.',
+      },
+      ...[
+        ['THIRD_PARTY_API_REQUESTS', 'No canonical tenant-attributed outbound third-party request ledger is implemented.'],
+        ['COMPUTE_TIME', 'No tenant/product-attributed CPU or memory time meter is implemented.'],
+        ['NETWORK_EGRESS', 'No provider-billed, tenant-attributed egress meter is available.'],
+        ['BACKUPS', 'Backup provider usage and cost are not ingested into this report.'],
+        ['PROVIDER_BILLED_STORAGE', 'Provider-billed storage, versions, and overhead are not measured by logical document bytes.'],
+        ['B2B_NETWORK_USAGE', 'No complete tenant-attributed B2B usage meter is implemented.'],
+      ].map(([metricCode, limitation]) => ({
+        metricCode, status: 'NOT_MEASURED', scope: 'PLATFORM_OR_TENANT', measurementWindow: 'NOT_AVAILABLE',
+        source: 'No verified canonical measurement source is currently connected', limitation,
+      })),
+    ];
+
     return {
-      schemaVersion: 5,
+      schemaVersion: 6,
       organizationId,
       measuredAt: measuredAt.toISOString(),
       period: { from: from.toISOString(), toExclusive: to.toISOString() },
@@ -209,7 +255,9 @@ export class EconomicUsageService {
         status: 'NOT_MEASURED',
         reason: 'Revenue collection and attributed provider costs are not both measured.',
       },
-      unmeasuredResources: ['API_REQUESTS', 'COMPUTE_TIME', 'NETWORK_EGRESS', 'BACKUPS', 'PROVIDER_BILLED_STORAGE', 'B2B_NETWORK_USAGE'],
+      measurementCoverage,
+      unmeasuredResources: measurementCoverage.filter(({ status }) => status === 'NOT_MEASURED').map(({ metricCode }) =>
+        metricCode === 'THIRD_PARTY_API_REQUESTS' ? 'API_REQUESTS' : metricCode),
     };
   }
 }

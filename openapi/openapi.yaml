@@ -6497,9 +6497,9 @@ components:
     EconomicUsageReport:
       type: object
       additionalProperties: false
-      required: [schemaVersion, organizationId, measuredAt, period, sharedOrganizationResources, byProduct, providerCosts, contributionMargin, unmeasuredResources]
+      required: [schemaVersion, organizationId, measuredAt, period, sharedOrganizationResources, byProduct, providerCosts, contributionMargin, measurementCoverage, unmeasuredResources]
       properties:
-        schemaVersion: { type: integer, const: 5, description: Version 5 reports independently verified allocations of shared cost separately from directly attributable costs. }
+        schemaVersion: { type: integer, const: 6, description: Version 6 adds an explicit inventory of measured and unmeasured economic signals. }
         organizationId: { type: string, format: uuid }
         measuredAt: { type: string, format: date-time }
         period:
@@ -6648,9 +6648,27 @@ components:
           properties:
             status: { type: string, const: NOT_MEASURED }
             reason: { type: string }
+        measurementCoverage:
+          type: array
+          description: Explicit inventory of data sources and their limits. MEASURED means the named application data is counted; it does not imply complete provider cost or profitability measurement.
+          items:
+            type: object
+            additionalProperties: false
+            required: [metricCode, status, scope, measurementWindow, source, limitation]
+            properties:
+              metricCode:
+                type: string
+                enum: [ACTIVE_MEMBERS, ACTIVE_ESTABLISHMENTS, ACTIVE_CATALOG_ITEMS_AND_VARIANTS, LOGICAL_DOCUMENT_STORAGE, COMMERCIAL_DOCUMENT_RENDERS, BUSINESS_ACTIVITY_ROWS, EFFECTIVE_QUOTA_CONSUMPTION, VERIFIED_PROVIDER_COST_EVIDENCE, THIRD_PARTY_API_REQUESTS, COMPUTE_TIME, NETWORK_EGRESS, BACKUPS, PROVIDER_BILLED_STORAGE, B2B_NETWORK_USAGE]
+              status: { type: string, enum: [MEASURED, PARTIALLY_MEASURED, NOT_MEASURED] }
+              scope: { type: string, enum: [PRODUCT, ORGANIZATION_SHARED, PRODUCT_AND_ORGANIZATION_SHARED, PLATFORM_OR_TENANT] }
+              measurementWindow: { type: string, enum: [AS_OF_MEASURED_AT, REQUESTED_PERIOD_UTC, AS_OF_MEASURED_AT_AND_REQUESTED_PERIOD, NOT_AVAILABLE] }
+              source: { type: string, minLength: 1 }
+              limitation: { type: string, minLength: 1 }
         unmeasuredResources:
           type: array
-          items: { type: string }
+          items:
+            type: string
+            enum: [API_REQUESTS, COMPUTE_TIME, NETWORK_EGRESS, BACKUPS, PROVIDER_BILLED_STORAGE, B2B_NETWORK_USAGE]
     EconomicCostAllocationScope:
       type: string
       enum: [DIRECT_ORG_PRODUCT, SHARED_UNALLOCATED, PLATFORM_OVERHEAD]

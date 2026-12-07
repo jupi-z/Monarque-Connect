@@ -159,8 +159,12 @@ describe('platform economic usage report', () => {
       }>;
       providerCosts: { status: string };
       contributionMargin: { status: string };
+      measurementCoverage: Array<{
+        metricCode: string; status: string; scope: string; measurementWindow: string; source: string; limitation: string;
+      }>;
+      unmeasuredResources: string[];
     }>(response);
-    expect(report.schemaVersion).toBe(5);
+    expect(report.schemaVersion).toBe(6);
     expect(report.organizationId).toBe(organizationId);
     expect(report.sharedOrganizationResources).toMatchObject({ attribution: 'ORGANIZATION_SHARED', activeMembers: 1, activeEstablishments: 1 });
     expect(report.sharedOrganizationResources.currentEffectiveCapacityLimits.attribution).toBe('ORGANIZATION_SHARED_EFFECTIVE_CAPACITY');
@@ -191,6 +195,15 @@ describe('platform economic usage report', () => {
     });
     expect(report.providerCosts.status).toBe('NOT_MEASURED');
     expect(report.contributionMargin.status).toBe('NOT_MEASURED');
+    expect(report.measurementCoverage).toEqual(expect.arrayContaining([
+      expect.objectContaining({ metricCode: 'EFFECTIVE_QUOTA_CONSUMPTION', status: 'MEASURED', scope: 'PRODUCT_AND_ORGANIZATION_SHARED', measurementWindow: 'AS_OF_MEASURED_AT' }),
+      expect.objectContaining({ metricCode: 'LOGICAL_DOCUMENT_STORAGE', status: 'MEASURED', scope: 'PRODUCT' }),
+      expect.objectContaining({ metricCode: 'VERIFIED_PROVIDER_COST_EVIDENCE', status: 'NOT_MEASURED', scope: 'PRODUCT_AND_ORGANIZATION_SHARED' }),
+      expect.objectContaining({ metricCode: 'THIRD_PARTY_API_REQUESTS', status: 'NOT_MEASURED', measurementWindow: 'NOT_AVAILABLE' }),
+      expect.objectContaining({ metricCode: 'PROVIDER_BILLED_STORAGE', status: 'NOT_MEASURED' }),
+    ]));
+    expect(report.unmeasuredResources).toEqual(report.measurementCoverage.filter(({ status }) => status === 'NOT_MEASURED').map(({ metricCode }) =>
+      metricCode === 'THIRD_PARTY_API_REQUESTS' ? 'API_REQUESTS' : metricCode));
     expect(JSON.stringify(report)).not.toContain('synthetic.pdf');
     expect(JSON.stringify(report)).not.toContain(ownerUserId);
 
@@ -435,7 +448,8 @@ describe('platform economic usage report', () => {
       await request(server).get(`/api/v1/platform/economics/organizations/${costOrganizationId}/usage`)
         .set({ Authorization: `Bearer ${adminToken}` }).query({ from: fromAt, to: toAt }).expect(200),
     );
-    expect(usage.schemaVersion).toBe(5);
+    expect(usage.schemaVersion).toBe(6);
+    expect(usage.measurementCoverage.find(({ metricCode }) => metricCode === 'VERIFIED_PROVIDER_COST_EVIDENCE')?.status).toBe('PARTIALLY_MEASURED');
     expect(usage.providerCosts.verifiedAllocatedSharedCosts).toContainEqual({
       productCode: 'MONARQUE_CONNECT', costCategory: 'NETWORK_EGRESS', currency: 'USD', amount: '20.000000',
     });
