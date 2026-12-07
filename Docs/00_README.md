@@ -1,12 +1,12 @@
 # Dossier documentaire normatif
 
-**Statut : les clôtures techniques déjà prouvées sont préservées ; la politique commerciale Connect du 05/12/2026 est acceptée et son implémentation reste en cours de préparation, sans activation commerciale.**
+**Statut : les clôtures techniques déjà prouvées sont préservées ; la politique commerciale Connect du 05/12/2026 est acceptée et partiellement implémentée. Le catalogue tarifaire v2 et les versions de quotas Connect sont déployés; le checkout et la commercialisation restent bloqués par les gates applicables.**
 
 Ce dossier constitue la source de vérité fonctionnelle, architecturale et opérationnelle de Monarque Connect.
 
 ## Décision commerciale en vigueur pour les futures offres
 
-> **Décision commerciale du 05/12/2026 :** [politique commerciale durable Connect](ADR_CONNECT_COMMERCIAL_POLICY_2026-12-05.md) est normative pour les futures offres Monarque Connect et prévaut sur les tarifs, promotions et capacités incompatibles de la présente baseline historique. Son état vérifié est dans [Docs/153](153_CONNECT_COMMERCIAL_POLICY_EXECUTION_BASELINE.md). Implémentation et gates commerciales restent ouvertes ; aucun changement de runtime ni de prix Zamurek.
+> **Décision commerciale du 05/12/2026 :** [politique commerciale durable Connect](ADR_CONNECT_COMMERCIAL_POLICY_2026-12-05.md) est normative pour les futures offres Monarque Connect et prévaut sur les tarifs, promotions et capacités incompatibles de la présente baseline historique. Le catalogue v2 et les quotas sont déployés côté Core Connect; les autres lots et gates commerciaux restent ouverts. L’état et les preuves courantes sont dans [Docs/158](158_CONNECT_COMMERCIAL_TARIFF_V2_PROGRESS.md). Aucun changement de runtime ni de prix Zamurek.
 
 ## Documents
 
