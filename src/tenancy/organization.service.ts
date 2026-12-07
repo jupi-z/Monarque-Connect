@@ -38,7 +38,11 @@ export class OrganizationService {
           defaultCurrency: input.defaultCurrency,
         } });
         const planCode = 'CONNECT';
-        const planVersion = await tx.planVersion.findUnique({ where: { planCode_version: { planCode, version: 1 } }, select: { id: true } });
+        const planVersion = await tx.planVersion.findFirst({
+          where: { productCode: 'MONARQUE_CONNECT', planCode, billingPeriod: 'MONTHLY', status: 'ACTIVE', publishedAt: { not: null } },
+          orderBy: [{ version: 'desc' }, { publishedAt: 'desc' }],
+          select: { id: true },
+        });
         if (!planVersion) throw new ConflictException('Requested plan is not available');
         await this.subscriptions.createInTransaction(tx, { organizationId, planVersionId: planVersion.id, startsAt: organization.createdAt, status: 'ACTIVE' }, context);
         await this.quotasService.assertSharedCapacity(tx, { organizationId, quotaCode: 'MAX_ESTABLISHMENTS', additional: 1n, at: organization.createdAt });

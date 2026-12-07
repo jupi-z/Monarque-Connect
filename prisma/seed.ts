@@ -136,6 +136,7 @@ const fairScalePriceVersions = [
 
 const fairScaleCatalogPublishedAt = new Date("2026-10-19T00:00:00.000Z");
 const approvedTariffPublishedAt = new Date("2026-12-06T00:00:00.000Z");
+const approvedResourceQuotaPublishedAt = new Date("2026-12-07T00:00:00.000Z");
 const draftExtensionCatalogAt = new Date("2026-12-06T00:00:00.000Z");
 const approvedTariffPriceVersions = [
   { planCode: "CONNECT", billingPeriod: "MONTHLY", baseAmountMinor: 0n, includedEstablishments: 1 },
@@ -392,21 +393,23 @@ async function seedReferenceDataOnce(prisma: Prisma.TransactionClient): Promise<
       { billingPeriod: 'YEARLY', version: 9, includesStorage: true },
     ] as const) {
       const resourcePlan = commercialResourceLimits[plan.code];
+      const publishResourcePlan = version >= 8;
       const resourcePlanVersion = await prisma.planVersion.upsert({
         where: { planCode_version: { planCode: plan.code, version } },
         update: {},
         create: {
           id: crypto.randomUUID(), productCode: 'MONARQUE_CONNECT', planCode: plan.code,
-          version, status: 'DRAFT', currency: 'USD', billingPeriod,
+          version, status: publishResourcePlan ? 'ACTIVE' : 'DRAFT', currency: 'USD', billingPeriod,
+          ...(publishResourcePlan ? { publishedAt: approvedResourceQuotaPublishedAt } : {}),
         },
         select: { id: true, productCode: true, status: true, currency: true, billingPeriod: true, publishedAt: true },
       });
       if (
-        resourcePlanVersion.productCode !== 'MONARQUE_CONNECT' || resourcePlanVersion.status !== 'DRAFT' ||
+        resourcePlanVersion.productCode !== 'MONARQUE_CONNECT' || resourcePlanVersion.status !== (publishResourcePlan ? 'ACTIVE' : 'DRAFT') ||
         resourcePlanVersion.currency.trim() !== 'USD' || resourcePlanVersion.billingPeriod !== billingPeriod ||
-        resourcePlanVersion.publishedAt !== null
+        (publishResourcePlan ? resourcePlanVersion.publishedAt?.toISOString() !== approvedResourceQuotaPublishedAt.toISOString() : resourcePlanVersion.publishedAt !== null)
       ) {
-        throw new Error(`Seeded commercial resource plan ${plan.code}/${billingPeriod} conflicts with its unpublished draft`);
+        throw new Error(`Seeded commercial resource plan ${plan.code}/${billingPeriod} conflicts with its approved publication state`);
       }
       for (const moduleCode of plan.modules) {
         await prisma.planVersionModule.upsert({
@@ -415,9 +418,9 @@ async function seedReferenceDataOnce(prisma: Prisma.TransactionClient): Promise<
           create: { planVersionId: resourcePlanVersion.id, productCode: 'MONARQUE_CONNECT', moduleCode, defaultEnabled: true },
         });
       }
-      // These are Connect's approved future-plan capacities only. They remain
-      // DRAFT and do not establish allocation across products; issue #259 must
-      // resolve shared Membership/Establishment capacity before activation.
+      // v4-v7 retain earlier unpublished drafts. v8-v9 are the complete,
+      // approved resource-quota versions; shared member/site capacity is
+      // enforced by the canonical organization-level quota path.
       await seedVersionedQuota(resourcePlanVersion.id, 'MAX_USERS', {
         unit: 'COUNT', mode: 'CAPACITY', limitValue: resourcePlan.members,
       });
@@ -438,35 +441,6 @@ async function seedReferenceDataOnce(prisma: Prisma.TransactionClient): Promise<
           unit: 'BYTES', mode: 'CAPACITY', limitValue: resourcePlan.documentFileBytes,
         });
       }
-    }
-
-    for (const { billingPeriod, version } of [
-      { billingPeriod: 'MONTHLY', version: 8 },
-      { billingPeriod: 'YEARLY', version: 9 },
-    ] as const) {
-      const resourcePlan = commercialResourceLimits[plan.code];
-      const resourcePlanVersion = await prisma.planVersion.upsert({
-        where: { planCode_version: { planCode: plan.code, version } },
-        update: {},
-        create: { id: crypto.randomUUID(), productCode: 'MONARQUE_CONNECT', planCode: plan.code, version, status: 'DRAFT', currency: 'USD', billingPeriod },
-        select: { id: true, productCode: true, status: true, currency: true, billingPeriod: true, publishedAt: true },
-      });
-      if (resourcePlanVersion.productCode !== 'MONARQUE_CONNECT' || resourcePlanVersion.status !== 'DRAFT' || resourcePlanVersion.currency.trim() !== 'USD' || resourcePlanVersion.billingPeriod !== billingPeriod || resourcePlanVersion.publishedAt !== null) {
-        throw new Error(`Seeded complete commercial resource plan ${plan.code}/${billingPeriod} conflicts with its unpublished draft`);
-      }
-      for (const moduleCode of plan.modules) {
-        await prisma.planVersionModule.upsert({
-          where: { planVersionId_moduleCode: { planVersionId: resourcePlanVersion.id, moduleCode } },
-          update: {},
-          create: { planVersionId: resourcePlanVersion.id, productCode: 'MONARQUE_CONNECT', moduleCode, defaultEnabled: true },
-        });
-      }
-      await seedVersionedQuota(resourcePlanVersion.id, 'MAX_USERS', { unit: 'COUNT', mode: 'CAPACITY', limitValue: resourcePlan.members });
-      await seedVersionedQuota(resourcePlanVersion.id, 'MAX_ESTABLISHMENTS', { unit: 'COUNT', mode: 'CAPACITY', limitValue: resourcePlan.establishments });
-      await seedVersionedQuota(resourcePlanVersion.id, 'MAX_CATALOG_REFERENCES', { unit: 'COUNT', mode: 'CAPACITY', limitValue: resourcePlan.catalogReferences });
-      await seedVersionedQuota(resourcePlanVersion.id, 'MAX_COMMERCIAL_DOCUMENTS_MONTHLY', { unit: 'COUNT', mode: 'PERIODIC', periodBasis: 'UTC_CALENDAR_MONTH', limitValue: resourcePlan.commercialDocumentsMonthly });
-      await seedVersionedQuota(resourcePlanVersion.id, 'MAX_STORAGE_BYTES', { unit: 'BYTES', mode: 'CAPACITY', limitValue: resourcePlan.storageBytes });
-      await seedVersionedQuota(resourcePlanVersion.id, 'MAX_DOCUMENT_FILE_BYTES', { unit: 'BYTES', mode: 'CAPACITY', limitValue: resourcePlan.documentFileBytes });
     }
 
     for (const price of fairScalePriceVersions.filter(({ planCode }) => planCode === plan.code)) {

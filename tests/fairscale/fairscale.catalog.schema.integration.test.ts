@@ -142,6 +142,13 @@ describe('FairScale Phase 9.5 catalog schema', () => {
       { planCode: 'ENTERPRISE', version: 8, billingPeriod: 'MONTHLY' },
       { planCode: 'ENTERPRISE', version: 9, billingPeriod: 'YEARLY' },
     ]));
+    const publishedQuotaVersions = await prisma.planVersion.findMany({
+      where: { productCode: 'MONARQUE_CONNECT', version: { in: [8, 9] } },
+      include: { quotas: true },
+      orderBy: [{ planCode: 'asc' }, { version: 'asc' }],
+    });
+    expect(publishedQuotaVersions).toHaveLength(8);
+    expect(publishedQuotaVersions.every((version) => version.status === 'ACTIVE' && version.publishedAt?.toISOString() === '2026-12-07T00:00:00.000Z' && version.quotas.length === 6)).toBe(true);
   });
 
   it('preserves catalogue quota drafts while adding separate storage quota versions', async () => {
@@ -200,8 +207,8 @@ describe('FairScale Phase 9.5 catalog schema', () => {
       where: { planCode_version: { planCode: 'OPERATIONS', version: 9 } },
       include: { quotas: true },
     });
-    expect(operationsCompleteMonthly.status).toBe('DRAFT');
-    expect(operationsCompleteAnnual.status).toBe('DRAFT');
+    expect(operationsCompleteMonthly).toMatchObject({ status: 'ACTIVE', publishedAt: new Date('2026-12-07T00:00:00.000Z') });
+    expect(operationsCompleteAnnual).toMatchObject({ status: 'ACTIVE', publishedAt: new Date('2026-12-07T00:00:00.000Z') });
     expect(operationsCompleteMonthly.quotas).toHaveLength(6);
     expect(operationsCompleteAnnual.quotas).toEqual(expect.arrayContaining([
       expect.objectContaining({ quotaCode: 'MAX_STORAGE_BYTES', limitValue: 1_000_000_000n }),
