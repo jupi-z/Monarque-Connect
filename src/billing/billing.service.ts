@@ -13,6 +13,9 @@ import { assertCommercialBillingEnabled } from './billing-mode.js';
 
 const planCodes = new Set<FairScalePlanCode>(['CONNECT', 'OPERATIONS', 'BUSINESS', 'ENTERPRISE']);
 const LEGACY_PRODUCT_CODE = 'MONARQUE_CONNECT' as const;
+// Price version 1 is retained for historical agreements and renewal snapshots.
+// New catalog reads and quotes must never fall back to its historical promotions.
+const minimumConnectCommercialPriceVersion = 2;
 const billingPeriods = new Set<FairScaleBillingPeriod>(['MONTHLY', 'YEARLY']);
 const welcomePromotion = 'WELCOME_MONTHLY15';
 const annualPromotion = 'ANNUAL20';
@@ -28,7 +31,7 @@ export class BillingService {
 
   async catalog(): Promise<unknown> {
     const now = new Date();
-    const publishedPrices = await this.prisma.priceVersion.findMany({ where: { productCode: LEGACY_PRODUCT_CODE, currency: 'USD', status: 'ACTIVE', publishedAt: { not: null }, startsAt: { lte: now }, OR: [{ retiredAt: null }, { retiredAt: { gt: now } }] }, orderBy: [{ planCode: 'asc' }, { billingPeriod: 'asc' }, { version: 'desc' }, { startsAt: 'desc' }], include: { components: true } });
+    const publishedPrices = await this.prisma.priceVersion.findMany({ where: { productCode: LEGACY_PRODUCT_CODE, version: { gte: minimumConnectCommercialPriceVersion }, currency: 'USD', status: 'ACTIVE', publishedAt: { not: null }, startsAt: { lte: now }, OR: [{ retiredAt: null }, { retiredAt: { gt: now } }] }, orderBy: [{ planCode: 'asc' }, { billingPeriod: 'asc' }, { version: 'desc' }, { startsAt: 'desc' }], include: { components: true } });
     const latestByPlanPeriod = new Map<string, (typeof publishedPrices)[number]>();
     for (const price of publishedPrices) {
       const key = `${price.planCode}:${price.billingPeriod}`;
@@ -36,6 +39,13 @@ export class BillingService {
     }
     const prices = [...latestByPlanPeriod.values()];
     if (!prices.length) throw new NotFoundException('FairScale catalog is not published');
+    const expectedPlanPeriods = [...planCodes].flatMap((planCode) => [...billingPeriods].map((billingPeriod) => `${planCode}:${billingPeriod}`));
+    if (prices.length !== expectedPlanPeriods.length || expectedPlanPeriods.some((key) => !latestByPlanPeriod.has(key))) {
+      throw new NotFoundException('FairScale catalog is incomplete');
+    }
+    if (prices.some((price) => price.welcomeAmountMinor !== price.baseAmountMinor || price.annualDiscountAmountMinor !== 0n)) {
+      throw new ConflictException('Published Connect prices violate the no-discount policy');
+    }
     const catalogVersion = Math.max(...prices.map((price) => price.version));
     return {
       catalogVersion,
@@ -61,8 +71,11 @@ export class BillingService {
         if (existing.planCode !== input.planCode || existing.billingPeriod !== input.billingPeriod || existing.activeEstablishmentCount !== input.activeEstablishmentCount) throw new ConflictException('Idempotency-Key was already used with a different quote');
         return this.serializeQuote(existing);
       }
-      const price = await tx.priceVersion.findFirst({ where: { productCode: LEGACY_PRODUCT_CODE, planCode: input.planCode, billingPeriod: input.billingPeriod, currency: 'USD', status: 'ACTIVE', startsAt: { lte: asOf }, OR: [{ retiredAt: null }, { retiredAt: { gt: asOf } }] }, orderBy: [{ version: 'desc' }, { startsAt: 'desc' }], include: { components: true } });
+      const price = await tx.priceVersion.findFirst({ where: { productCode: LEGACY_PRODUCT_CODE, planCode: input.planCode, billingPeriod: input.billingPeriod, version: { gte: minimumConnectCommercialPriceVersion }, currency: 'USD', status: 'ACTIVE', startsAt: { lte: asOf }, OR: [{ retiredAt: null }, { retiredAt: { gt: asOf } }] }, orderBy: [{ version: 'desc' }, { startsAt: 'desc' }], include: { components: true } });
       if (!price) throw new ConflictException('Requested FairScale price is not available');
+      if (price.welcomeAmountMinor !== price.baseAmountMinor || price.annualDiscountAmountMinor !== 0n) {
+        throw new ConflictException('Discounts are not available under the current Connect commercial policy');
+      }
       const addon = price.components.find((component) => component.code === 'ESTABLISHMENT');
       if (input.activeEstablishmentCount > price.includedEstablishments && !addon) throw new ConflictException('Requested establishment capacity is not available for this plan');
       const customer = await this.ensureBillingCustomer(tx, organizationId, price.welcomeAmountMinor < price.baseAmountMinor);
