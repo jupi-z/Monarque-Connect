@@ -444,7 +444,11 @@ describe('platform economic usage report', () => {
     })]));
     expect(summary.contributionMargin.status).toBe('NOT_MEASURED');
 
-    const usage = bodyOf<{ schemaVersion: number; providerCosts: { verifiedAllocatedSharedCosts: Array<{ productCode: string; costCategory: string; currency: string; amount: string }> } }>(
+    const usage = bodyOf<{
+      schemaVersion: number;
+      providerCosts: { verifiedAllocatedSharedCosts: Array<{ productCode: string; costCategory: string; currency: string; amount: string }> };
+      measurementCoverage: Array<{ metricCode: string; status: string }>;
+    }>(
       await request(server).get(`/api/v1/platform/economics/organizations/${costOrganizationId}/usage`)
         .set({ Authorization: `Bearer ${adminToken}` }).query({ from: fromAt, to: toAt }).expect(200),
     );
