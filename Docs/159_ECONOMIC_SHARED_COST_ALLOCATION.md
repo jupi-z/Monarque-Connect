@@ -1,6 +1,6 @@
 # Shared economic cost allocation contract
 
-Status: `IN_PROGRESS` — implementation and PostgreSQL CI proof are pending.
+Status: `IMPLEMENTED / TESTED` — migration and full GitHub-hosted validation passed on the merged `main` SHA. This contract records shipped behavior; source-cost completeness and profitability remain `NOT_MEASURED`.
 
 ## Purpose
 
@@ -22,3 +22,12 @@ All endpoints are platform-admin-only. Mutations require an idempotency key and 
 ## Compatibility
 
 The migration is additive. Existing cost evidence, plan versions, subscriptions, pilot grants, tenant business records, and historical amounts remain unchanged. Existing direct cost records and their reporting remain separate from shared-cost allocations.
+
+## Delivery evidence
+
+- PR #308: https://github.com/jupi-z/Monarque-Connect/pull/308
+- PR head: `c045c656116c07fa9ec75f1e2d404a5e3b63aecd`; GitHub-hosted PR validation run [#47758056060](https://github.com/jupi-z/Monarque-Connect/actions/runs/47758056060) passed on the final attempt, and full validation run [#47758285848](https://github.com/jupi-z/Monarque-Connect/actions/runs/47758285848) passed on the same SHA.
+- Merge SHA: `272a839222e77c13b83950a349c63b472c990bfa`; post-merge full validation run [#47761163942](https://github.com/jupi-z/Monarque-Connect/actions/runs/47761163942) succeeded on this exact SHA.
+- Additive migration: `20261207110000_economic_shared_cost_allocations`.
+- The post-merge CI proves repository-configured validation, including PostgreSQL-backed migration and integration coverage. It does not verify actual provider invoices, completeness of manually entered costs, or contribution margin.
+- The repository was restored to private after CI and its private visibility was verified.
