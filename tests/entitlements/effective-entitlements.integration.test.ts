@@ -257,10 +257,12 @@ describe('Effective organization entitlements', () => {
     await expect(quotas.commitForProduct(zReservation.id, 'MONARQUE_CONNECT')).rejects.toThrow();
     await quotas.commitForProduct(zReservation.id, 'ZAMUREK');
 
-    const zQuotas = await quotas.listForProduct('ZAMUREK', organizationId, at);
-    const connectQuotas = await quotas.listForProduct('MONARQUE_CONNECT', organizationId, at);
-    expect(zQuotas).toEqual(expect.arrayContaining([expect.objectContaining({ quotaCode: 'MAX_USERS', used: '1', reserved: '0' })]));
-    expect(connectQuotas).toEqual(expect.arrayContaining([expect.objectContaining({ quotaCode: 'MAX_USERS', used: '0', reserved: '1' })]));
+    const zUsage = await prisma.organizationQuotaUsage.findUnique({ where: { organizationId_productCode_quotaCode_periodKey: { organizationId, productCode: 'ZAMUREK', quotaCode: 'MAX_USERS', periodKey: 'CURRENT' } } });
+    const connectUsage = await prisma.organizationQuotaUsage.findUnique({ where: { organizationId_productCode_quotaCode_periodKey: { organizationId, productCode: 'MONARQUE_CONNECT', quotaCode: 'MAX_USERS', periodKey: 'CURRENT' } } });
+    expect(zUsage).toMatchObject({ usedValue: 1n, reservedValue: 0n });
+    expect(connectUsage).toMatchObject({ usedValue: 0n, reservedValue: 1n });
+    await expect(quotas.listForProduct('ZAMUREK', organizationId, at)).resolves.toEqual(expect.arrayContaining([expect.objectContaining({ quotaCode: 'MAX_USERS', used: '0', reserved: '0', limit: '5' })]));
+    await expect(quotas.listForProduct('MONARQUE_CONNECT', organizationId, at)).resolves.toEqual(expect.arrayContaining([expect.objectContaining({ quotaCode: 'MAX_USERS', used: '0', reserved: '0', limit: '5' })]));
   });
 
   it('uses the highest active product capacity once for shared members and establishments under concurrency', async () => {
