@@ -96,6 +96,35 @@ describe('Phase 9.5 FairScale HTTP flow', () => {
     await expect(prisma.billingPromotionRedemption.count({ where: organizationScope })).resolves.toBe(0);
   });
 
+  it('fails closed for discounts and never falls back to historical promotional prices', async () => {
+    const currentPrice = await prisma.priceVersion.findUniqueOrThrow({ where: { planCode_version_billingPeriod: { planCode: 'OPERATIONS', version: 2, billingPeriod: 'YEARLY' } } });
+    const legacyPrice = await prisma.priceVersion.findUniqueOrThrow({ where: { planCode_version_billingPeriod: { planCode: 'OPERATIONS', version: 1, billingPeriod: 'YEARLY' } } });
+    expect(legacyPrice.status).toBe('ACTIVE');
+
+    try {
+      await prisma.priceVersion.update({ where: { id: currentPrice.id }, data: { welcomeAmountMinor: currentPrice.baseAmountMinor - 100n, annualDiscountAmountMinor: 100n } });
+      await request(serverOf(app)).get('/api/v1/billing/catalog').expect(409);
+      await request(serverOf(app))
+        .post(`/api/v1/organizations/${organizationId}/billing/quotes`)
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .set('Idempotency-Key', 'phase95-forward-discount-rejected')
+        .send({ planCode: 'OPERATIONS', billingPeriod: 'YEARLY', activeEstablishmentCount: 1 })
+        .expect(409);
+
+      await prisma.priceVersion.update({ where: { id: currentPrice.id }, data: { status: 'RETIRED', retiredAt: new Date() } });
+      await request(serverOf(app)).get('/api/v1/billing/catalog').expect(404);
+      await request(serverOf(app))
+        .post(`/api/v1/organizations/${organizationId}/billing/quotes`)
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .set('Idempotency-Key', 'phase95-no-legacy-price-fallback')
+        .send({ planCode: 'OPERATIONS', billingPeriod: 'YEARLY', activeEstablishmentCount: 1 })
+        .expect(409);
+      await expect(prisma.priceVersion.findUniqueOrThrow({ where: { id: legacyPrice.id } })).resolves.toMatchObject({ status: 'ACTIVE', welcomeAmountMinor: 14400n, annualDiscountAmountMinor: 3600n });
+    } finally {
+      await prisma.priceVersion.update({ where: { id: currentPrice.id }, data: { status: 'ACTIVE', retiredAt: null, welcomeAmountMinor: currentPrice.welcomeAmountMinor, annualDiscountAmountMinor: currentPrice.annualDiscountAmountMinor } });
+    }
+  });
+
   it('serializes first-quote billing identity creation for a new organization', async () => {
     const server = serverOf(app);
     const newOrganization = bodyOf<{ id: string }>(await request(server).post('/api/v1/organizations').set('Authorization', `Bearer ${ownerToken}`).send({ businessTypeCode: 'COMMERCE_DISTRIBUTION', name: 'First quote concurrency tenant', handle: `fairscale-concurrency-${randomUUID().slice(0, 8)}`, defaultCurrency: 'EUR', establishmentName: 'Head office' }).expect(201));
