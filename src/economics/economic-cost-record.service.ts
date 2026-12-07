@@ -23,10 +23,11 @@ export class EconomicCostRecordService {
       periodStart: { lt: to },
       periodEnd: { gt: from },
     };
-    const [verifiedGroups, pendingReviewRecordCount, rejectedRecordCount, intersectingRecordCount, fullyContainedRecordCount] = await Promise.all([
+    const [verifiedGroups, pendingReviewRecordCount, rejectedRecordCount, intersectingRecordCount, fullyContainedRecordCount,
+      pendingAllocationCount, rejectedAllocationCount] = await Promise.all([
       this.prisma.economicCostRecord.groupBy({
         by: ['allocationScope', 'costCategory', 'currency'],
-        where: { ...containedPeriod, status: EconomicCostStatus.VERIFIED },
+        where: { ...containedPeriod, status: EconomicCostStatus.VERIFIED, allocationScope: { not: EconomicCostAllocationScope.SHARED_UNALLOCATED } },
         _count: { _all: true },
         _sum: { amount: true },
         orderBy: [{ allocationScope: 'asc' }, { costCategory: 'asc' }, { currency: 'asc' }],
@@ -35,22 +36,79 @@ export class EconomicCostRecordService {
       this.prisma.economicCostRecord.count({ where: { ...containedPeriod, status: EconomicCostStatus.REJECTED } }),
       this.prisma.economicCostRecord.count({ where: intersectingPeriod }),
       this.prisma.economicCostRecord.count({ where: containedPeriod }),
+      this.prisma.economicCostAllocation.count({ where: { status: 'PENDING_REVIEW', sourceCostRecord: { status: 'VERIFIED', periodStart: { gte: from }, periodEnd: { lte: to } } } }),
+      this.prisma.economicCostAllocation.count({ where: { status: 'REJECTED', sourceCostRecord: { status: 'VERIFIED', periodStart: { gte: from }, periodEnd: { lte: to } } } }),
     ]);
 
+    const sharedResiduals = await this.prisma.$queryRaw<Array<{
+      costCategory: string; currency: string; amount: Prisma.Decimal; recordCount: number;
+    }>>`
+      SELECT source."cost_category" AS "costCategory", BTRIM(source."currency") AS "currency",
+             SUM(source."amount" - COALESCE(allocated."amount", 0)) AS "amount",
+             COUNT(*) FILTER (WHERE source."amount" - COALESCE(allocated."amount", 0) <> 0)::int AS "recordCount"
+      FROM "economic_cost_records" source
+      LEFT JOIN LATERAL (
+        SELECT SUM(allocation."amount") AS "amount"
+        FROM "economic_cost_allocations" allocation
+        WHERE allocation."source_cost_record_id" = source."id"
+          AND allocation."status" = 'VERIFIED'
+      ) allocated ON TRUE
+      WHERE source."allocation_scope" = 'SHARED_UNALLOCATED'
+        AND source."status" = 'VERIFIED'
+        AND source."period_start" >= ${from}
+        AND source."period_end" <= ${to}
+      GROUP BY source."cost_category", BTRIM(source."currency")
+      HAVING SUM(source."amount" - COALESCE(allocated."amount", 0)) <> 0
+      ORDER BY source."cost_category", BTRIM(source."currency")
+    `;
+    const sharedAllocations = await this.prisma.$queryRaw<Array<{
+      organizationId: string; productCode: string; costCategory: string; currency: string; amount: Prisma.Decimal; recordCount: number;
+    }>>`
+      SELECT allocation."organization_id" AS "organizationId", allocation."product_code" AS "productCode",
+             source."cost_category" AS "costCategory", BTRIM(source."currency") AS "currency",
+             SUM(allocation."amount") AS "amount", COUNT(*)::int AS "recordCount"
+      FROM "economic_cost_allocations" allocation
+      JOIN "economic_cost_records" source ON source."id" = allocation."source_cost_record_id"
+      WHERE allocation."status" = 'VERIFIED'
+        AND source."status" = 'VERIFIED'
+        AND source."allocation_scope" = 'SHARED_UNALLOCATED'
+        AND source."period_start" >= ${from}
+        AND source."period_end" <= ${to}
+      GROUP BY allocation."organization_id", allocation."product_code", source."cost_category", BTRIM(source."currency")
+      ORDER BY allocation."organization_id", allocation."product_code", source."cost_category", BTRIM(source."currency")
+    `;
+
     return {
-      schemaVersion: 2,
+      schemaVersion: 3,
       measuredAt: new Date().toISOString(),
       period: { from: from.toISOString(), toExclusive: to.toISOString() },
       coverage: 'MANUALLY_ENTERED_EVIDENCE_ONLY',
-      verifiedCostsByScopeAndCurrency: verifiedGroups.map((group) => ({
+      verifiedCostsByScopeAndCurrency: [
+        ...verifiedGroups.map((group) => ({
         allocationScope: group.allocationScope,
         costCategory: group.costCategory,
         currency: group.currency.trim(),
         amount: (group._sum.amount ?? new Prisma.Decimal(0)).toFixed(6),
         recordCount: group._count._all,
+        })),
+        ...sharedResiduals.map((group) => ({
+          allocationScope: EconomicCostAllocationScope.SHARED_UNALLOCATED,
+          costCategory: group.costCategory,
+          currency: group.currency,
+          amount: group.amount.toFixed(6),
+          recordCount: group.recordCount,
+        })),
+      ].sort((left, right) => left.allocationScope.localeCompare(right.allocationScope)
+        || left.costCategory.localeCompare(right.costCategory) || left.currency.localeCompare(right.currency)),
+      verifiedSharedCostAllocationsByOrganizationProduct: sharedAllocations.map((group) => ({
+        organizationId: group.organizationId, productCode: group.productCode,
+        costCategory: group.costCategory, currency: group.currency,
+        amount: group.amount.toFixed(6), recordCount: group.recordCount,
       })),
       pendingReviewRecordCount,
       rejectedRecordCount,
+      pendingAllocationCount,
+      rejectedAllocationCount,
       excludedPartialPeriodRecordCount: intersectingRecordCount - fullyContainedRecordCount,
       contributionMargin: {
         status: 'NOT_MEASURED',
