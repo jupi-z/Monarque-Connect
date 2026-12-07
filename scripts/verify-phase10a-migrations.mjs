@@ -26,10 +26,13 @@ adminUrl.pathname = '/postgres';
 const suffix = `${process.pid}_${randomUUID().replaceAll('-', '')}`;
 const costCategoryMigration = '20261207100000_economic_cost_categories';
 const sharedCostAllocationMigration = '20261207110000_economic_shared_cost_allocations';
+const connectTariffV2Migration = '20261207130000_publish_connect_tariff_v2';
 if (!migrationDirectories.includes(costCategoryMigration)) throw new Error('Economic cost category migration is missing');
 if (!migrationDirectories.includes(sharedCostAllocationMigration)) throw new Error('Economic shared cost allocation migration is missing');
+if (!migrationDirectories.includes(connectTariffV2Migration)) throw new Error('Connect tariff v2 migration is missing');
 const preCostCategoryMigrationDirectories = migrationDirectories.filter((name) => name < costCategoryMigration);
-const databaseNames = { empty: `monarque_phase10a_empty_${suffix}`, upgrade: `monarque_phase10a_upgrade_${suffix}`, c1Upgrade: `monarque_c1_upgrade_${suffix}`, c4Upgrade: `monarque_c4_upgrade_${suffix}`, costUpgrade: `monarque_cost_upgrade_${suffix}` };
+const preConnectTariffV2MigrationDirectories = migrationDirectories.filter((name) => name < connectTariffV2Migration);
+const databaseNames = { empty: `monarque_phase10a_empty_${suffix}`, upgrade: `monarque_phase10a_upgrade_${suffix}`, c1Upgrade: `monarque_c1_upgrade_${suffix}`, c4Upgrade: `monarque_c4_upgrade_${suffix}`, costUpgrade: `monarque_cost_upgrade_${suffix}`, tariffUpgrade: `monarque_tariff_upgrade_${suffix}` };
 const databaseUrls = Object.fromEntries(Object.entries(databaseNames).map(([key, name]) => {
   const url = new URL(baseUrl);
   url.pathname = `/${name}`;
@@ -107,6 +110,88 @@ async function sourceCounts(databaseUrl) {
     const result = {};
     for (const table of tables) result[table] = Number((await pool.query(`SELECT count(*) FROM "${table}"`)).rows[0].count);
     return result;
+  } finally { await pool.end(); }
+}
+
+async function readConnectLegacyPriceSnapshot(databaseUrl) {
+  const pool = new Pool({ connectionString: databaseUrl });
+  try {
+    const prices = await pool.query(`
+      SELECT id::text, product_code, plan_code, version, billing_period::text, currency, status::text,
+             base_amount_minor::text, welcome_amount_minor::text, annual_discount_amount_minor::text,
+             included_establishments, starts_at::text, published_at::text, retired_at::text
+      FROM price_versions
+      WHERE product_code = 'MONARQUE_CONNECT' AND version = 1
+      ORDER BY plan_code, billing_period
+    `);
+    const components = await pool.query(`
+      SELECT component.id::text, price.plan_code, price.billing_period::text, component.code,
+             component.kind::text, component.quota_code, component.quota_amount::text,
+             component.currency, component.amount_minor::text, component.capacity_units
+      FROM price_components component
+      JOIN price_versions price ON price.id = component.price_version_id
+      WHERE price.product_code = 'MONARQUE_CONNECT' AND price.version = 1
+      ORDER BY price.plan_code, price.billing_period, component.code
+    `);
+    return { prices: prices.rows, components: components.rows };
+  } finally { await pool.end(); }
+}
+
+async function verifyConnectTariffV2(databaseUrl) {
+  const pool = new Pool({ connectionString: databaseUrl });
+  const expectedPrices = [
+    ['BUSINESS', 'MONTHLY', '5500', 3], ['BUSINESS', 'YEARLY', '66000', 3],
+    ['CONNECT', 'MONTHLY', '0', 1], ['CONNECT', 'YEARLY', '0', 1],
+    ['ENTERPRISE', 'MONTHLY', '15000', 5], ['ENTERPRISE', 'YEARLY', '180000', 5],
+    ['OPERATIONS', 'MONTHLY', '2500', 1], ['OPERATIONS', 'YEARLY', '30000', 1],
+  ];
+  try {
+    const prices = await pool.query(`
+      SELECT plan_code, billing_period::text AS billing_period, currency, status::text AS status,
+             base_amount_minor::text AS base_amount_minor, welcome_amount_minor::text AS welcome_amount_minor,
+             annual_discount_amount_minor::text AS annual_discount_amount_minor, included_establishments,
+             starts_at, published_at, retired_at
+      FROM price_versions
+      WHERE product_code = 'MONARQUE_CONNECT' AND version = 2
+      ORDER BY plan_code, billing_period
+    `);
+    if (prices.rows.length !== expectedPrices.length) throw new Error(`Connect tariff v2 migration expected ${expectedPrices.length} price rows, found ${prices.rows.length}`);
+    for (const [planCode, period, amount, establishments] of expectedPrices) {
+      const row = prices.rows.find((item) => item.plan_code === planCode && item.billing_period === period);
+      if (!row || row.currency.trim() !== 'USD' || row.status !== 'ACTIVE'
+        || row.base_amount_minor !== amount || row.welcome_amount_minor !== amount
+        || row.annual_discount_amount_minor !== '0' || row.included_establishments !== establishments
+        || row.starts_at.toISOString() !== '2026-12-06T00:00:00.000Z'
+        || row.published_at?.toISOString() !== '2026-12-06T00:00:00.000Z' || row.retired_at !== null) {
+        throw new Error(`Connect tariff v2 migration produced an unexpected ${planCode}/${period} price row`);
+      }
+    }
+    const components = await pool.query(`
+      SELECT price.plan_code, price.billing_period::text AS billing_period, component.kind::text AS kind,
+             component.currency, component.amount_minor::text AS amount_minor, component.capacity_units
+      FROM price_components component
+      JOIN price_versions price ON price.id = component.price_version_id
+      WHERE price.product_code = 'MONARQUE_CONNECT' AND price.version = 2
+        AND component.code = 'ESTABLISHMENT'
+      ORDER BY price.plan_code, price.billing_period
+    `);
+    if (components.rows.length !== 6) throw new Error(`Connect tariff v2 migration expected six establishment add-ons, found ${components.rows.length}`);
+    for (const row of components.rows) {
+      const amount = row.billing_period === 'MONTHLY' ? '800' : '9600';
+      if (row.kind !== 'ESTABLISHMENT_ADDON' || row.currency.trim() !== 'USD' || row.amount_minor !== amount || row.capacity_units !== 1) {
+        throw new Error(`Connect tariff v2 migration produced an unexpected ${row.plan_code}/${row.billing_period} add-on`);
+      }
+    }
+  } finally { await pool.end(); }
+}
+
+async function removeV2TariffFixture(databaseUrl) {
+  const pool = new Pool({ connectionString: databaseUrl });
+  try {
+    await pool.query(`DELETE FROM price_components WHERE price_version_id IN (
+      SELECT id FROM price_versions WHERE product_code = 'MONARQUE_CONNECT' AND version = 2
+    )`);
+    await pool.query("DELETE FROM price_versions WHERE product_code = 'MONARQUE_CONNECT' AND version = 2");
   } finally { await pool.end(); }
 }
 
@@ -1202,10 +1287,12 @@ try {
   await createDatabase(adminPool, databaseNames.c1Upgrade);
   await createDatabase(adminPool, databaseNames.c4Upgrade);
   await createDatabase(adminPool, databaseNames.costUpgrade);
+  await createDatabase(adminPool, databaseNames.tariffUpgrade);
 
   await writeMigrationSet(migrationDirectories);
   await migrate(databaseUrls.empty);
   await structuralProof(databaseUrls.empty);
+  await verifyConnectTariffV2(databaseUrls.empty);
   await seed(databaseUrls.empty);
   await seed(databaseUrls.empty);
   await verifyConnectCommercialResourceQuotas(databaseUrls.empty);
@@ -1226,6 +1313,7 @@ try {
   await seed(databaseUrls.upgrade);
   await verifyConnectCommercialResourceQuotas(databaseUrls.upgrade);
   await verifyDraftQuotaAddonCatalog(databaseUrls.upgrade);
+  await verifyConnectTariffV2(databaseUrls.upgrade);
   const upgradeAfter = await appliedNames(databaseUrls.upgrade);
   assertMigrationSet(upgradeAfter, migrationDirectories, 'Phase 10A upgrade');
   const afterCounts = await sourceCounts(databaseUrls.upgrade);
@@ -1280,13 +1368,36 @@ try {
   await verifyEconomicCostCategoryUpgrade(databaseUrls.costUpgrade, legacyEconomicCostId);
   await verifyEconomicCostAllocationSchema(databaseUrls.costUpgrade);
 
-  console.log(`Phase 10A.5 migration proof passed: empty database (${migrationDirectories.length} migrations), Phase 9.6 upgrade, C1 main upgrade, and pre-C4 main upgrade containing synthetic historical sales/invoice/payment/cash/inventory/Outbox rows; C4 product provenance/defaults and same-product PostgreSQL constraints; C4.2b POS terminal/session scopes, currency binding, closure checks, open-session concurrency constraints, CashMovement session linkage, and C4.2b.2 POS sale/line/tender constraints with valid and rejected cross-scope ledger links; C6 nullable Outbox product provenance preserving unclassified historical rows and product-catalog FK; product catalog/backfill, scoped entitlements, identity registry/challenges and immutability, exact C3 measure/currency registries, tenant-scoped catalog and pricing policy constraints/idempotency/immutability, audit enum values, projection constraints, economic cost-category and shared-allocation upgrade preserving historical cost data, append-only allocation triggers and tenant/product foreign keys, idempotent seed, and historical source-row preservation verified.`);
+  // Simulate an already-installed production database whose schema migrations
+  // are current but whose FairScale catalog still contains only v1. The seed
+  // is run only to establish the supported reference/catalog baseline; v2 is
+  // then removed from this disposable database before applying its delivery
+  // migration. Version 1 snapshots must remain byte-for-byte unchanged.
+  await writeMigrationSet(preConnectTariffV2MigrationDirectories);
+  await migrate(databaseUrls.tariffUpgrade);
+  await seed(databaseUrls.tariffUpgrade);
+  await removeV2TariffFixture(databaseUrls.tariffUpgrade);
+  const legacyPriceSnapshot = await readConnectLegacyPriceSnapshot(databaseUrls.tariffUpgrade);
+  if (legacyPriceSnapshot.prices.length !== 8) throw new Error(`Expected eight seeded legacy Connect price rows, found ${legacyPriceSnapshot.prices.length}`);
+  if (legacyPriceSnapshot.components.length !== 6) throw new Error(`Expected six seeded legacy Connect establishment add-ons, found ${legacyPriceSnapshot.components.length}`);
+  await writeMigrationSet(migrationDirectories);
+  await migrate(databaseUrls.tariffUpgrade);
+  const migratedLegacyPriceSnapshot = await readConnectLegacyPriceSnapshot(databaseUrls.tariffUpgrade);
+  if (JSON.stringify(migratedLegacyPriceSnapshot) !== JSON.stringify(legacyPriceSnapshot)) {
+    throw new Error('Connect tariff v2 migration changed an existing v1 price or add-on snapshot');
+  }
+  await verifyConnectTariffV2(databaseUrls.tariffUpgrade);
+  await seed(databaseUrls.tariffUpgrade);
+  await verifyConnectTariffV2(databaseUrls.tariffUpgrade);
+
+  console.log(`Phase 10A.5 migration proof passed: empty database (${migrationDirectories.length} migrations), Phase 9.6 upgrade, C1 main upgrade, and pre-C4 main upgrade containing synthetic historical sales/invoice/payment/cash/inventory/Outbox rows; C4 product provenance/defaults and same-product PostgreSQL constraints; C4.2b POS terminal/session scopes, currency binding, closure checks, open-session concurrency constraints, CashMovement session linkage, and C4.2b.2 POS sale/line/tender constraints with valid and rejected cross-scope ledger links; C6 nullable Outbox product provenance preserving unclassified historical rows and product-catalog FK; product catalog/backfill, scoped entitlements, identity registry/challenges and immutability, exact C3 measure/currency registries, tenant-scoped catalog and pricing policy constraints/idempotency/immutability, audit enum values, projection constraints, economic cost-category and shared-allocation upgrade preserving historical cost data, append-only allocation triggers, Connect tariff v2 on empty/upgrade databases, exact no-discount price values and add-ons, unchanged legacy v1 price/add-on snapshots, idempotent seed, and historical source-row preservation verified.`);
 } finally {
   await dropDatabase(adminPool, databaseNames.empty);
   await dropDatabase(adminPool, databaseNames.upgrade);
   await dropDatabase(adminPool, databaseNames.c1Upgrade);
   await dropDatabase(adminPool, databaseNames.c4Upgrade);
   await dropDatabase(adminPool, databaseNames.costUpgrade);
+  await dropDatabase(adminPool, databaseNames.tariffUpgrade);
   await adminPool.end();
   await rm(tempRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 250 });
 }
