@@ -160,7 +160,7 @@ describe('platform economic usage report', () => {
       providerCosts: { status: string };
       contributionMargin: { status: string };
     }>(response);
-    expect(report.schemaVersion).toBe(4);
+    expect(report.schemaVersion).toBe(5);
     expect(report.organizationId).toBe(organizationId);
     expect(report.sharedOrganizationResources).toMatchObject({ attribution: 'ORGANIZATION_SHARED', activeMembers: 1, activeEstablishments: 1 });
     expect(report.sharedOrganizationResources.currentEffectiveCapacityLimits.attribution).toBe('ORGANIZATION_SHARED_EFFECTIVE_CAPACITY');
@@ -347,7 +347,7 @@ describe('platform economic usage report', () => {
       excludedPartialPeriodRecordCount: number;
       contributionMargin: { status: string };
     }>(await request(server).get(summaryUrl).set(auth).query({ from: fromAt, to: toAt }).expect(200));
-    expect(summary.schemaVersion).toBe(2);
+    expect(summary.schemaVersion).toBe(3);
     expect(summary.coverage).toBe('MANUALLY_ENTERED_EVIDENCE_ONLY');
     expect(summary.verifiedCostsByScopeAndCurrency).toEqual(expect.arrayContaining([
       { allocationScope: 'DIRECT_ORG_PRODUCT', costCategory: 'COMPUTE', currency: 'USD', amount: '101.500000', recordCount: 2 },
@@ -362,6 +362,110 @@ describe('platform economic usage report', () => {
     expect(summary.contributionMargin.status).toBe('NOT_MEASURED');
     await request(server).get(summaryUrl).set('Authorization', `Bearer ${ownerToken}`).query({ from: fromAt, to: toAt }).expect(403);
     await request(server).get(summaryUrl).set(auth).query({ from: '2026-12-01T00:00:00+02:00', to: toAt }).expect(400);
+  });
+
+  it('allocates verified shared costs with independent review and reports the residual exactly', async () => {
+    const server = app.getHttpServer() as Server;
+    const costs = '/api/v1/platform/economics/cost-records';
+    const allocations = '/api/v1/platform/economics/cost-allocations';
+    const sourceStart = new Date(Date.UTC(2031, 0, 2, 10));
+    const sourceEnd = new Date(sourceStart.getTime() + 60 * 60 * 1000);
+    const fromAt = new Date(sourceStart.getTime() - 60 * 60 * 1000).toISOString();
+    const toAt = new Date(sourceEnd.getTime() + 60 * 60 * 1000).toISOString();
+    const sourceHash = randomUUID().replaceAll('-', '').padEnd(64, '0');
+    const source = bodyOf<{ id: string; status: string }>(await request(server).post(costs)
+      .set({ Authorization: `Bearer ${adminToken}`, 'Idempotency-Key': `shared-source-${sourceHash}` })
+      .send({
+        providerCode: 'SHARED_ALLOC_FIXTURE', sourceKeySha256: sourceHash,
+        periodStart: sourceStart.toISOString(), periodEnd: sourceEnd.toISOString(), amount: '30.000000',
+        currency: 'USD', allocationScope: 'SHARED_UNALLOCATED', costCategory: 'NETWORK_EGRESS',
+        evidenceSha256: sourceHash, evidenceReference: 'synthetic/shared-allocation-source',
+      }).expect(201));
+    expect(source.status).toBe('PENDING_REVIEW');
+    await request(server).post(`${costs}/${source.id}/review`)
+      .set({ Authorization: `Bearer ${reviewerToken}`, 'Idempotency-Key': `verify-shared-${sourceHash}` })
+      .send({ decision: 'VERIFIED', reason: 'Synthetic source evidence verified' }).expect(200);
+
+    const requestBody = {
+      amount: '20.000000', organizationId: costOrganizationId,
+      productCode: 'MONARQUE_CONNECT', rationale: 'Allocated using documented synthetic usage evidence',
+    };
+    await request(server).post(`${costs}/${source.id}/allocations`)
+      .set({ Authorization: `Bearer ${ownerToken}`, 'Idempotency-Key': `shared-allocation-tenant-denied-${sourceHash}` })
+      .send(requestBody).expect(403);
+    await request(server).post(`${costs}/${source.id}/allocations`)
+      .set({ Authorization: `Bearer ${adminToken}`, 'Idempotency-Key': `shared-allocation-zero-${sourceHash}` })
+      .send({ ...requestBody, amount: '0.000000' }).expect(400);
+    const allocation = bodyOf<{ id: string; status: string; currency: string; amount: string }>(await request(server)
+      .post(`${costs}/${source.id}/allocations`)
+      .set({ Authorization: `Bearer ${adminToken}`, 'Idempotency-Key': `shared-allocation-${sourceHash}` })
+      .send(requestBody).expect(201));
+    expect(allocation).toMatchObject({ status: 'PENDING_REVIEW', currency: 'USD', amount: '20.000000' });
+    const replay = bodyOf<{ id: string }>(await request(server).post(`${costs}/${source.id}/allocations`)
+      .set({ Authorization: `Bearer ${adminToken}`, 'Idempotency-Key': `shared-allocation-${sourceHash}` })
+      .send(requestBody).expect(201));
+    expect(replay.id).toBe(allocation.id);
+    await request(server).post(`${costs}/${source.id}/allocations`)
+      .set({ Authorization: `Bearer ${adminToken}`, 'Idempotency-Key': `shared-allocation-conflict-${sourceHash}` })
+      .send({ ...requestBody, amount: '30.000000' }).expect(409);
+    await request(server).post(`${allocations}/${allocation.id}/review`)
+      .set({ Authorization: `Bearer ${adminToken}`, 'Idempotency-Key': `shared-allocation-self-review-${sourceHash}` })
+      .send({ decision: 'VERIFIED', reason: 'Self review is forbidden' }).expect(409);
+    await request(server).post(`${allocations}/${allocation.id}/review`)
+      .set({ Authorization: `Bearer ${secondReviewerToken}`, 'Idempotency-Key': `verify-allocation-${sourceHash}` })
+      .send({ decision: 'VERIFIED', reason: 'Allocation evidence independently reviewed' }).expect(200);
+
+    const summary = bodyOf<{
+      schemaVersion: number;
+      verifiedCostsByScopeAndCurrency: Array<{ allocationScope: string; costCategory: string; currency: string; amount: string }>;
+      verifiedSharedCostAllocationsByOrganizationProduct: Array<{ organizationId: string; productCode: string; costCategory: string; currency: string; amount: string }>;
+      contributionMargin: { status: string };
+    }>(await request(server).get('/api/v1/platform/economics/cost-summary')
+      .set({ Authorization: `Bearer ${adminToken}` }).query({ from: fromAt, to: toAt }).expect(200));
+    expect(summary.schemaVersion).toBe(3);
+    expect(summary.verifiedCostsByScopeAndCurrency).toEqual(expect.arrayContaining([expect.objectContaining({
+      allocationScope: 'SHARED_UNALLOCATED', costCategory: 'NETWORK_EGRESS', currency: 'USD', amount: '10.000000',
+    })]));
+    expect(summary.verifiedSharedCostAllocationsByOrganizationProduct).toEqual(expect.arrayContaining([expect.objectContaining({
+      organizationId: costOrganizationId, productCode: 'MONARQUE_CONNECT', costCategory: 'NETWORK_EGRESS', currency: 'USD', amount: '20.000000',
+    })]));
+    expect(summary.contributionMargin.status).toBe('NOT_MEASURED');
+
+    const usage = bodyOf<{ schemaVersion: number; providerCosts: { verifiedAllocatedSharedCosts: Array<{ productCode: string; costCategory: string; currency: string; amount: string }> } }>(
+      await request(server).get(`/api/v1/platform/economics/organizations/${costOrganizationId}/usage`)
+        .set({ Authorization: `Bearer ${adminToken}` }).query({ from: fromAt, to: toAt }).expect(200),
+    );
+    expect(usage.schemaVersion).toBe(5);
+    expect(usage.providerCosts.verifiedAllocatedSharedCosts).toContainEqual({
+      productCode: 'MONARQUE_CONNECT', costCategory: 'NETWORK_EGRESS', currency: 'USD', amount: '20.000000',
+    });
+    await expect(prisma.economicCostAllocation.update({ where: { id: allocation.id }, data: { amount: '1.000000' } })).rejects.toThrow();
+    await expect(prisma.economicCostAllocation.delete({ where: { id: allocation.id } })).rejects.toThrow();
+  });
+
+  it('serializes concurrent shared-cost allocations and prevents over-allocation', async () => {
+    const server = app.getHttpServer() as Server;
+    const costs = '/api/v1/platform/economics/cost-records';
+    const sourceHash = randomUUID().replaceAll('-', '').padEnd(64, '0');
+    const source = bodyOf<{ id: string }>(await request(server).post(costs)
+      .set({ Authorization: `Bearer ${adminToken}`, 'Idempotency-Key': `shared-race-source-${sourceHash}` })
+      .send({
+        providerCode: 'SHARED_ALLOC_RACE', sourceKeySha256: sourceHash,
+        periodStart: from, periodEnd: to, amount: '10.000000', currency: 'USD',
+        allocationScope: 'SHARED_UNALLOCATED', costCategory: 'DATABASE',
+        evidenceSha256: sourceHash, evidenceReference: 'synthetic/shared-allocation-race',
+      }).expect(201));
+    await request(server).post(`${costs}/${source.id}/review`)
+      .set({ Authorization: `Bearer ${reviewerToken}`, 'Idempotency-Key': `verify-race-source-${sourceHash}` })
+      .send({ decision: 'VERIFIED', reason: 'Synthetic source evidence verified' }).expect(200);
+
+    const createAllocation = (suffix: string) => request(server).post(`${costs}/${source.id}/allocations`)
+      .set({ Authorization: `Bearer ${adminToken}`, 'Idempotency-Key': `race-allocation-${suffix}-${sourceHash}` })
+      .send({ amount: '7.000000', organizationId: costOrganizationId, productCode: 'MONARQUE_CONNECT', rationale: 'Concurrent synthetic allocation request' });
+    const results = await Promise.all([createAllocation('a'), createAllocation('b')]);
+    expect(results.map(({ status }) => status).sort()).toEqual([201, 409]);
+    const reserved = await prisma.economicCostAllocation.aggregate({ where: { sourceCostRecordId: source.id, status: 'PENDING_REVIEW' }, _sum: { amount: true } });
+    expect(reserved._sum.amount?.toFixed(6)).toBe('7.000000');
   });
 
   it('paginates cost records without skipping or repeating entries', async () => {

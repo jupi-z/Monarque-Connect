@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service.js';
 import { QuotaService } from '../entitlements/quota.service.js';
 import { isProductCode } from '../products/product-code.js';
@@ -89,6 +90,23 @@ export class EconomicUsageService {
       }),
     ]);
 
+    const allocatedSharedCosts = await this.prisma.$queryRaw<Array<{
+      productCode: string; costCategory: string; currency: string; amount: Prisma.Decimal;
+    }>>`
+      SELECT a."product_code" AS "productCode", source."cost_category" AS "costCategory",
+             BTRIM(source."currency") AS "currency", SUM(a."amount") AS "amount"
+      FROM "economic_cost_allocations" a
+      JOIN "economic_cost_records" source ON source."id" = a."source_cost_record_id"
+      WHERE a."organization_id" = ${organizationId}::uuid
+        AND a."status" = 'VERIFIED'
+        AND source."status" = 'VERIFIED'
+        AND source."allocation_scope" = 'SHARED_UNALLOCATED'
+        AND source."period_start" >= ${from}
+        AND source."period_end" <= ${to}
+      GROUP BY a."product_code", source."cost_category", BTRIM(source."currency")
+      ORDER BY a."product_code", source."cost_category", BTRIM(source."currency")
+    `;
+
     const quotaEntries = await Promise.all(products.map(async ({ code: productCode }) => ({
       productCode,
       quotas: isProductCode(productCode) ? await this.quotas.listForProduct(productCode, organizationId, measuredAt) : [],
@@ -119,7 +137,7 @@ export class EconomicUsageService {
     const inventoryMovementsByProduct = new Map(inventoryMovements.map((row) => [row.productCode, row._count._all]));
 
     return {
-      schemaVersion: 4,
+      schemaVersion: 5,
       organizationId,
       measuredAt: measuredAt.toISOString(),
       period: { from: from.toISOString(), toExclusive: to.toISOString() },
@@ -179,11 +197,12 @@ export class EconomicUsageService {
         };
       }),
       providerCosts: {
-        status: directCosts.length ? 'PARTIALLY_MEASURED' : 'NOT_MEASURED',
-        coverage: 'DIRECT_VERIFIED_ONLY; shared costs and platform overhead are not allocated',
+        status: directCosts.length || allocatedSharedCosts.length ? 'PARTIALLY_MEASURED' : 'NOT_MEASURED',
+        coverage: 'DIRECT_VERIFIED_AND_INDEPENDENTLY_VERIFIED_SHARED_ALLOCATIONS; platform overhead and unallocated shared costs are excluded',
         verifiedDirectCosts: directCosts.map((row) => ({ productCode: row.productCode, costCategory: row.costCategory, currency: row.currency.trim(), amount: (row._sum.amount ?? 0).toFixed(6) })),
-        reason: directCosts.length
-          ? 'Only independently verified, directly attributable records fully contained in the requested period are included; other cost coverage is incomplete.'
+        verifiedAllocatedSharedCosts: allocatedSharedCosts.map((row) => ({ productCode: row.productCode, costCategory: row.costCategory, currency: row.currency, amount: row.amount.toFixed(6) })),
+        reason: directCosts.length || allocatedSharedCosts.length
+          ? 'Only independently reviewed direct records and shared-cost allocations fully contained in the requested period are included; source evidence is manual and coverage remains incomplete.'
           : 'No independently verified direct provider cost records cover the complete requested interval.',
       },
       contributionMargin: {

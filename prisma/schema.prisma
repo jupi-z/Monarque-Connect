@@ -417,6 +417,9 @@ enum AuditAction {
   ECONOMIC_COST_RECORDED
   ECONOMIC_COST_VERIFIED
   ECONOMIC_COST_REJECTED
+  ECONOMIC_COST_ALLOCATION_RECORDED
+  ECONOMIC_COST_ALLOCATION_VERIFIED
+  ECONOMIC_COST_ALLOCATION_REJECTED
 }
 
 enum EconomicCostAllocationScope {
@@ -441,6 +444,12 @@ enum EconomicCostCategory {
 }
 
 enum EconomicCostStatus {
+  PENDING_REVIEW
+  VERIFIED
+  REJECTED
+}
+
+enum EconomicCostAllocationStatus {
   PENDING_REVIEW
   VERIFIED
   REJECTED
@@ -854,6 +863,8 @@ model User {
   activatedPricingTaxContextVersions PricingTaxContextVersion[]           @relation("PricingTaxContextActivatedBy")
   createdEconomicCostRecords         EconomicCostRecord[]                   @relation("EconomicCostCreatedBy")
   reviewedEconomicCostRecords        EconomicCostRecord[]                   @relation("EconomicCostReviewedBy")
+  createdEconomicCostAllocations     EconomicCostAllocation[]               @relation("EconomicCostAllocationCreatedBy")
+  reviewedEconomicCostAllocations    EconomicCostAllocation[]               @relation("EconomicCostAllocationReviewedBy")
 
   @@index([status])
   @@map("users")
@@ -998,6 +1009,7 @@ model ProductCatalog {
   publicCatalogPublications PublicCatalogPublication[]
   pilotAccessGrants PilotAccessGrant[]
   economicCostRecords EconomicCostRecord[]
+  economicCostAllocations EconomicCostAllocation[]
 
   @@map("product_catalog")
 }
@@ -1300,6 +1312,7 @@ model Organization {
   quotaReservations                 QuotaReservation[]
   quotaLedgers                      QuotaLedger[]
   economicCostRecords                EconomicCostRecord[]
+  economicCostAllocations             EconomicCostAllocation[]
   entitlements                      OrganizationEntitlement[]
   businessParties                   BusinessParty[]
   items                             Item[]
@@ -1841,6 +1854,7 @@ model EconomicCostRecord {
   product           ProductCatalog?             @relation(fields: [productCode], references: [code], onDelete: Restrict)
   createdBy         User                        @relation("EconomicCostCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
   reviewedBy        User?                       @relation("EconomicCostReviewedBy", fields: [reviewedByUserId], references: [id], onDelete: Restrict)
+  allocations       EconomicCostAllocation[]
 
   @@unique([providerCode, sourceKeySha256], map: "economic_cost_records_provider_source_key")
   @@unique([createdByUserId, idempotencyKey], map: "economic_cost_records_creator_idempotency_key")
@@ -1848,6 +1862,34 @@ model EconomicCostRecord {
   @@index([status, periodStart, periodEnd], map: "economic_cost_records_status_period_idx")
   @@index([organizationId, productCode, status, periodStart], map: "economic_cost_records_org_product_status_period_idx")
   @@map("economic_cost_records")
+}
+
+model EconomicCostAllocation {
+  id                    String                       @id @db.Uuid
+  sourceCostRecordId    String                       @map("source_cost_record_id") @db.Uuid
+  organizationId        String                       @map("organization_id") @db.Uuid
+  productCode           String                       @map("product_code") @db.VarChar(64)
+  amount                Decimal                      @db.Decimal(20, 6)
+  rationale             String                       @db.VarChar(500)
+  status                EconomicCostAllocationStatus @default(PENDING_REVIEW)
+  idempotencyKey        String                       @map("idempotency_key") @db.VarChar(200)
+  createdByUserId       String                       @map("created_by_user_id") @db.Uuid
+  reviewedByUserId      String?                      @map("reviewed_by_user_id") @db.Uuid
+  reviewIdempotencyKey  String?                      @map("review_idempotency_key") @db.VarChar(200)
+  reviewReason          String?                      @map("review_reason") @db.VarChar(500)
+  reviewedAt            DateTime?                    @map("reviewed_at") @db.Timestamptz(6)
+  createdAt             DateTime                     @default(now()) @map("created_at") @db.Timestamptz(6)
+  sourceCostRecord      EconomicCostRecord           @relation(fields: [sourceCostRecordId], references: [id], onDelete: Restrict)
+  organization          Organization                 @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  product               ProductCatalog               @relation(fields: [productCode], references: [code], onDelete: Restrict)
+  createdBy             User                         @relation("EconomicCostAllocationCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  reviewedBy            User?                        @relation("EconomicCostAllocationReviewedBy", fields: [reviewedByUserId], references: [id], onDelete: Restrict)
+
+  @@unique([createdByUserId, idempotencyKey], map: "economic_cost_allocations_creator_idempotency_key")
+  @@unique([reviewedByUserId, reviewIdempotencyKey], map: "economic_cost_allocations_reviewer_idempotency_key")
+  @@index([sourceCostRecordId, status], map: "economic_cost_allocations_source_status_idx")
+  @@index([organizationId, productCode, status, createdAt], map: "economic_cost_allocations_org_product_status_idx")
+  @@map("economic_cost_allocations")
 }
 
 model QuotaReservation {

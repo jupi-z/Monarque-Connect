@@ -25,7 +25,9 @@ const adminUrl = new URL(baseUrl);
 adminUrl.pathname = '/postgres';
 const suffix = `${process.pid}_${randomUUID().replaceAll('-', '')}`;
 const costCategoryMigration = '20261207100000_economic_cost_categories';
+const sharedCostAllocationMigration = '20261207110000_economic_shared_cost_allocations';
 if (!migrationDirectories.includes(costCategoryMigration)) throw new Error('Economic cost category migration is missing');
+if (!migrationDirectories.includes(sharedCostAllocationMigration)) throw new Error('Economic shared cost allocation migration is missing');
 const preCostCategoryMigrationDirectories = migrationDirectories.filter((name) => name < costCategoryMigration);
 const databaseNames = { empty: `monarque_phase10a_empty_${suffix}`, upgrade: `monarque_phase10a_upgrade_${suffix}`, c1Upgrade: `monarque_c1_upgrade_${suffix}`, c4Upgrade: `monarque_c4_upgrade_${suffix}`, costUpgrade: `monarque_cost_upgrade_${suffix}` };
 const databaseUrls = Object.fromEntries(Object.entries(databaseNames).map(([key, name]) => {
@@ -170,6 +172,30 @@ async function verifyEconomicCostCategoryUpgrade(databaseUrl, id) {
       || row.allocation_scope !== 'PLATFORM_OVERHEAD' || row.cost_category !== 'UNSPECIFIED'
       || row.status !== 'PENDING_REVIEW') {
       throw new Error('Economic cost category migration changed or failed to classify a pre-existing cost record safely');
+    }
+  } finally { await pool.end(); }
+}
+
+async function verifyEconomicCostAllocationSchema(databaseUrl) {
+  const pool = new Pool({ connectionString: databaseUrl });
+  try {
+    const table = await pool.query("SELECT to_regclass('public.economic_cost_allocations') AS name");
+    const triggers = await pool.query(
+      `SELECT tgname FROM pg_trigger WHERE tgrelid = 'economic_cost_allocations'::regclass AND NOT tgisinternal ORDER BY tgname`,
+    );
+    const constraints = await pool.query(
+      `SELECT conname FROM pg_constraint WHERE conrelid = 'economic_cost_allocations'::regclass ORDER BY conname`,
+    );
+    const triggerNames = triggers.rows.map((row) => row.tgname);
+    const constraintNames = constraints.rows.map((row) => row.conname);
+    if (table.rows[0]?.name !== 'economic_cost_allocations'
+      || !triggerNames.includes('economic_cost_allocations_capacity')
+      || !triggerNames.includes('economic_cost_allocations_immutable')
+      || !constraintNames.includes('economic_cost_allocations_positive_amount_check')
+      || !constraintNames.includes('economic_cost_allocations_source_cost_record_id_fkey')
+      || !constraintNames.includes('economic_cost_allocations_organization_id_fkey')
+      || !constraintNames.includes('economic_cost_allocations_product_code_fkey')) {
+      throw new Error('Economic shared cost allocation migration is missing its table, safety triggers or tenant/product constraints');
     }
   } finally { await pool.end(); }
 }
@@ -1252,8 +1278,9 @@ try {
   await migrate(databaseUrls.costUpgrade);
   await assertMigrationSet(await appliedNames(databaseUrls.costUpgrade), migrationDirectories, 'Economic cost category upgrade');
   await verifyEconomicCostCategoryUpgrade(databaseUrls.costUpgrade, legacyEconomicCostId);
+  await verifyEconomicCostAllocationSchema(databaseUrls.costUpgrade);
 
-  console.log(`Phase 10A.5 migration proof passed: empty database (${migrationDirectories.length} migrations), Phase 9.6 upgrade, C1 main upgrade, and pre-C4 main upgrade containing synthetic historical sales/invoice/payment/cash/inventory/Outbox rows; C4 product provenance/defaults and same-product PostgreSQL constraints; C4.2b POS terminal/session scopes, currency binding, closure checks, open-session concurrency constraints, CashMovement session linkage, and C4.2b.2 POS sale/line/tender constraints with valid and rejected cross-scope ledger links; C6 nullable Outbox product provenance preserving unclassified historical rows and product-catalog FK; product catalog/backfill, scoped entitlements, identity registry/challenges and immutability, exact C3 measure/currency registries, tenant-scoped catalog and pricing policy constraints/idempotency/immutability, audit enum values, projection constraints, economic cost-category upgrade preserving pre-existing records as UNSPECIFIED, idempotent seed, and historical source-row preservation verified.`);
+  console.log(`Phase 10A.5 migration proof passed: empty database (${migrationDirectories.length} migrations), Phase 9.6 upgrade, C1 main upgrade, and pre-C4 main upgrade containing synthetic historical sales/invoice/payment/cash/inventory/Outbox rows; C4 product provenance/defaults and same-product PostgreSQL constraints; C4.2b POS terminal/session scopes, currency binding, closure checks, open-session concurrency constraints, CashMovement session linkage, and C4.2b.2 POS sale/line/tender constraints with valid and rejected cross-scope ledger links; C6 nullable Outbox product provenance preserving unclassified historical rows and product-catalog FK; product catalog/backfill, scoped entitlements, identity registry/challenges and immutability, exact C3 measure/currency registries, tenant-scoped catalog and pricing policy constraints/idempotency/immutability, audit enum values, projection constraints, economic cost-category and shared-allocation upgrade preserving historical cost data, append-only allocation triggers and tenant/product foreign keys, idempotent seed, and historical source-row preservation verified.`);
 } finally {
   await dropDatabase(adminPool, databaseNames.empty);
   await dropDatabase(adminPool, databaseNames.upgrade);

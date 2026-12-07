@@ -4385,7 +4385,7 @@ paths:
     get:
       tags: [Platform]
       operationId: getPlatformEconomicCostSummary
-      description: Platform-admin-only summary of manually entered cost evidence. Verified records are grouped by allocation scope, cost category and currency; currencies are never combined, shared costs remain unattributed, partial-period records are excluded, and contribution margin remains NOT_MEASURED.
+      description: Platform-admin-only summary of manually entered cost evidence. Verified source costs are grouped by scope, category and currency; verified shared allocations are reported separately, unallocated shared amounts are residuals, currencies are never combined, partial-period records are excluded, and contribution margin remains NOT_MEASURED.
       parameters:
         - name: from
           in: query
@@ -4489,6 +4489,95 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/EconomicCostRecord" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /platform/economics/cost-records/{sourceId}/allocations:
+    parameters:
+      - name: sourceId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [Platform]
+      operationId: allocatePlatformSharedEconomicCost
+      description: Creates a documented allocation reservation against a positive, independently verified SHARED_UNALLOCATED cost record. Pending and verified amounts together cannot exceed the source amount. A different platform administrator must review the allocation before it affects organization usage.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RecordEconomicCostAllocationRequest" }
+      responses:
+        "201":
+          description: Allocation awaiting independent review
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EconomicCostAllocation" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /platform/economics/cost-allocations:
+    get:
+      tags: [Platform]
+      operationId: listPlatformEconomicCostAllocations
+      description: Lists platform-only cost allocations using stable keyset pagination.
+      parameters:
+        - name: sourceCostRecordId
+          in: query
+          required: false
+          schema: { type: string, format: uuid }
+        - name: status
+          in: query
+          required: false
+          schema: { $ref: "#/components/schemas/EconomicCostAllocationStatus" }
+        - name: after
+          in: query
+          required: false
+          schema: { type: string, format: uuid }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 100 }
+      responses:
+        "200":
+          description: Platform-only allocation list
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EconomicCostAllocationList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /platform/economics/cost-allocations/{id}/review:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [Platform]
+      operationId: reviewPlatformEconomicCostAllocation
+      description: Verifies or rejects a pending allocation. The reviewer must differ from its creator; decisions are append-only and idempotent.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReviewEconomicCostRequest" }
+      responses:
+        "200":
+          description: Allocation review decision
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EconomicCostAllocation" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -6410,7 +6499,7 @@ components:
       additionalProperties: false
       required: [schemaVersion, organizationId, measuredAt, period, sharedOrganizationResources, byProduct, providerCosts, contributionMargin, unmeasuredResources]
       properties:
-        schemaVersion: { type: integer, const: 4, description: Version 4 categorizes verified direct cost evidence; version 3 adds current effective quota consumption and shared capacity limits. }
+        schemaVersion: { type: integer, const: 5, description: Version 5 reports independently verified allocations of shared cost separately from directly attributable costs. }
         organizationId: { type: string, format: uuid }
         measuredAt: { type: string, format: date-time }
         period:
@@ -6525,7 +6614,7 @@ components:
         providerCosts:
           type: object
           additionalProperties: false
-          required: [status, coverage, verifiedDirectCosts, reason]
+          required: [status, coverage, verifiedDirectCosts, verifiedAllocatedSharedCosts, reason]
           properties:
             status: { type: string, enum: [NOT_MEASURED, PARTIALLY_MEASURED] }
             coverage: { type: string }
@@ -6540,6 +6629,17 @@ components:
                   costCategory: { $ref: "#/components/schemas/EconomicCostCategory" }
                   currency: { type: string, pattern: "^[A-Z]{3}$" }
                   amount: { type: string, pattern: "^-?(?:0|[1-9][0-9]{0,13})(?:\\.[0-9]{1,6})?$" }
+            verifiedAllocatedSharedCosts:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required: [productCode, costCategory, currency, amount]
+                properties:
+                  productCode: { type: string, minLength: 1, maxLength: 64 }
+                  costCategory: { $ref: "#/components/schemas/EconomicCostCategory" }
+                  currency: { type: string, pattern: "^[A-Z]{3}$" }
+                  amount: { type: string, pattern: "^[0-9]+(?:\\.[0-9]{1,6})?$" }
             reason: { type: string }
         contributionMargin:
           type: object
@@ -6560,6 +6660,50 @@ components:
     EconomicCostStatus:
       type: string
       enum: [PENDING_REVIEW, VERIFIED, REJECTED]
+    EconomicCostAllocationStatus:
+      type: string
+      enum: [PENDING_REVIEW, VERIFIED, REJECTED]
+    RecordEconomicCostAllocationRequest:
+      type: object
+      additionalProperties: false
+      required: [amount, organizationId, productCode, rationale]
+      properties:
+        amount: { type: string, pattern: "^(?=.*[1-9])(?:0|[1-9][0-9]{0,13})(?:\\.[0-9]{1,6})?$" }
+        organizationId: { type: string, format: uuid }
+        productCode: { type: string, pattern: "^[A-Z0-9][A-Z0-9_-]{0,63}$" }
+        rationale: { type: string, minLength: 10, maxLength: 500 }
+    EconomicCostAllocation:
+      type: object
+      additionalProperties: false
+      required: [id, sourceCostRecordId, organizationId, productCode, amount, currency, costCategory, periodStart, periodEnd, rationale, status, createdByUserId, reviewedByUserId, reviewIdempotencyKey, reviewReason, reviewedAt, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        sourceCostRecordId: { type: string, format: uuid }
+        organizationId: { type: string, format: uuid }
+        productCode: { type: string }
+        amount: { type: string, pattern: "^[0-9]+(?:\\.[0-9]{1,6})?$" }
+        currency: { type: [string, 'null'], pattern: "^[A-Z]{3}$" }
+        costCategory: { oneOf: [{ $ref: "#/components/schemas/EconomicCostCategory" }, { type: 'null' }] }
+        periodStart: { type: [string, 'null'], format: date-time }
+        periodEnd: { type: [string, 'null'], format: date-time }
+        rationale: { type: string, maxLength: 500 }
+        status: { $ref: "#/components/schemas/EconomicCostAllocationStatus" }
+        createdByUserId: { type: string, format: uuid }
+        reviewedByUserId: { type: [string, 'null'], format: uuid }
+        reviewIdempotencyKey: { type: [string, 'null'] }
+        reviewReason: { type: [string, 'null'] }
+        reviewedAt: { type: [string, 'null'], format: date-time }
+        createdAt: { type: string, format: date-time }
+    EconomicCostAllocationList:
+      type: object
+      additionalProperties: false
+      required: [allocations, limit, nextCursor]
+      properties:
+        allocations:
+          type: array
+          items: { $ref: "#/components/schemas/EconomicCostAllocation" }
+        limit: { type: integer, minimum: 1, maximum: 100 }
+        nextCursor: { type: [string, 'null'], format: uuid }
     RecordEconomicCostRequest:
       type: object
       additionalProperties: false
@@ -6623,9 +6767,9 @@ components:
     EconomicCostSummary:
       type: object
       additionalProperties: false
-      required: [schemaVersion, measuredAt, period, coverage, verifiedCostsByScopeAndCurrency, pendingReviewRecordCount, rejectedRecordCount, excludedPartialPeriodRecordCount, contributionMargin]
+      required: [schemaVersion, measuredAt, period, coverage, verifiedCostsByScopeAndCurrency, verifiedSharedCostAllocationsByOrganizationProduct, pendingReviewRecordCount, rejectedRecordCount, pendingAllocationCount, rejectedAllocationCount, excludedPartialPeriodRecordCount, contributionMargin]
       properties:
-        schemaVersion: { type: integer, const: 2, description: Version 2 groups verified costs by allocation scope, category and currency. }
+        schemaVersion: { type: integer, const: 3, description: Version 3 reports unallocated shared-cost residuals and verified allocations separately. }
         measuredAt: { type: string, format: date-time }
         period:
           type: object
@@ -6647,8 +6791,23 @@ components:
               currency: { type: string, pattern: "^[A-Z]{3}$" }
               amount: { type: string, pattern: "^-?(?:0|[1-9][0-9]{0,13})(?:\\.[0-9]{1,6})?$" }
               recordCount: { type: integer, minimum: 1 }
+        verifiedSharedCostAllocationsByOrganizationProduct:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [organizationId, productCode, costCategory, currency, amount, recordCount]
+            properties:
+              organizationId: { type: string, format: uuid }
+              productCode: { type: string, minLength: 1, maxLength: 64 }
+              costCategory: { $ref: "#/components/schemas/EconomicCostCategory" }
+              currency: { type: string, pattern: "^[A-Z]{3}$" }
+              amount: { type: string, pattern: "^[0-9]+(?:\\.[0-9]{1,6})?$" }
+              recordCount: { type: integer, minimum: 1 }
         pendingReviewRecordCount: { type: integer, minimum: 0 }
         rejectedRecordCount: { type: integer, minimum: 0 }
+        pendingAllocationCount: { type: integer, minimum: 0 }
+        rejectedAllocationCount: { type: integer, minimum: 0 }
         excludedPartialPeriodRecordCount: { type: integer, minimum: 0 }
         contributionMargin:
           type: object

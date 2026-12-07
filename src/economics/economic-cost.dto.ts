@@ -95,3 +95,42 @@ export class EconomicCostRecordsQuery {
   @Max(100)
   limit?: number;
 }
+
+export class RecordEconomicCostAllocationDto {
+  @IsString()
+  @Matches(/^(?=.*[1-9])(?:0|[1-9]\d{0,13})(?:\.\d{1,6})?$/)
+  amount!: string;
+
+  @IsUUID()
+  organizationId!: string;
+
+  @IsString()
+  @Matches(/^[A-Z0-9][A-Z0-9_-]{0,63}$/)
+  productCode!: string;
+
+  @IsString()
+  @MaxLength(500)
+  @Matches(/\S/)
+  rationale!: string;
+}
+
+export class EconomicCostAllocationsQuery {
+  @IsOptional()
+  @IsUUID()
+  sourceCostRecordId?: string;
+
+  @IsOptional()
+  @IsIn(['PENDING_REVIEW', 'VERIFIED', 'REJECTED'])
+  status?: 'PENDING_REVIEW' | 'VERIFIED' | 'REJECTED';
+
+  @IsOptional()
+  @IsUUID()
+  after?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit?: number;
+}
