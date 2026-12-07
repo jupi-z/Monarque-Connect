@@ -69,12 +69,38 @@ describe('platform economic usage report', () => {
 
     await createAvailableDocument(prisma, organizationId, ownerUserId, 'MONARQUE_CONNECT', 1234n);
     await createAvailableDocument(prisma, organizationId, ownerUserId, 'ZAMUREK', 5432n);
+    const establishment = await prisma.establishment.findFirstOrThrow({ where: { organizationId }, select: { id: true } });
+    const activityAt = new Date(from);
+    const createOrder = (targetOrganizationId: string, productCode: string, createdAt: Date) => prisma.salesOrder.create({ data: {
+      id: randomUUID(), organizationId: targetOrganizationId, establishmentId: establishment.id, productCode,
+      number: `EU-${randomUUID().slice(0, 12)}`, currency: 'CDF', totalNet: '0', totalTax: '0', totalGross: '0', createdAt,
+    } });
+    const createInvoice = async (targetOrganizationId: string, productCode: string, createdAt: Date) => {
+      const invoice = await prisma.invoice.create({ data: {
+        id: randomUUID(), organizationId: targetOrganizationId, establishmentId: establishment.id, productCode,
+        number: `EI-${randomUUID().slice(0, 12)}`, currency: 'CDF', totalNet: '0', totalTax: '0', totalGross: '0', createdAt,
+      } });
+      await prisma.paymentRecord.create({ data: {
+        id: randomUUID(), organizationId: targetOrganizationId, establishmentId: establishment.id,
+        productCode, invoiceId: invoice.id, amount: '0', currency: 'CDF', methodCode: 'CASH', recordedAt: createdAt,
+      } });
+    };
+    await createOrder(organizationId, 'MONARQUE_CONNECT', activityAt);
+    await createInvoice(organizationId, 'MONARQUE_CONNECT', activityAt);
+    await createInvoice(organizationId, 'ZAMUREK', activityAt);
+    await createOrder(organizationId, 'MONARQUE_CONNECT', new Date('2026-11-30T23:59:59.999Z'));
     const other = bodyOf<{ id: string }>(await request(server).post('/api/v1/organizations').set('Authorization', `Bearer ${ownerToken}`).send({
       businessTypeCode: 'COMMERCE_DISTRIBUTION', name: 'Other economic tenant', handle: `economic-other-${randomUUID().slice(0, 10)}`,
       defaultCurrency: 'CDF', establishmentName: 'Siège',
     }).expect(201));
     otherOrganizationId = other.id;
     await createAvailableDocument(prisma, otherOrganizationId, ownerUserId, 'MONARQUE_CONNECT', 9876n);
+    const otherEstablishment = await prisma.establishment.findFirstOrThrow({ where: { organizationId: otherOrganizationId }, select: { id: true } });
+    await prisma.salesOrder.create({ data: {
+      id: randomUUID(), organizationId: otherOrganizationId, establishmentId: otherEstablishment.id,
+      productCode: 'MONARQUE_CONNECT', number: `EO-${randomUUID().slice(0, 12)}`, currency: 'CDF',
+      totalNet: '0', totalTax: '0', totalGross: '0', createdAt: activityAt,
+    } });
     const costOrganization = bodyOf<{ id: string }>(await request(server).post('/api/v1/organizations').set('Authorization', `Bearer ${ownerToken}`).send({
       businessTypeCode: 'COMMERCE_DISTRIBUTION', name: 'Cost ledger synthetic tenant', handle: `economic-cost-${randomUUID().slice(0, 10)}`,
       defaultCurrency: 'CDF', establishmentName: 'Siège',
@@ -96,16 +122,35 @@ describe('platform economic usage report', () => {
     const response = await request(server).get(`/api/v1/platform/economics/organizations/${organizationId}/usage`)
       .query({ from, to }).set('Authorization', `Bearer ${adminToken}`).expect(200);
     const report = bodyOf<{
+      schemaVersion: number;
       organizationId: string;
       sharedOrganizationResources: { attribution: string; activeMembers: number; activeEstablishments: number };
-      byProduct: Array<{ productCode: string; currentAvailableDocumentStorage: { objectCount: number; bytes: string }; providerCosts?: unknown }>;
+      byProduct: Array<{
+        productCode: string;
+        currentAvailableDocumentStorage: { objectCount: number; bytes: string };
+        businessActivityRecordsInPeriod: {
+          salesOrdersCreated: number; invoicesCreated: number; paymentsRecorded: number;
+          posSalesConfirmed: number; cashMovementsOccurred: number; inventoryMovementsOccurred: number;
+          attribution: string; interpretation: string;
+        };
+        providerCosts?: unknown;
+      }>;
       providerCosts: { status: string };
       contributionMargin: { status: string };
     }>(response);
+    expect(report.schemaVersion).toBe(2);
     expect(report.organizationId).toBe(organizationId);
     expect(report.sharedOrganizationResources).toMatchObject({ attribution: 'ORGANIZATION_SHARED', activeMembers: 1, activeEstablishments: 1 });
     expect(report.byProduct.find(({ productCode }) => productCode === 'MONARQUE_CONNECT')?.currentAvailableDocumentStorage).toEqual({ objectCount: 1, bytes: '1234', unit: 'BYTE_SI' });
     expect(report.byProduct.find(({ productCode }) => productCode === 'ZAMUREK')?.currentAvailableDocumentStorage).toEqual({ objectCount: 1, bytes: '5432', unit: 'BYTE_SI' });
+    expect(report.byProduct.find(({ productCode }) => productCode === 'MONARQUE_CONNECT')?.businessActivityRecordsInPeriod).toEqual({
+      salesOrdersCreated: 1, invoicesCreated: 1, paymentsRecorded: 1, posSalesConfirmed: 0,
+      cashMovementsOccurred: 0, inventoryMovementsOccurred: 0, attribution: 'PRODUCT_SCOPED_CANONICAL_ROWS',
+      interpretation: 'Entity counts are separate workload indicators; do not sum them into unique operations or infer revenue or provider cost.',
+    });
+    expect(report.byProduct.find(({ productCode }) => productCode === 'ZAMUREK')?.businessActivityRecordsInPeriod).toMatchObject({
+      salesOrdersCreated: 0, invoicesCreated: 1, paymentsRecorded: 1,
+    });
     expect(report.providerCosts.status).toBe('NOT_MEASURED');
     expect(report.contributionMargin.status).toBe('NOT_MEASURED');
     expect(JSON.stringify(report)).not.toContain('synthetic.pdf');
@@ -114,6 +159,10 @@ describe('platform economic usage report', () => {
     const other = bodyOf<typeof report>(await request(server).get(`/api/v1/platform/economics/organizations/${otherOrganizationId}/usage`)
       .query({ from, to }).set('Authorization', `Bearer ${adminToken}`).expect(200));
     expect(other.byProduct.find(({ productCode }) => productCode === 'MONARQUE_CONNECT')?.currentAvailableDocumentStorage).toEqual({ objectCount: 1, bytes: '9876', unit: 'BYTE_SI' });
+    expect(other.byProduct.find(({ productCode }) => productCode === 'MONARQUE_CONNECT')?.businessActivityRecordsInPeriod?.salesOrdersCreated).toBe(1);
+    expect(other.byProduct.find(({ productCode }) => productCode === 'ZAMUREK')?.businessActivityRecordsInPeriod).toMatchObject({
+      salesOrdersCreated: 0, invoicesCreated: 0, paymentsRecorded: 0,
+    });
   });
 
   it('rejects invalid, reversed, and excessive UTC measurement periods', async () => {
