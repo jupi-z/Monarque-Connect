@@ -128,21 +128,34 @@ async function insertLegacyOutboxFixture(databaseUrl) {
 
 async function insertLegacyEconomicCostFixture(databaseUrl) {
   const pool = new Pool({ connectionString: databaseUrl });
+  const client = await pool.connect();
   const id = randomUUID();
+  const userId = randomUUID();
   try {
-    const user = await pool.query('SELECT id FROM users ORDER BY id LIMIT 1');
-    if (!user.rows[0]) throw new Error('Migration proof seed did not create a user for the economic cost fixture');
-    await pool.query(
+    await client.query('BEGIN');
+    await client.query(
+      `INSERT INTO users (id, email, normalized_email, password_hash, first_name, last_name, updated_at)
+       VALUES ($1, $2, $2, 'migration-proof-only', 'Cost', 'Fixture', now())`,
+      [userId, `cost-migration-${userId}@example.invalid`],
+    );
+    await client.query(
       `INSERT INTO economic_cost_records
         (id, provider_code, source_key_sha256, period_start, period_end, amount, currency,
          allocation_scope, evidence_sha256, evidence_reference, idempotency_key, created_by_user_id)
        VALUES ($1, 'MIGRATION_FIXTURE', $2, '2026-12-01T00:00:00Z', '2027-01-01T00:00:00Z',
          12.500000, 'USD', 'PLATFORM_OVERHEAD', $3, 'synthetic/migration-cost-category',
          $4, $5)`,
-      [id, randomUUID().replaceAll('-', '').padEnd(64, '0'), randomUUID().replaceAll('-', '').padEnd(64, '0'), `migration-fixture-${id}`, user.rows[0].id],
+      [id, randomUUID().replaceAll('-', '').padEnd(64, '0'), randomUUID().replaceAll('-', '').padEnd(64, '0'), `migration-fixture-${id}`, userId],
     );
+    await client.query('COMMIT');
     return id;
-  } finally { await pool.end(); }
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+    await pool.end();
+  }
 }
 
 async function verifyEconomicCostCategoryUpgrade(databaseUrl, id) {
