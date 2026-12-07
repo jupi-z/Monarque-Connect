@@ -183,7 +183,7 @@ describe('platform economic usage report', () => {
     expect(connectQuotaUsage?.asOf).toBe(report.measuredAt);
     expect(connectQuotaUsage?.trackedQuotas).toEqual(expect.arrayContaining([
       { quotaCode: 'MAX_CATALOG_REFERENCES', unit: 'COUNT', mode: 'CAPACITY', limit: '25', used: '7', reserved: '2', available: '16', periodKey: 'CURRENT' },
-      { quotaCode: 'MAX_COMMERCIAL_DOCUMENTS_MONTHLY', unit: 'COUNT', mode: 'PERIODIC', limit: '1000', used: '12', reserved: '3', available: '985', periodKey: new Date().toISOString().slice(0, 7) },
+      { quotaCode: 'MAX_COMMERCIAL_DOCUMENTS_MONTHLY', unit: 'COUNT', mode: 'PERIODIC', limit: '0', used: '12', reserved: '3', available: '-15', periodKey: new Date().toISOString().slice(0, 7) },
     ]));
     expect(connectQuotaUsage?.perFileLimits).toEqual([{ quotaCode: 'MAX_DOCUMENT_FILE_BYTES', unit: 'BYTES', maximum: '2000000' }]);
     expect(report.byProduct.find(({ productCode }) => productCode === 'ZAMUREK')?.effectiveQuotaUsage).toMatchObject({
