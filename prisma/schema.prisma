@@ -425,6 +425,21 @@ enum EconomicCostAllocationScope {
   PLATFORM_OVERHEAD
 }
 
+enum EconomicCostCategory {
+  COMPUTE
+  DATABASE
+  OBJECT_STORAGE
+  NETWORK_EGRESS
+  BACKUP
+  PAYMENT_PROCESSING
+  MESSAGING
+  AI_INFERENCE
+  SUPPORT
+  SECURITY
+  OTHER
+  UNSPECIFIED
+}
+
 enum EconomicCostStatus {
   PENDING_REVIEW
   VERIFIED
@@ -1809,6 +1824,7 @@ model EconomicCostRecord {
   amount            Decimal                     @db.Decimal(20, 6)
   currency          String                      @db.Char(3)
   allocationScope   EconomicCostAllocationScope @map("allocation_scope")
+  costCategory      EconomicCostCategory        @default(UNSPECIFIED) @map("cost_category")
   organizationId    String?                     @map("organization_id") @db.Uuid
   productCode       String?                     @map("product_code") @db.VarChar(64)
   evidenceSha256    String                      @map("evidence_sha256") @db.Char(64)

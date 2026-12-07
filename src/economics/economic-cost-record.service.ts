@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { EconomicCostAllocationScope, EconomicCostStatus, Prisma, type EconomicCostRecord } from '@prisma/client';
+import { EconomicCostAllocationScope, EconomicCostCategory, EconomicCostStatus, Prisma, type EconomicCostRecord } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service.js';
 import { PrismaOutboxWriter } from '../events/prisma-outbox.writer.js';
 import { createDomainEvent } from '../events/domain-event.factory.js';
@@ -25,11 +25,11 @@ export class EconomicCostRecordService {
     };
     const [verifiedGroups, pendingReviewRecordCount, rejectedRecordCount, intersectingRecordCount, fullyContainedRecordCount] = await Promise.all([
       this.prisma.economicCostRecord.groupBy({
-        by: ['allocationScope', 'currency'],
+        by: ['allocationScope', 'costCategory', 'currency'],
         where: { ...containedPeriod, status: EconomicCostStatus.VERIFIED },
         _count: { _all: true },
         _sum: { amount: true },
-        orderBy: [{ allocationScope: 'asc' }, { currency: 'asc' }],
+        orderBy: [{ allocationScope: 'asc' }, { costCategory: 'asc' }, { currency: 'asc' }],
       }),
       this.prisma.economicCostRecord.count({ where: { ...containedPeriod, status: EconomicCostStatus.PENDING_REVIEW } }),
       this.prisma.economicCostRecord.count({ where: { ...containedPeriod, status: EconomicCostStatus.REJECTED } }),
@@ -38,12 +38,13 @@ export class EconomicCostRecordService {
     ]);
 
     return {
-      schemaVersion: 1,
+      schemaVersion: 2,
       measuredAt: new Date().toISOString(),
       period: { from: from.toISOString(), toExclusive: to.toISOString() },
       coverage: 'MANUALLY_ENTERED_EVIDENCE_ONLY',
       verifiedCostsByScopeAndCurrency: verifiedGroups.map((group) => ({
         allocationScope: group.allocationScope,
+        costCategory: group.costCategory,
         currency: group.currency.trim(),
         amount: (group._sum.amount ?? new Prisma.Decimal(0)).toFixed(6),
         recordCount: group._count._all,
@@ -93,7 +94,8 @@ export class EconomicCostRecordService {
           data: {
             id: randomUUID(), providerCode: input.providerCode, sourceKeySha256: input.sourceKeySha256,
             periodStart: new Date(input.periodStart), periodEnd: new Date(input.periodEnd), amount,
-            currency: input.currency, allocationScope: scope, organizationId: input.organizationId ?? null,
+            currency: input.currency, allocationScope: scope, costCategory: input.costCategory ?? EconomicCostCategory.UNSPECIFIED,
+            organizationId: input.organizationId ?? null,
             productCode: input.productCode ?? null, evidenceSha256: input.evidenceSha256,
             evidenceReference: input.evidenceReference.trim(), idempotencyKey, status: EconomicCostStatus.PENDING_REVIEW,
             createdByUserId: principal.userId,
@@ -103,7 +105,7 @@ export class EconomicCostRecordService {
           id: randomUUID(), action: 'ECONOMIC_COST_RECORDED', actorUserId: principal.userId,
           organizationId: record.organizationId, targetType: 'EconomicCostRecord', targetId: record.id,
           requestId: context.requestId ?? null, correlationId: context.correlationId,
-          metadataJson: { providerCode: record.providerCode, sourceKeySha256: record.sourceKeySha256, currency: record.currency, allocationScope: record.allocationScope, status: record.status },
+          metadataJson: { providerCode: record.providerCode, sourceKeySha256: record.sourceKeySha256, currency: record.currency, allocationScope: record.allocationScope, costCategory: record.costCategory, status: record.status },
         } });
         await this.outbox.enqueue(tx, createDomainEvent({
           eventType: 'economics.cost_recorded', eventVersion: 1, occurredAt: new Date().toISOString(),
@@ -111,7 +113,7 @@ export class EconomicCostRecordService {
           ...(record.organizationId ? { organizationId: record.organizationId } : {}),
           correlationId: context.correlationId, ...(context.requestId ? { requestId: context.requestId } : {}),
           dataClassification: 'CONFIDENTIAL', purpose: 'economic-cost-evidence',
-          payload: { providerCode: record.providerCode, sourceKeySha256: record.sourceKeySha256, currency: record.currency, allocationScope: record.allocationScope, status: record.status },
+          payload: { providerCode: record.providerCode, sourceKeySha256: record.sourceKeySha256, currency: record.currency, allocationScope: record.allocationScope, costCategory: record.costCategory, status: record.status },
         }));
         return this.serialize(record);
       }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
@@ -233,6 +235,7 @@ export class EconomicCostRecordService {
       && existing.amount.equals(amount)
       && existing.currency.trim() === input.currency
       && existing.allocationScope === scope
+      && existing.costCategory === (input.costCategory ?? EconomicCostCategory.UNSPECIFIED)
       && existing.organizationId === (input.organizationId ?? null)
       && existing.productCode === (input.productCode ?? null)
       && existing.evidenceSha256 === input.evidenceSha256
@@ -244,6 +247,7 @@ export class EconomicCostRecordService {
       id: record.id, providerCode: record.providerCode, sourceKeySha256: record.sourceKeySha256,
       periodStart: record.periodStart.toISOString(), periodEnd: record.periodEnd.toISOString(),
       amount: record.amount.toFixed(6), currency: record.currency.trim(), allocationScope: record.allocationScope,
+      costCategory: record.costCategory,
       organizationId: record.organizationId, productCode: record.productCode, evidenceSha256: record.evidenceSha256,
       evidenceReference: record.evidenceReference, idempotencyKey: record.idempotencyKey, status: record.status, createdByUserId: record.createdByUserId,
       reviewedByUserId: record.reviewedByUserId, reviewIdempotencyKey: record.reviewIdempotencyKey, reviewReason: record.reviewReason,
