@@ -4,6 +4,15 @@ import { PawaPaySandboxProvider, verifyPawaPayCallbackSignature } from '../../sr
 
 const envSnapshot = { ...process.env };
 
+function requestUrl(input: string | URL | Request): string {
+  if (typeof input === 'string') return input;
+  return input instanceof URL ? input.href : input.url;
+}
+
+function jsonResponse(value: unknown): Promise<Response> {
+  return Promise.resolve(Response.json(value));
+}
+
 afterEach(() => {
   vi.unstubAllGlobals();
   for (const name of Object.keys(process.env)) if (!(name in envSnapshot)) delete process.env[name];
@@ -58,11 +67,11 @@ describe('PawaPay sandbox billing provider', () => {
     const nowSeconds = Math.floor(Date.now() / 1000) - 5;
     const signed = signedCallback(body, nowSeconds);
     const calls: string[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request) => {
-      const url = String(input);
+    vi.stubGlobal('fetch', vi.fn((input: string | URL | Request) => {
+      const url = requestUrl(input);
       calls.push(url);
-      if (url.endsWith('/v2/public-key/http')) return Response.json([{ id: 'HTTP_EC_P256_KEY:1', key: signed.publicKey }]);
-      if (url.endsWith(`/v2/deposits/${depositId}`)) return Response.json({ status: 'FOUND', data: { depositId, clientReferenceId: depositId, status: 'COMPLETED', amount: '25', currency: 'USD', country: 'COD' } });
+      if (url.endsWith('/v2/public-key/http')) return jsonResponse([{ id: 'HTTP_EC_P256_KEY:1', key: signed.publicKey }]);
+      if (url.endsWith(`/v2/deposits/${depositId}`)) return jsonResponse({ status: 'FOUND', data: { depositId, clientReferenceId: depositId, status: 'COMPLETED', amount: '25', currency: 'USD', country: 'COD' } });
       throw new Error('Unexpected test URL');
     }));
 
@@ -86,10 +95,10 @@ describe('PawaPay sandbox billing provider', () => {
     const depositId = 'f4401bd2-1568-4140-bf2d-eb77d2b2b639';
     const body = Buffer.from(JSON.stringify({ depositId, status: 'COMPLETED', amount: '25.00', currency: 'USD' }));
     const signed = signedCallback(body, Math.floor(Date.now() / 1000) - 5);
-    vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request) => {
-      const url = String(input);
-      if (url.endsWith('/v2/public-key/http')) return Response.json([{ id: 'HTTP_EC_P256_KEY:1', key: signed.publicKey }]);
-      if (url.endsWith(`/v2/deposits/${depositId}`)) return Response.json({ status: 'FOUND', data: { depositId, clientReferenceId: depositId, status: 'COMPLETED', amount: '250.00', currency: 'USD', country: 'COD' } });
+    vi.stubGlobal('fetch', vi.fn((input: string | URL | Request) => {
+      const url = requestUrl(input);
+      if (url.endsWith('/v2/public-key/http')) return jsonResponse([{ id: 'HTTP_EC_P256_KEY:1', key: signed.publicKey }]);
+      if (url.endsWith(`/v2/deposits/${depositId}`)) return jsonResponse({ status: 'FOUND', data: { depositId, clientReferenceId: depositId, status: 'COMPLETED', amount: '250.00', currency: 'USD', country: 'COD' } });
       throw new Error('Unexpected test URL');
     }));
 
@@ -102,11 +111,11 @@ describe('PawaPay sandbox billing provider', () => {
     process.env.PAWAPAY_API_TOKEN = 'sandbox-token-for-test-only';
     process.env.PAWAPAY_CALLBACK_URL = 'https://sandbox-callback.example/api/v1/billing/providers/PAWAPAY_SANDBOX/webhook';
     const calls: Array<{ url: string; body?: string }> = [];
-    vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
-      const url = String(input);
+    vi.stubGlobal('fetch', vi.fn((input: string | URL | Request, init?: RequestInit) => {
+      const url = requestUrl(input);
       calls.push({ url, body: typeof init?.body === 'string' ? init.body : undefined });
-      if (url.endsWith('/v2/active-conf')) return Response.json({ signatureConfiguration: { signedRequestsOnly: false, signedCallbacks: true }, countries: [{ country: 'COD', providers: [{ provider: 'MTN_MOMO_COD', currencies: [{ currency: 'USD', operationTypes: [{ DEPOSIT: { status: 'OPERATIONAL', minTransactionLimit: '1', maxTransactionLimit: '1000', decimalsInAmount: 'TWO', callbackUrl: process.env.PAWAPAY_CALLBACK_URL } }] }] }] }] });
-      if (url.endsWith('/v2/deposits')) return Response.json({ depositId: 'f4401bd2-1568-4140-bf2d-eb77d2b2b639', status: 'ACCEPTED' });
+      if (url.endsWith('/v2/active-conf')) return jsonResponse({ signatureConfiguration: { signedRequestsOnly: false, signedCallbacks: true }, countries: [{ country: 'COD', providers: [{ provider: 'MTN_MOMO_COD', currencies: [{ currency: 'USD', operationTypes: [{ DEPOSIT: { status: 'OPERATIONAL', minTransactionLimit: '1', maxTransactionLimit: '1000', decimalsInAmount: 'TWO', callbackUrl: process.env.PAWAPAY_CALLBACK_URL } }] }] }] }] });
+      if (url.endsWith('/v2/deposits')) return jsonResponse({ depositId: 'f4401bd2-1568-4140-bf2d-eb77d2b2b639', status: 'ACCEPTED' });
       throw new Error('Unexpected test URL');
     }));
     const provider = new PawaPaySandboxProvider();
@@ -114,14 +123,15 @@ describe('PawaPay sandbox billing provider', () => {
     expect(result).toEqual({ providerPaymentId: 'f4401bd2-1568-4140-bf2d-eb77d2b2b639', status: 'PROCESSING' });
     expect(calls.map((call) => new URL(call.url).pathname)).toEqual(['/v2/active-conf', '/v2/deposits']);
     expect(JSON.parse(calls[1]?.body ?? '{}')).toMatchObject({ depositId: 'f4401bd2-1568-4140-bf2d-eb77d2b2b639', amount: '25.00', currency: 'USD', clientReferenceId: 'f4401bd2-1568-4140-bf2d-eb77d2b2b639' });
-    expect(JSON.parse(calls[1]?.body ?? '{}').payer.accountDetails.phoneNumber).toBe('243812345678');
+    const sentBody = JSON.parse(calls[1]?.body ?? '{}') as { payer: { accountDetails: { phoneNumber: string } } };
+    expect(sentBody.payer.accountDetails.phoneNumber).toBe('243812345678');
   });
 
   it('fails closed when the connected account has no USD deposit rail', async () => {
     process.env.NODE_ENV = 'test';
     process.env.FAIRSCALE_BILLING_PROVIDER = 'PAWAPAY_SANDBOX';
     process.env.PAWAPAY_API_TOKEN = 'sandbox-token-for-test-only';
-    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ signatureConfiguration: { signedRequestsOnly: false, signedCallbacks: true }, countries: [{ country: 'COD', providers: [{ provider: 'MTN_MOMO_COD', currencies: [{ currency: 'CDF', operationTypes: [{ DEPOSIT: { status: 'OPERATIONAL', minTransactionLimit: '1', maxTransactionLimit: '1000', decimalsInAmount: 'NONE', callbackUrl: process.env.PAWAPAY_CALLBACK_URL } }] }] }] }] })));
+    vi.stubGlobal('fetch', vi.fn(() => jsonResponse({ signatureConfiguration: { signedRequestsOnly: false, signedCallbacks: true }, countries: [{ country: 'COD', providers: [{ provider: 'MTN_MOMO_COD', currencies: [{ currency: 'CDF', operationTypes: [{ DEPOSIT: { status: 'OPERATIONAL', minTransactionLimit: '1', maxTransactionLimit: '1000', decimalsInAmount: 'NONE', callbackUrl: process.env.PAWAPAY_CALLBACK_URL } }] }] }] }] })));
     const provider = new PawaPaySandboxProvider();
     await expect(provider.createPaymentIntent({ paymentAttemptId: 'f4401bd2-1568-4140-bf2d-eb77d2b2b639', amountMinor: 2_500n, currency: 'USD', details: { phoneNumber: '243812345678', networkProvider: 'MTN_MOMO_COD' } })).rejects.toThrow('billing quote');
   });
@@ -135,18 +145,18 @@ describe('PawaPay sandbox billing provider', () => {
     process.env.PAWAPAY_REQUEST_SIGNING_KEY_PEM = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
     process.env.PAWAPAY_REQUEST_SIGNING_KEY_ID = 'sandbox-key:1';
     let depositRequest: { url: string; init?: RequestInit } | undefined;
-    vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
-      const url = String(input);
-      if (url.endsWith('/v2/active-conf')) return Response.json({ signatureConfiguration: { signedRequestsOnly: true, signedCallbacks: true }, countries: [{ country: 'COD', providers: [{ provider: 'MTN_MOMO_COD', currencies: [{ currency: 'USD', operationTypes: [{ DEPOSIT: { status: 'OPERATIONAL', minTransactionLimit: '1', maxTransactionLimit: '1000', decimalsInAmount: 'TWO', callbackUrl: process.env.PAWAPAY_CALLBACK_URL } }] }] }] }] });
+    vi.stubGlobal('fetch', vi.fn((input: string | URL | Request, init?: RequestInit) => {
+      const url = requestUrl(input);
+      if (url.endsWith('/v2/active-conf')) return jsonResponse({ signatureConfiguration: { signedRequestsOnly: true, signedCallbacks: true }, countries: [{ country: 'COD', providers: [{ provider: 'MTN_MOMO_COD', currencies: [{ currency: 'USD', operationTypes: [{ DEPOSIT: { status: 'OPERATIONAL', minTransactionLimit: '1', maxTransactionLimit: '1000', decimalsInAmount: 'TWO', callbackUrl: process.env.PAWAPAY_CALLBACK_URL } }] }] }] }] });
       if (url.endsWith('/v2/deposits')) {
         depositRequest = { url, init };
-        return Response.json({ depositId: 'f4401bd2-1568-4140-bf2d-eb77d2b2b639', status: 'ACCEPTED' });
+        return jsonResponse({ depositId: 'f4401bd2-1568-4140-bf2d-eb77d2b2b639', status: 'ACCEPTED' });
       }
       throw new Error('Unexpected test URL');
     }));
 
     await new PawaPaySandboxProvider().initiateDeposit({ paymentAttemptId: 'f4401bd2-1568-4140-bf2d-eb77d2b2b639', amountMinor: 2_500n, currency: 'USD', phoneNumber: '243812345678', networkProvider: 'MTN_MOMO_COD' });
-    const body = Buffer.from(String(depositRequest?.init?.body));
+    const body = Buffer.from(typeof depositRequest?.init?.body === 'string' ? depositRequest.init.body : '');
     const headers = depositRequest?.init?.headers as Record<string, string>;
     const signatureInput = headers['signature-input'] ?? '';
     const parameters = signatureInput.replace(/^sig-pp=/, '');
