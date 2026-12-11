@@ -133,7 +133,7 @@ describe('PawaPay sandbox billing provider', () => {
     process.env.PAWAPAY_API_TOKEN = 'sandbox-token-for-test-only';
     vi.stubGlobal('fetch', vi.fn(() => jsonResponse({ signatureConfiguration: { signedRequestsOnly: false, signedCallbacks: true }, countries: [{ country: 'COD', providers: [{ provider: 'MTN_MOMO_COD', currencies: [{ currency: 'CDF', operationTypes: [{ DEPOSIT: { status: 'OPERATIONAL', minTransactionLimit: '1', maxTransactionLimit: '1000', decimalsInAmount: 'NONE', callbackUrl: process.env.PAWAPAY_CALLBACK_URL } }] }] }] }] })));
     const provider = new PawaPaySandboxProvider();
-    await expect(provider.createPaymentIntent({ paymentAttemptId: 'f4401bd2-1568-4140-bf2d-eb77d2b2b639', amountMinor: 2_500n, currency: 'USD', details: { phoneNumber: '243812345678', networkProvider: 'MTN_MOMO_COD' } })).rejects.toThrow('billing quote');
+    await expect(provider.createPaymentIntent({ paymentAttemptId: 'f4401bd2-1568-4140-bf2d-eb77d2b2b639', amountMinor: 2_500n, currency: 'USD', details: { phoneNumber: '243812345678', networkProvider: 'MTN_MOMO_COD' } })).rejects.toThrow('PawaPay billing currency is unavailable');
   });
 
   it('signs outgoing deposits when the connected PawaPay account requires signed requests', async () => {
