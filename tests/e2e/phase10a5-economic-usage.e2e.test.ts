@@ -129,6 +129,30 @@ describe('platform economic usage report', () => {
     await request(server).get(url).set('Authorization', `Bearer ${ownerToken}`).expect(403);
   });
 
+  it('exposes only a bounded minimal organization directory to platform administrators', async () => {
+    const server = app.getHttpServer() as Server;
+    const base = '/api/v1/platform/organizations';
+    await request(server).get(base).expect(401);
+    await request(server).get(base).set('Authorization', `Bearer ${ownerToken}`).expect(403);
+    await request(server).get(base).set('Authorization', `Bearer ${adminToken}`).query({ q: 'E', limit: 101 }).expect(400);
+    await request(server).get(base).set('Authorization', `Bearer ${adminToken}`).query({ q: '  ' }).expect(400);
+
+    const first = bodyOf<{
+      organizations: Array<{ id: string; name: string; handle: string; status: string; createdAt: string }>;
+      limit: number; nextCursor: string | null;
+    }>(await request(server).get(base).set('Authorization', `Bearer ${adminToken}`).query({ q: 'Economic', limit: 1 }).expect(200));
+    expect(first).toMatchObject({ limit: 1 });
+    expect(first.organizations).toHaveLength(1);
+    expect(first.organizations[0]).toMatchObject({ id: expect.any(String), name: expect.stringContaining('Economic'), handle: expect.any(String), status: 'ACTIVE' });
+    expect(Object.keys(first.organizations[0]).sort()).toEqual(['createdAt', 'handle', 'id', 'name', 'status']);
+    expect(first.nextCursor).toBe(first.organizations[0].id);
+
+    const second = bodyOf<{ organizations: Array<{ id: string }>; nextCursor: string | null }>(await request(server)
+      .get(base).set('Authorization', `Bearer ${adminToken}`).query({ q: 'Economic', after: first.nextCursor, limit: 1 }).expect(200));
+    expect(second.organizations).toHaveLength(1);
+    expect(second.organizations[0].id).not.toBe(first.organizations[0].id);
+  });
+
   it('returns tenant-scoped resource measurements and explicitly leaves costs unmeasured', async () => {
     const server = app.getHttpServer() as Server;
     const response = await request(server).get(`/api/v1/platform/economics/organizations/${organizationId}/usage`)
