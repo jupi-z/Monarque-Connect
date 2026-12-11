@@ -31,7 +31,7 @@ export class BillingProviderService {
     return this.processVerifiedEvent('PAWAPAY_SANDBOX', event, event);
   }
 
-  private async processVerifiedEvent(provider: string, event: VerifiedBillingProviderEvent, payload: Record<string, unknown> | Buffer): Promise<{ accepted: true; duplicate: boolean }> {
+  private async processVerifiedEvent(provider: string, event: VerifiedBillingProviderEvent, payload: object | Buffer): Promise<{ accepted: true; duplicate: boolean }> {
     const context = currentEventContext() ?? createRequestContext();
 
     return this.prisma.$transaction(async (tx) => {
@@ -169,5 +169,5 @@ export class BillingProviderService {
 
   private stringField(value: unknown): string { if (typeof value !== 'string' || value.length === 0 || value.length > 200) throw new BadRequestException('Provider event field is invalid'); return value; }
   private bigintField(value: unknown): bigint { if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) throw new BadRequestException('Provider amount is invalid'); return BigInt(value); }
-  private hashPayload(payload: Record<string, unknown>): string { return createHash('sha256').update(JSON.stringify(payload)).digest('hex'); }
+  private hashPayload(payload: object): string { return createHash('sha256').update(JSON.stringify(payload)).digest('hex'); }
 }

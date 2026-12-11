@@ -110,7 +110,7 @@ describe('PawaPay sandbox billing provider', () => {
     process.env.FAIRSCALE_BILLING_PROVIDER = 'PAWAPAY_SANDBOX';
     process.env.PAWAPAY_API_TOKEN = 'sandbox-token-for-test-only';
     process.env.PAWAPAY_CALLBACK_URL = 'https://sandbox-callback.example/api/v1/billing/providers/PAWAPAY_SANDBOX/webhook';
-    const calls: Array<{ url: string; body?: string }> = [];
+    const calls: Array<{ url: string; body: string | undefined }> = [];
     vi.stubGlobal('fetch', vi.fn((input: string | URL | Request, init?: RequestInit) => {
       const url = requestUrl(input);
       calls.push({ url, body: typeof init?.body === 'string' ? init.body : undefined });
@@ -144,7 +144,7 @@ describe('PawaPay sandbox billing provider', () => {
     const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
     process.env.PAWAPAY_REQUEST_SIGNING_KEY_PEM = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
     process.env.PAWAPAY_REQUEST_SIGNING_KEY_ID = 'sandbox-key:1';
-    let depositRequest: { url: string; init?: RequestInit } | undefined;
+    let depositRequest: { url: string; init: RequestInit | undefined } | undefined;
     vi.stubGlobal('fetch', vi.fn((input: string | URL | Request, init?: RequestInit) => {
       const url = requestUrl(input);
       if (url.endsWith('/v2/active-conf')) return jsonResponse({ signatureConfiguration: { signedRequestsOnly: true, signedCallbacks: true }, countries: [{ country: 'COD', providers: [{ provider: 'MTN_MOMO_COD', currencies: [{ currency: 'USD', operationTypes: [{ DEPOSIT: { status: 'OPERATIONAL', minTransactionLimit: '1', maxTransactionLimit: '1000', decimalsInAmount: 'TWO', callbackUrl: process.env.PAWAPAY_CALLBACK_URL } }] }] }] }] });
