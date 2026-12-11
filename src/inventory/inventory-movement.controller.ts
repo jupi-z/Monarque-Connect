@@ -21,6 +21,6 @@ export class InventoryMovementController {
   }
 
   private toCommand(input: CreateInventoryMovementDto): InventoryMovementCommand {
-    return { establishmentId: input.establishmentId, warehouseId: input.warehouseId, itemId: input.itemId, movementType: input.movementType, sourceType: 'MANUAL', quantity: input.quantityDelta, reason: input.reason, occurredAt: input.occurredAt };
+    return { establishmentId: input.establishmentId, warehouseId: input.warehouseId, itemId: input.itemId, movementType: input.movementType, sourceType: 'MANUAL', quantity: input.quantityDelta, reason: input.reason, ...(input.occurredAt === undefined ? {} : { occurredAt: input.occurredAt }) };
   }
 }

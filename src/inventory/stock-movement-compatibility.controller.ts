@@ -12,6 +12,6 @@ export class StockMovementCompatibilityController {
 
   @Post()
   createLegacy(@CurrentPrincipal() principal: AuthPrincipal, @Param('organizationId') organizationId: string, @Headers('idempotency-key') key: string | undefined, @Body() input: CreateInventoryMovementDto): Promise<unknown> {
-    return this.movements.create(principal, organizationId, { establishmentId: input.establishmentId, warehouseId: input.warehouseId, itemId: input.itemId, movementType: input.movementType, sourceType: 'MANUAL', quantity: input.quantityDelta, reason: input.reason, occurredAt: input.occurredAt }, key ?? '');
+    return this.movements.create(principal, organizationId, { establishmentId: input.establishmentId, warehouseId: input.warehouseId, itemId: input.itemId, movementType: input.movementType, sourceType: 'MANUAL', quantity: input.quantityDelta, reason: input.reason, ...(input.occurredAt === undefined ? {} : { occurredAt: input.occurredAt }) }, key ?? '');
   }
 }

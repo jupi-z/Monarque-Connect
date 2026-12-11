@@ -40,6 +40,7 @@ const quoteSelect = {
   number: true,
   status: true,
   partyId: true,
+  opportunityId: true,
   currency: true,
   validUntil: true,
   totalNet: true,
@@ -99,20 +100,25 @@ export class QuoteService {
     try {
       return await this.prisma.$transaction(async (tx) => {
         const existing = await tx.quote.findFirst({ where: { organizationId, idempotencyKey }, select: quoteSelect });
-        if (existing) return this.serialize(existing);
+        if (existing) {
+          if (existing.opportunityId !== (input.opportunityId ?? null)) throw new ConflictException('Idempotency-Key was already used for a different quote opportunity');
+          return this.serialize(existing);
+        }
         const party = await tx.businessParty.findFirst({ where: { id: input.partyId, organizationId, active: true }, select: { id: true } });
         if (!party) throw new NotFoundException('Business party not found');
+        if (input.opportunityId) await this.assertOpportunityForQuote(tx, organizationId, input.establishmentId, input.partyId, input.opportunityId);
         const lines = await this.prepareLines(tx, organizationId, currency, input.lines);
         const id = randomUUID();
         const number = await this.numbering.allocate(SalesDocumentType.QUOTE, organizationId, new Date().getUTCFullYear(), tx);
-        const quote = await tx.quote.create({ data: { id, organizationId, establishmentId: input.establishmentId, number, partyId: input.partyId, currency, validUntil: this.dateOnly(input.validUntil), totalNet: this.sum(lines.map((line) => line.netAmount)), totalTax: this.sum(lines.map((line) => line.taxAmount)), totalGross: this.sum(lines.map((line) => line.grossAmount)), idempotencyKey, createdByUserId: principal.userId, lines: { create: lines.map((line, index) => ({ id: randomUUID(), lineIndex: index + 1, ...line })) } }, select: quoteSelect });
-        await this.recordMutation(tx, 'QUOTE_CREATED', 'sales.quote.created', principal, organizationId, quote.establishmentId, id, event, { status: quote.status, number: quote.number, currency: quote.currency, totalGross: quote.totalGross.toFixed(4) });
+        const quote = await tx.quote.create({ data: { id, organizationId, establishmentId: input.establishmentId, number, partyId: input.partyId, opportunityId: input.opportunityId ?? null, currency, validUntil: this.dateOnly(input.validUntil), totalNet: this.sum(lines.map((line) => line.netAmount)), totalTax: this.sum(lines.map((line) => line.taxAmount)), totalGross: this.sum(lines.map((line) => line.grossAmount)), idempotencyKey, createdByUserId: principal.userId, lines: { create: lines.map((line, index) => ({ id: randomUUID(), lineIndex: index + 1, ...line })) } }, select: quoteSelect });
+        await this.recordMutation(tx, 'QUOTE_CREATED', 'sales.quote.created', principal, organizationId, quote.establishmentId, id, event, { status: quote.status, number: quote.number, currency: quote.currency, totalGross: quote.totalGross.toFixed(4), opportunityId: quote.opportunityId });
         return this.serialize(quote);
       });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         const existing = await this.prisma.quote.findFirst({ where: { organizationId, idempotencyKey }, select: quoteSelect });
-        if (existing) return this.serialize(existing);
+        if (existing && existing.establishmentId === input.establishmentId && existing.partyId === input.partyId && existing.opportunityId === (input.opportunityId ?? null)) return this.serialize(existing);
+        if (existing) throw new ConflictException('Idempotency-Key was already used for a different quote command');
         throw new ConflictException('Quote conflicts with an existing record');
       }
       throw this.normalizeCalculationError(error);
@@ -129,7 +135,7 @@ export class QuoteService {
       return await this.prisma.$transaction(async (tx) => {
         const existing = await tx.quote.findFirst({ where: { organizationId, idempotencyKey }, select: quoteSelect });
         if (existing) {
-          if (existing.partyId !== input.partyId || existing.establishmentId !== input.establishmentId || existing.validUntil?.toISOString().slice(0, 10) !== input.validUntil || existing.lines.length !== 1 || existing.lines[0]!.pricingQuoteId !== input.pricingQuoteId || existing.lines[0]!.productCode !== productCode) {
+          if (existing.partyId !== input.partyId || existing.opportunityId !== (input.opportunityId ?? null) || existing.establishmentId !== input.establishmentId || existing.validUntil?.toISOString().slice(0, 10) !== input.validUntil || existing.lines.length !== 1 || existing.lines[0]!.pricingQuoteId !== input.pricingQuoteId || existing.lines[0]!.productCode !== productCode) {
             throw new ConflictException('Idempotency-Key was already used for a different priced quote command');
           }
           return this.serialize(existing);
@@ -140,18 +146,19 @@ export class QuoteService {
         if (!organization) throw new NotFoundException();
         const party = await tx.businessParty.findFirst({ where: { id: input.partyId, organizationId, active: true }, select: { id: true } });
         if (!party) throw new NotFoundException('Business party not found');
+        if (input.opportunityId) await this.assertOpportunityForQuote(tx, organizationId, input.establishmentId, input.partyId, input.opportunityId);
         const pricingQuote = await this.pricingQuotes.resolveForSalesQuote(tx, { organizationId, productCode, establishmentId: input.establishmentId, quoteId: input.pricingQuoteId, at: new Date() });
         const line = this.preparePricedLine(pricingQuote, organization.defaultCurrency);
         const id = randomUUID();
         const number = await this.numbering.allocate(SalesDocumentType.QUOTE, organizationId, new Date().getUTCFullYear(), tx);
-        const quote = await tx.quote.create({ data: { id, organizationId, establishmentId: input.establishmentId, number, partyId: input.partyId, currency: organization.defaultCurrency, validUntil: this.dateOnly(input.validUntil), totalNet: line.netAmount, totalTax: line.taxAmount, totalGross: line.grossAmount, idempotencyKey, createdByUserId: principal.userId, lines: { create: [{ id: randomUUID(), lineIndex: 1, ...line }] } }, select: quoteSelect });
-        await this.recordMutation(tx, 'QUOTE_CREATED', 'sales.quote.created', principal, organizationId, quote.establishmentId, id, event, { status: quote.status, number: quote.number, currency: quote.currency, totalGross: quote.totalGross.toFixed(4), pricingQuoteId: input.pricingQuoteId, productCode });
+        const quote = await tx.quote.create({ data: { id, organizationId, establishmentId: input.establishmentId, number, partyId: input.partyId, opportunityId: input.opportunityId ?? null, currency: organization.defaultCurrency, validUntil: this.dateOnly(input.validUntil), totalNet: line.netAmount, totalTax: line.taxAmount, totalGross: line.grossAmount, idempotencyKey, createdByUserId: principal.userId, lines: { create: [{ id: randomUUID(), lineIndex: 1, ...line }] } }, select: quoteSelect });
+        await this.recordMutation(tx, 'QUOTE_CREATED', 'sales.quote.created', principal, organizationId, quote.establishmentId, id, event, { status: quote.status, number: quote.number, currency: quote.currency, totalGross: quote.totalGross.toFixed(4), pricingQuoteId: input.pricingQuoteId, productCode, opportunityId: quote.opportunityId });
         return this.serialize(quote);
       });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         const existing = await this.prisma.quote.findFirst({ where: { organizationId, idempotencyKey }, select: quoteSelect });
-        if (existing && existing.lines.length === 1 && existing.lines[0]!.pricingQuoteId === input.pricingQuoteId && existing.lines[0]!.productCode === productCode) return this.serialize(existing);
+        if (existing && existing.establishmentId === input.establishmentId && existing.partyId === input.partyId && existing.opportunityId === (input.opportunityId ?? null) && existing.validUntil?.toISOString().slice(0, 10) === input.validUntil && existing.lines.length === 1 && existing.lines[0]!.pricingQuoteId === input.pricingQuoteId && existing.lines[0]!.productCode === productCode) return this.serialize(existing);
         throw new ConflictException('Quote conflicts with an existing record');
       }
       throw this.normalizeCalculationError(error);
@@ -240,7 +247,13 @@ export class QuoteService {
   }
 
   private serialize(quote: QuoteWithLines): unknown {
-    return { id: quote.id, organizationId: quote.organizationId, establishmentId: quote.establishmentId, number: quote.number, partyId: quote.partyId, status: quote.status, currency: quote.currency.trim(), validUntil: quote.validUntil?.toISOString().slice(0, 10) ?? null, lines: quote.lines.map((line) => ({ lineIndex: line.lineIndex, productCode: line.productCode, pricingQuoteId: line.pricingQuoteId, itemId: line.itemId, skuSnapshot: line.itemSkuSnapshot, descriptionSnapshot: line.descriptionSnapshot ?? '', unitSnapshot: line.unitSnapshot, quantity: line.quantity.toFixed(6), unitPrice: line.unitPrice.toFixed(4), discountAmount: line.discountAmount.toFixed(4), taxMode: line.taxMode, taxCodeSnapshot: line.taxCodeSnapshot, taxRate: line.taxRate.toFixed(4), taxAmount: line.taxAmount.toFixed(4), netAmount: line.netAmount.toFixed(4), grossAmount: line.grossAmount.toFixed(4) })), totalNet: quote.totalNet.toFixed(4), totalTax: quote.totalTax.toFixed(4), totalGross: quote.totalGross.toFixed(4), createdAt: quote.createdAt.toISOString(), updatedAt: quote.updatedAt.toISOString() };
+    return { id: quote.id, organizationId: quote.organizationId, establishmentId: quote.establishmentId, ...(quote.opportunityId ? { opportunityId: quote.opportunityId } : {}), number: quote.number, partyId: quote.partyId, status: quote.status, currency: quote.currency.trim(), validUntil: quote.validUntil?.toISOString().slice(0, 10) ?? null, lines: quote.lines.map((line) => ({ lineIndex: line.lineIndex, productCode: line.productCode, pricingQuoteId: line.pricingQuoteId, itemId: line.itemId, skuSnapshot: line.itemSkuSnapshot, descriptionSnapshot: line.descriptionSnapshot ?? '', unitSnapshot: line.unitSnapshot, quantity: line.quantity.toFixed(6), unitPrice: line.unitPrice.toFixed(4), discountAmount: line.discountAmount.toFixed(4), taxMode: line.taxMode, taxCodeSnapshot: line.taxCodeSnapshot, taxRate: line.taxRate.toFixed(4), taxAmount: line.taxAmount.toFixed(4), netAmount: line.netAmount.toFixed(4), grossAmount: line.grossAmount.toFixed(4) })), totalNet: quote.totalNet.toFixed(4), totalTax: quote.totalTax.toFixed(4), totalGross: quote.totalGross.toFixed(4), createdAt: quote.createdAt.toISOString(), updatedAt: quote.updatedAt.toISOString() };
+  }
+
+  private async assertOpportunityForQuote(tx: Prisma.TransactionClient, organizationId: string, establishmentId: string, partyId: string, opportunityId: string): Promise<void> {
+    const opportunity = await tx.opportunity.findFirst({ where: { id: opportunityId, organizationId, establishmentId, status: 'OPEN', active: true }, select: { partyId: true } });
+    if (!opportunity) throw new NotFoundException('Open opportunity not found in this organization and establishment');
+    if (opportunity.partyId && opportunity.partyId !== partyId) throw new ConflictException('Quote customer must match the opportunity customer');
   }
 
   private preparePricedLine(quote: PosConsumablePricingQuote, currency: string): PreparedLine & { productCode: ProductCode; pricingQuoteId: string } {

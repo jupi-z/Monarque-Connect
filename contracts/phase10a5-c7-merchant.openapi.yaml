@@ -2693,6 +2693,9 @@ components:
         establishmentId:
           type: string
           format: uuid
+        opportunityId:
+          type: string
+          format: uuid
         partyId:
           type: string
           format: uuid
@@ -2735,6 +2738,10 @@ components:
         establishmentId:
           type: string
           format: uuid
+        opportunityId:
+          type: string
+          format: uuid
+          nullable: true
         number:
           type: string
           pattern: ^Q-[0-9]{4}-[0-9]{6}$
@@ -3503,6 +3510,7 @@ components:
             - string
             - "null"
           pattern: ^-?(0|[1-9][0-9]{0,14})(\\.[0-9]{1,4})?$
+          description: For an open session, this is a read-time estimate derived from the opening count and current cash movements; closure recalculates and persists the authoritative amount. For a closed session, this is the persisted closing amount.
         countedAmount:
           type:
             - string

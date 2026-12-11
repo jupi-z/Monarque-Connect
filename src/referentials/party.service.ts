@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, type AuditAction } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service.js';
@@ -43,19 +43,34 @@ export class PartyService {
     return this.serialize(party);
   }
 
-  async create(principal: AuthPrincipal, organizationId: string, input: CreatePartyDto): Promise<unknown> {
+  async create(principal: AuthPrincipal, organizationId: string, input: CreatePartyDto, rawKey?: string): Promise<unknown> {
     await this.authorization.requireModule(principal, organizationId, 'CRM', 'parties:write');
+    const key = rawKey === undefined ? undefined : this.requireKey(rawKey);
+    const normalized = { type: input.type, displayName: input.displayName.trim(), ...(input.email !== undefined ? { email: input.email.trim().toLowerCase() } : {}), ...(input.phone !== undefined ? { phone: input.phone.trim() } : {}), ...(input.taxId !== undefined ? { taxId: input.taxId.trim() } : {}), ...(input.notes !== undefined ? { notes: input.notes.trim() } : {}) };
+    const operation = 'CRM_PARTY_CREATE';
+    const payloadHash = key ? this.hash({ operation, input: normalized }) : undefined;
     const id = randomUUID();
     const eventContext = currentEventContext();
     const context = eventContext?.requestId ? { requestId: eventContext.requestId, correlationId: eventContext.correlationId } : createRequestContext();
-    return this.prisma.$transaction(async (tx) => {
-      const party = await tx.businessParty.create({ data: { id, organizationId, type: input.type, displayName: input.displayName.trim(), ...(input.email !== undefined ? { email: input.email.trim().toLowerCase() } : {}), ...(input.phone !== undefined ? { phone: input.phone.trim() } : {}), ...(input.taxId !== undefined ? { taxId: input.taxId.trim() } : {}), ...(input.notes !== undefined ? { notes: input.notes.trim() } : {}) }, select: this.select });
-      await this.recordMutation(tx, 'BUSINESS_PARTY_CREATED', 'business_party.created', principal, organizationId, id, context, { type: party.type, displayName: party.displayName });
-      return this.serialize(party);
-    }).catch((error: unknown) => {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') throw new ConflictException('Business party conflicts with an existing record');
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        if (key && payloadHash) {
+          const replay = await this.findCommand(tx, organizationId, principal.userId, operation, key, payloadHash);
+          if (replay) return this.getForResponse(tx, organizationId, replay.resourceId);
+        }
+        const party = await tx.businessParty.create({ data: { id, organizationId, ...normalized }, select: this.select });
+        if (key && payloadHash) await this.createCommand(tx, { organizationId, actorUserId: principal.userId, operation, key, payloadHash, resourceId: id });
+        await this.recordMutation(tx, 'BUSINESS_PARTY_CREATED', 'business_party.created', principal, organizationId, id, context, { type: party.type, displayName: party.displayName });
+        return this.serialize(party);
+      });
+    } catch (error) {
+      if (this.isUnique(error) && key && payloadHash) {
+        const command = await this.prisma.phase8IdempotencyKey.findUnique({ where: { organizationId_actorUserId_operation_key: { organizationId, actorUserId: principal.userId, operation, key } }, select: { id: true } });
+        if (command) return this.replay(principal, organizationId, operation, key, payloadHash);
+      }
+      if (this.isUnique(error)) throw new ConflictException('Business party conflicts with an existing record');
       throw error;
-    });
+    }
   }
 
   async update(principal: AuthPrincipal, organizationId: string, partyId: string, input: UpdatePartyDto): Promise<unknown> {
@@ -98,6 +113,39 @@ export class PartyService {
   }
 
   private readonly select = { id: true, organizationId: true, type: true, displayName: true, email: true, phone: true, taxId: true, notes: true, active: true, createdAt: true, updatedAt: true } as const;
+
+  private async findCommand(tx: Prisma.TransactionClient, organizationId: string, actorUserId: string, operation: string, key: string, payloadHash: string): Promise<{ resourceId: string } | null> {
+    const command = await tx.phase8IdempotencyKey.findUnique({ where: { organizationId_actorUserId_operation_key: { organizationId, actorUserId, operation, key } }, select: { resourceId: true, payloadHash: true } });
+    if (!command) return null;
+    if (command.payloadHash !== payloadHash) throw new ConflictException('Idempotency-Key was already used with a different command');
+    return command;
+  }
+
+  private async createCommand(tx: Prisma.TransactionClient, input: { organizationId: string; actorUserId: string; operation: string; key: string; payloadHash: string; resourceId: string }): Promise<void> {
+    await tx.phase8IdempotencyKey.create({ data: { id: randomUUID(), resourceType: 'BusinessParty', establishmentId: null, ...input } });
+  }
+
+  private async getForResponse(client: PrismaService | Prisma.TransactionClient, organizationId: string, partyId: string): Promise<unknown> {
+    const party = await client.businessParty.findFirst({ where: { id: partyId, organizationId }, select: this.select });
+    if (!party) throw new NotFoundException();
+    return this.serialize(party);
+  }
+
+  private async replay(principal: AuthPrincipal, organizationId: string, operation: string, key: string, payloadHash: string): Promise<unknown> {
+    const command = await this.prisma.phase8IdempotencyKey.findUnique({ where: { organizationId_actorUserId_operation_key: { organizationId, actorUserId: principal.userId, operation, key } }, select: { resourceId: true, payloadHash: true, resourceType: true } });
+    if (!command || command.resourceType !== 'BusinessParty' || command.payloadHash !== payloadHash) throw new ConflictException('Idempotency-Key could not be replayed');
+    return this.getForResponse(this.prisma, organizationId, command.resourceId);
+  }
+
+  private requireKey(value: string): string {
+    const key = value.trim();
+    if (key.length < 16 || key.length > 200 || /[\r\n]/.test(value)) throw new BadRequestException('Idempotency-Key is invalid');
+    return key;
+  }
+
+  private hash(value: unknown): string { return createHash('sha256').update(JSON.stringify(value)).digest('hex'); }
+
+  private isUnique(error: unknown): boolean { return error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002'; }
 
   private serialize(party: { id: string; organizationId: string; type: string; displayName: string; email: string | null; phone: string | null; taxId: string | null; notes: string | null; active: boolean; createdAt: Date; updatedAt: Date }): unknown {
     return { ...party, createdAt: party.createdAt.toISOString(), updatedAt: party.updatedAt.toISOString() };

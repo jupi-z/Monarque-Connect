@@ -1,34 +1,4 @@
 services:
-  object-storage:
-    image: minio/minio:RELEASE.2025-10-15T17-29-55Z
-    command: server /data
-    env_file: .env
-    environment:
-      MINIO_ROOT_USER: ${DOCUMENT_S3_ACCESS_KEY_ID}
-      MINIO_ROOT_PASSWORD: ${DOCUMENT_S3_SECRET_ACCESS_KEY}
-    ports:
-      - "127.0.0.1:3411:9000"
-    volumes:
-      - object-storage:/data
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://127.0.0.1:9000/minio/health/live"]
-      interval: 10s
-      timeout: 5s
-      retries: 12
-
-  object-storage-init:
-    image: minio/mc:RELEASE.2025-10-07T14-32-25Z
-    env_file: .env
-    depends_on:
-      object-storage:
-        condition: service_healthy
-    entrypoint: ["/bin/sh", "-c"]
-    command: >-
-      "mc alias set pilot http://object-storage:9000
-      \"$$DOCUMENT_S3_ACCESS_KEY_ID\" \"$$DOCUMENT_S3_SECRET_ACCESS_KEY\" &&
-      mc mb --ignore-existing pilot/\"$$DOCUMENT_S3_BUCKET\" &&
-      mc anonymous set none pilot/\"$$DOCUMENT_S3_BUCKET\""
-
   api:
     build:
       context: ../..
@@ -36,14 +6,11 @@ services:
     network_mode: host
     env_file: .env
     environment:
-      DOCUMENT_S3_ENDPOINT: http://127.0.0.1:3411
+      DOCUMENT_S3_ENDPOINT: ${DOCUMENT_S3_ENDPOINT:-http://127.0.0.1:3411}
       JWT_PRIVATE_KEY_FILE: /run/monarque-connect-secrets/jwt-private.pem
       JWT_PUBLIC_KEY_FILE: /run/monarque-connect-secrets/jwt-public.pem
     volumes:
       - /opt/monarque-connect-pilot/secrets:/run/monarque-connect-secrets:ro
-    depends_on:
-      object-storage-init:
-        condition: service_completed_successfully
     restart: unless-stopped
 
   events-worker:
@@ -54,15 +21,9 @@ services:
     network_mode: host
     env_file: .env
     environment:
-      DOCUMENT_S3_ENDPOINT: http://127.0.0.1:3411
+      DOCUMENT_S3_ENDPOINT: ${DOCUMENT_S3_ENDPOINT:-http://127.0.0.1:3411}
       JWT_PRIVATE_KEY_FILE: /run/monarque-connect-secrets/jwt-private.pem
       JWT_PUBLIC_KEY_FILE: /run/monarque-connect-secrets/jwt-public.pem
     volumes:
       - /opt/monarque-connect-pilot/secrets:/run/monarque-connect-secrets:ro
-    depends_on:
-      object-storage-init:
-        condition: service_completed_successfully
     restart: unless-stopped
-
-volumes:
-  object-storage:

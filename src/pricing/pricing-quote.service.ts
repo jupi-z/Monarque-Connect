@@ -167,7 +167,7 @@ export class PricingQuoteService {
           });
           if (!variant) throw new NotFoundException('Commercial offer not found');
         }
-        if (input.channelCode && input.channelCode !== offer.channelCode) throw new NotFoundException('Commercial offer not found');
+        if (input.channelCode && offer.channelCode && input.channelCode !== offer.channelCode) throw new NotFoundException('Commercial offer not found');
         if (offer.establishmentId && input.establishmentId && input.establishmentId !== offer.establishmentId) {
           throw new NotFoundException('Commercial offer not found');
         }

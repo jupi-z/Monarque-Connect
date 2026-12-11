@@ -190,6 +190,96 @@ describe('Sales quotes', () => {
       .expect(400);
   });
 
+  it('preserves a tenant- and establishment-scoped opportunity link on the quote', async () => {
+    const opportunityResponse = await request(serverOf(app))
+      .post(`/api/v1/organizations/${organizationId}/opportunities`)
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .set('Idempotency-Key', `quote-opportunity-${randomUUID()}`)
+      .send({ establishmentId: primaryEstablishmentId, partyId, name: 'Linked commercial opportunity' })
+      .expect(201);
+    const opportunityId = bodyOf<{ id: string }>(opportunityResponse).id;
+    const linkedKey = `linked-quote-${randomUUID()}`;
+    const linkedPayload = { establishmentId: primaryEstablishmentId, opportunityId, partyId, validUntil: '2027-01-31', currency: 'EUR', lines: [{ itemId, descriptionSnapshot: 'Linked offer', unitSnapshot: 'unit', quantity: '1', unitPrice: '10', taxMode: 'EXCLUSIVE' }] };
+
+    const linked = await request(serverOf(app))
+      .post(`/api/v1/organizations/${organizationId}/quotes`)
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .set('Idempotency-Key', linkedKey)
+      .send(linkedPayload)
+      .expect(201);
+    const quoteId = bodyOf<{ id: string; opportunityId: string }>(linked).id;
+    expect(bodyOf<{ opportunityId: string }>(linked).opportunityId).toBe(opportunityId);
+
+    const otherPartyResponse = await request(serverOf(app))
+      .post(`/api/v1/organizations/${organizationId}/parties`)
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .set('Idempotency-Key', `quote-other-party-${randomUUID()}`)
+      .send({ type: 'CUSTOMER', displayName: 'Different quote customer' })
+      .expect(201);
+    const otherPartyId = bodyOf<{ id: string }>(otherPartyResponse).id;
+
+    const fetched = await request(serverOf(app))
+      .get(`/api/v1/organizations/${organizationId}/quotes/${quoteId}`)
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .expect(200);
+    expect(bodyOf<{ opportunityId: string }>(fetched).opportunityId).toBe(opportunityId);
+
+    const replay = await request(serverOf(app))
+      .post(`/api/v1/organizations/${organizationId}/quotes`)
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .set('Idempotency-Key', linkedKey)
+      .send(linkedPayload)
+      .expect(201);
+    expect(bodyOf<{ id: string }>(replay).id).toBe(quoteId);
+
+    const otherOpportunityResponse = await request(serverOf(app))
+      .post(`/api/v1/organizations/${organizationId}/opportunities`)
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .set('Idempotency-Key', `quote-other-opportunity-${randomUUID()}`)
+      .send({ establishmentId: primaryEstablishmentId, partyId, name: 'Alternative opportunity' })
+      .expect(201);
+    const otherOpportunityId = bodyOf<{ id: string }>(otherOpportunityResponse).id;
+    await request(serverOf(app))
+      .post(`/api/v1/organizations/${organizationId}/quotes`)
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .set('Idempotency-Key', linkedKey)
+      .send({ ...linkedPayload, opportunityId: otherOpportunityId })
+      .expect(409);
+
+    const concurrentOpportunities = await Promise.all(['Concurrent opportunity A', 'Concurrent opportunity B'].map(async (name) => {
+      const response = await request(serverOf(app))
+        .post(`/api/v1/organizations/${organizationId}/opportunities`)
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .set('Idempotency-Key', `quote-${randomUUID()}`)
+        .send({ establishmentId: primaryEstablishmentId, partyId, name })
+        .expect(201);
+      return bodyOf<{ id: string }>(response).id;
+    }));
+    const concurrentKey = `concurrent-quote-${randomUUID()}`;
+    const concurrentResponses = await Promise.all(concurrentOpportunities.map((concurrentOpportunityId) =>
+      request(serverOf(app))
+        .post(`/api/v1/organizations/${organizationId}/quotes`)
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .set('Idempotency-Key', concurrentKey)
+        .send({ ...linkedPayload, opportunityId: concurrentOpportunityId }),
+    ));
+    expect(concurrentResponses.map((response) => response.status).sort()).toEqual([201, 409]);
+
+    await request(serverOf(app))
+      .post(`/api/v1/organizations/${organizationId}/quotes`)
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .set('Idempotency-Key', `quote-wrong-party-${randomUUID()}`)
+      .send({ establishmentId: primaryEstablishmentId, opportunityId, partyId: otherPartyId, validUntil: '2027-01-31', currency: 'EUR', lines: [{ itemId, descriptionSnapshot: 'Mismatch', unitSnapshot: 'unit', quantity: '1', unitPrice: '10', taxMode: 'EXCLUSIVE' }] })
+      .expect(409);
+
+    await request(serverOf(app))
+      .post(`/api/v1/organizations/${organizationId}/quotes`)
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .set('Idempotency-Key', `quote-wrong-establishment-${randomUUID()}`)
+      .send({ establishmentId: secondaryEstablishmentId, opportunityId, partyId, validUntil: '2027-01-31', currency: 'EUR', lines: [{ itemId, descriptionSnapshot: 'Mismatch', unitSnapshot: 'unit', quantity: '1', unitPrice: '10', taxMode: 'EXCLUSIVE' }] })
+      .expect(404);
+  });
+
   async function createQuote(key: string, token: string, lineOverrides: Record<string, string> = {}): Promise<Response> {
     const response = await request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/quotes`).set('Authorization', `Bearer ${token}`).set('Idempotency-Key', key).send({ establishmentId: primaryEstablishmentId, partyId, validUntil: '2026-12-31', currency: 'EUR', lines: [{ itemId, descriptionSnapshot: 'Client description', unitSnapshot: 'CLIENT', quantity: '1', unitPrice: '10.0000', taxMode: 'EXCLUSIVE', ...lineOverrides }] });
     expect(response.status).toBe(201);

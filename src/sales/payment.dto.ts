@@ -3,6 +3,7 @@ import { IsDateString, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLen
 
 const numberTransform = ({ value }: { value: unknown }): unknown => value === undefined ? value : Number(value);
 const moneyPattern = /^\d+(?:\.\d{1,4})?$/;
+const cashReceiptMoneyPattern = /^\d{1,15}(?:\.\d{1,4})?$/;
 
 export class OrganizationInvoicePaymentParams {
   @IsUUID()
@@ -42,6 +43,25 @@ export class CreatePaymentRecordDto {
 
   @IsDateString()
   paidAt!: string;
+}
+
+export class CreateInvoiceCashReceiptDto {
+  @IsString()
+  @MaxLength(20)
+  @Matches(cashReceiptMoneyPattern)
+  amount!: string;
+
+  @IsString()
+  @Matches(/^[A-Z]{3}$/)
+  currency!: string;
+
+  @IsUUID()
+  cashSessionId!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  reference?: string;
 }
 
 export class PaymentListQuery {

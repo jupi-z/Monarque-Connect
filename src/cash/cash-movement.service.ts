@@ -18,6 +18,55 @@ type Movement = Prisma.CashMovementGetPayload<{ select: typeof select }>;
 export class CashMovementService {
   constructor(private readonly prisma: PrismaService, private readonly authorization: AuthorizationService, private readonly outbox: PrismaOutboxWriter) {}
 
+  /** Records a non-POS invoice cash receipt in the operator's open POS session. */
+  async recordInvoiceCashReceipt(
+    tx: Prisma.TransactionClient,
+    principal: AuthPrincipal,
+    input: { organizationId: string; establishmentId: string; productCode: string; cashSessionId: string; paymentRecordId: string; invoiceId: string; amount: Prisma.Decimal; currency: string },
+    context: { requestId: string; correlationId: string },
+  ): Promise<{ id: string }> {
+    const candidate = await tx.cashSession.findFirst({ where: { id: input.cashSessionId, organizationId: input.organizationId },
+      select: { terminalId: true, cashAccountId: true } });
+    if (!candidate) throw new NotFoundException('POS cash session not found');
+
+    await tx.$queryRaw(Prisma.sql`SELECT id FROM "cash_accounts" WHERE id = ${candidate.cashAccountId}::uuid AND organization_id = ${input.organizationId}::uuid FOR UPDATE`);
+    await tx.$queryRaw(Prisma.sql`SELECT id FROM "pos_terminals" WHERE id = ${candidate.terminalId}::uuid AND organization_id = ${input.organizationId}::uuid FOR UPDATE`);
+    await tx.$queryRaw(Prisma.sql`SELECT id FROM "cash_sessions" WHERE id = ${input.cashSessionId}::uuid AND organization_id = ${input.organizationId}::uuid FOR UPDATE`);
+
+    const [account, terminal, session, payment] = await Promise.all([
+      tx.cashAccount.findFirst({ where: { id: candidate.cashAccountId, organizationId: input.organizationId }, select: { id: true, establishmentId: true, currency: true, status: true } }),
+      tx.posTerminal.findFirst({ where: { id: candidate.terminalId, organizationId: input.organizationId }, select: { id: true, establishmentId: true, productCode: true, status: true } }),
+      tx.cashSession.findFirst({ where: { id: input.cashSessionId, organizationId: input.organizationId }, select: { id: true, establishmentId: true, productCode: true, terminalId: true, cashAccountId: true, operatorUserId: true, currency: true, status: true } }),
+      tx.paymentRecord.findFirst({ where: { id: input.paymentRecordId, organizationId: input.organizationId, invoiceId: input.invoiceId, establishmentId: input.establishmentId, productCode: input.productCode, amount: input.amount, currency: input.currency, methodCode: 'CASH', status: 'RECORDED', reversalOfId: null }, select: { id: true } }),
+    ]);
+    if (!account || !terminal || !session) throw new NotFoundException('POS terminal, cash session, or account not found');
+    if (session.establishmentId !== input.establishmentId || session.productCode !== input.productCode
+      || session.terminalId !== terminal.id || session.cashAccountId !== account.id
+      || terminal.establishmentId !== input.establishmentId || terminal.productCode !== input.productCode
+      || account.establishmentId !== input.establishmentId || account.currency.trim() !== input.currency
+      || session.currency.trim() !== input.currency) {
+      throw new ConflictException('Cash session, account, invoice, and currency scopes do not match');
+    }
+    if (session.operatorUserId !== principal.userId) throw new ConflictException('Invoice cash receipt requires the active cash-session operator');
+    if (session.status !== 'OPEN' || terminal.status !== 'ACTIVE' || account.status !== 'ACTIVE') {
+      throw new ConflictException('POS cash session, terminal, or account is inactive');
+    }
+    if (!payment) throw new ConflictException('Cash receipt does not match its canonical invoice payment');
+    if (!input.amount.isFinite() || input.amount.lte(0) || input.amount.decimalPlaces() > 4) throw new BadRequestException('Invoice cash receipt amount is invalid');
+    const existing = await tx.cashMovement.findFirst({ where: { organizationId: input.organizationId, sourceType: 'PAYMENT_RECORD', sourceId: input.paymentRecordId }, select: { id: true } });
+    if (existing) throw new ConflictException('Cash movement already exists for this payment record');
+
+    const id = randomUUID();
+    await tx.cashMovement.create({ data: { id, organizationId: input.organizationId, establishmentId: input.establishmentId,
+      cashAccountId: account.id, cashSessionId: session.id, productCode: input.productCode, direction: 'IN', amount: input.amount,
+      currency: input.currency, occurredAt: new Date(), reason: 'Invoice cash receipt', sourceType: 'PAYMENT_RECORD', sourceId: input.paymentRecordId,
+      createdByUserId: principal.userId } });
+    await this.mutate(tx, 'CASH_MOVEMENT_CREATED', 'cash.movement.created.v1', principal, input.organizationId,
+      input.establishmentId, id, context, { invoiceId: input.invoiceId, paymentRecordId: input.paymentRecordId,
+        cashSessionId: session.id, cashAccountId: account.id, direction: 'IN', amount: input.amount.toFixed(4), currency: input.currency });
+    return { id };
+  }
+
   /** Internal POS receipt port. A sale records the amount applied, never the tendered cash. */
   async recordPosSaleReceipt(
     tx: Prisma.TransactionClient,
@@ -130,7 +179,7 @@ export class CashMovementService {
         const existing = await this.findCommand(tx, organizationId, principal.userId, 'CASH_MOVEMENT_CREATE', key, hash);
         if (existing?.movementId) return this.responseFromTx(tx, organizationId, existing.movementId);
         await this.assertNoOpenPosSession(tx, organizationId, account.id);
-        await this.assertSource(tx, organizationId, input.establishmentId, input.sourceType, input.sourceId, account.currency);
+        await this.assertSource(tx, organizationId, input.establishmentId, input.sourceType, input.sourceId, account.currency, input.direction, amount);
         if (account.status !== 'ACTIVE') throw new ConflictException('Cash account is inactive');
         await this.assertSufficient(tx, organizationId, account.id, input.direction, amount);
         const movement = await tx.cashMovement.create({ data: { id: randomUUID(), organizationId, establishmentId: input.establishmentId, cashAccountId: account.id, direction: input.direction, amount, currency: account.currency, occurredAt, reason: input.reason.trim(), sourceType: input.sourceType ?? null, sourceId: input.sourceId ?? null, idempotencyKey: key, createdByUserId: principal.userId }, select });
@@ -176,7 +225,19 @@ export class CashMovementService {
   private async assertNoOpenPosSession(tx: Prisma.TransactionClient, organizationId: string, cashAccountId: string): Promise<void> { const session = await tx.cashSession.findFirst({ where: { organizationId, cashAccountId, status: 'OPEN' }, select: { id: true } }); if (session) throw new ConflictException('Cash account is controlled by an open POS session'); }
   private assertAccount(account: { establishmentId: string; currency: string; status: string }, establishmentId: string): void { if (account.establishmentId !== establishmentId) throw new ConflictException('Cash account is outside the establishment'); }
   private async assertSufficient(tx: Prisma.TransactionClient, organizationId: string, accountId: string, direction: CashMovementDirection, amount: Prisma.Decimal): Promise<void> { if (direction !== 'OUT') return; const [ins, outs] = await Promise.all([tx.cashMovement.aggregate({ where: { organizationId, cashAccountId: accountId, direction: 'IN' }, _sum: { amount: true } }), tx.cashMovement.aggregate({ where: { organizationId, cashAccountId: accountId, direction: 'OUT' }, _sum: { amount: true } })]); if ((ins._sum.amount ?? new Prisma.Decimal(0)).sub(outs._sum.amount ?? new Prisma.Decimal(0)).lt(amount)) throw new ConflictException('Cash account has insufficient balance'); }
-  private async assertSource(tx: Prisma.TransactionClient, organizationId: string, establishmentId: string, type?: Extract<CashMovementSourceType, 'PAYMENT_RECORD' | 'EXPENSE'>, id?: string, currency?: string): Promise<void> { if (!type && !id) return; if (!type || !id) throw new BadRequestException('Source type and source id must be provided together'); if (type === 'EXPENSE') { const row = await tx.expense.findFirst({ where: { id, organizationId }, select: { establishmentId: true, status: true, currency: true } }); if (!row || row.establishmentId !== establishmentId || row.status !== 'RECORDED' || row.currency.trim() !== currency?.trim()) throw new ConflictException('Expense source is invalid'); } else { const row = await tx.paymentRecord.findFirst({ where: { id, organizationId }, select: { establishmentId: true, status: true, currency: true } }); if (!row || row.establishmentId !== establishmentId || row.status !== 'RECORDED' || row.currency.trim() !== currency?.trim()) throw new ConflictException('Payment record source is invalid'); } }
+  private async assertSource(tx: Prisma.TransactionClient, organizationId: string, establishmentId: string, type?: Extract<CashMovementSourceType, 'PAYMENT_RECORD' | 'EXPENSE'>, id?: string, currency?: string, direction?: CashMovementDirection, amount?: Prisma.Decimal): Promise<void> {
+    if (!type && !id) return;
+    if (!type || !id) throw new BadRequestException('Source type and source id must be provided together');
+    if (type === 'EXPENSE') {
+      const row = await tx.expense.findFirst({ where: { id, organizationId }, select: { establishmentId: true, status: true, currency: true, amount: true } });
+      if (!row || row.establishmentId !== establishmentId || row.status !== 'RECORDED' || row.currency.trim() !== currency?.trim()
+        || direction !== 'OUT' || !amount?.eq(row.amount)) throw new ConflictException('Expense source is invalid');
+      return;
+    }
+    const row = await tx.paymentRecord.findFirst({ where: { id, organizationId }, select: { establishmentId: true, status: true, currency: true, amount: true } });
+    if (!row || row.establishmentId !== establishmentId || row.status !== 'RECORDED' || row.currency.trim() !== currency?.trim()
+      || direction !== 'IN' || !amount?.eq(row.amount)) throw new ConflictException('Payment record source is invalid');
+  }
   private validateSource(type?: string, id?: string): void { if ((type && !id) || (!type && id)) throw new BadRequestException('Source type and source id must be provided together'); }
   private async findCommand(tx: Prisma.TransactionClient, organizationId: string, actorUserId: string, operation: string, key: string, hash: string): Promise<{ movementId: string | null; transferId: string | null } | null> { const row = await tx.cashMovementIdempotencyKey.findUnique({ where: { organizationId_actorUserId_operation_key: { organizationId, actorUserId, operation, key } }, select: { movementId: true, transferId: true, payloadHash: true } }); if (!row) return null; if (row.payloadHash !== hash) throw new ConflictException('Idempotency-Key was already used with a different command'); return row; }
   private async replayMovement(principal: AuthPrincipal, organizationId: string, operation: string, key: string, hash: string): Promise<unknown> { const row = await this.prisma.cashMovementIdempotencyKey.findUnique({ where: { organizationId_actorUserId_operation_key: { organizationId, actorUserId: principal.userId, operation, key } }, select: { movementId: true, payloadHash: true } }); if (!row?.movementId || row.payloadHash !== hash) throw new ConflictException('Idempotency-Key could not be replayed'); return this.response(principal, organizationId, row.movementId); }

@@ -31,6 +31,7 @@ describe('Identity and tenancy integration', () => {
   let ownerId = '';
   let secondUserId = '';
   let invitations: InvitationService;
+  let quotas: QuotaService;
 
   beforeAll(async () => {
     const { privateKey, publicKey } = await generateKeyPairAsync('rsa', { modulusLength: 2048 });
@@ -45,7 +46,7 @@ describe('Identity and tenancy integration', () => {
     const entitlements = new EffectiveEntitlementsService(prismaService, subscriptions);
     authorization = new AuthorizationService(prismaService, entitlements);
     auth = new AuthService(prismaService, password, token, outbox, new LoginRateLimiter(prismaService));
-    const quotas = new QuotaService(prismaService, subscriptions, outbox);
+    quotas = new QuotaService(prismaService, subscriptions, outbox);
     organizations = new OrganizationService(prismaService, authorization, outbox, entitlements, quotas, subscriptions);
     invitations = new InvitationService(prismaService, authorization, outbox, quotas);
     await prisma.$connect();
@@ -60,6 +61,32 @@ describe('Identity and tenancy integration', () => {
   });
 
   afterAll(async () => prisma.$disconnect());
+
+  it('maps only CATALOG as a ZAMUREK commercial module and allows it by explicit override without subscription', async () => {
+    const productModules = await prisma.productModule.findMany({
+      where: { productCode: 'ZAMUREK' },
+      include: { module: { select: { code: true, isCore: true } } },
+      orderBy: { moduleCode: 'asc' },
+    });
+    expect(productModules.filter(({ module }) => module.isCore).map(({ module }) => module.code)).toEqual([
+      'AUTH', 'DATA_PORTABILITY', 'ESTABLISHMENTS', 'MEMBERSHIPS', 'ORGANIZATION', 'PLATFORM_SECURITY',
+    ]);
+    expect(productModules.filter(({ module }) => !module.isCore).map(({ module }) => module.code)).toEqual(['CATALOG']);
+
+    const owner = await auth.register({ email: 'zamurek-catalog-owner@example.com', password: 'correct horse battery staple', firstName: 'Zamurek', lastName: 'Owner' });
+    const created = await organizations.create({ userId: owner.id, sessionId: '00000000-0000-0000-0000-000000000021' }, {
+      businessTypeCode: 'COMMERCE_DISTRIBUTION', name: 'ZAMUREK catalog tenant', handle: 'zamurek-catalog-tenant', defaultCurrency: 'USD', establishmentName: 'Head office',
+    }) as { id: string };
+    await prisma.organizationEntitlement.create({ data: {
+      id: crypto.randomUUID(), organizationId: created.id, productCode: 'ZAMUREK', moduleCode: 'CATALOG', effect: 'ALLOW',
+      startsAt: new Date(Date.now() - 1_000), reason: 'ZAMUREK storefront synthetic entitlement', createdByActor: 'PLATFORM:test',
+    } });
+
+    const principal = { userId: owner.id, sessionId: '00000000-0000-0000-0000-000000000021' };
+    await expect(authorization.requireModuleForProduct(principal, created.id, 'ZAMUREK', 'CATALOG', 'catalog:write')).resolves.toMatchObject({ productCode: 'ZAMUREK', organizationId: created.id });
+    await expect(authorization.requireModuleForProduct(principal, created.id, 'ZAMUREK', 'SALES', 'catalog:write')).rejects.toThrow();
+    await expect(prisma.subscription.findFirst({ where: { organizationId: created.id, productCode: 'ZAMUREK' } })).resolves.toBeNull();
+  });
 
   it('registers, logs in, rotates refresh sessions, and returns the current user', async () => {
     const registered = await auth.register({ email: 'owner@example.com', password: 'correct horse battery staple', firstName: 'Owner', lastName: 'One' });
@@ -86,6 +113,7 @@ describe('Identity and tenancy integration', () => {
       prisma.subscription.findFirstOrThrow({ where: { organizationId: created.id }, select: { startsAt: true } }),
     ]);
     expect(subscription.startsAt).toEqual(organization.createdAt);
+    await expect(prisma.subscription.findFirstOrThrow({ where: { organizationId: created.id }, include: { planVersion: true } })).resolves.toMatchObject({ planVersion: { planCode: 'CONNECT', version: 8, billingPeriod: 'MONTHLY', status: 'ACTIVE' } });
     await expect(organizations.list({ userId: secondUserId, sessionId: '00000000-0000-0000-0000-000000000002' })).resolves.toHaveLength(0);
     await expect(organizations.get({ userId: secondUserId, sessionId: '00000000-0000-0000-0000-000000000002' }, created.id)).rejects.toThrow();
     await expect(prisma.establishment.count({ where: { organizationId: created.id, isPrimary: true } })).resolves.toBe(1);
@@ -115,9 +143,11 @@ describe('Identity and tenancy integration', () => {
     await expect(prisma.auditEvent.count({ where: { organizationId: created.id, action: 'INVITATION_ACCEPTED', targetId: invitation.id } })).resolves.toBe(1);
     await expect(prisma.outboxEvent.count({ where: { organizationId: created.id, eventType: 'membership.invitation.accepted' } })).resolves.toBe(1);
     await expect(organizations.updateMember({ userId: owner.id, sessionId: '00000000-0000-0000-0000-000000000003' }, created.id, accepted.membershipId, { status: 'SUSPENDED' })).resolves.toMatchObject({ status: 'SUSPENDED' });
-    await expect(prisma.organizationQuotaUsage.findUnique({ where: { organizationId_productCode_quotaCode_periodKey: { productCode: 'MONARQUE_CONNECT', organizationId: created.id, quotaCode: 'MAX_USERS', periodKey: 'CURRENT' } } })).resolves.toMatchObject({ usedValue: 1n });
+    await expect(prisma.membership.count({ where: { organizationId: created.id, status: 'ACTIVE' } })).resolves.toBe(1);
+    await expect(quotas.listForProduct('MONARQUE_CONNECT', created.id)).resolves.toEqual(expect.arrayContaining([expect.objectContaining({ quotaCode: 'MAX_USERS', used: '1', limit: '2', reserved: '0' })]));
     await expect(organizations.updateMember({ userId: owner.id, sessionId: '00000000-0000-0000-0000-000000000003' }, created.id, accepted.membershipId, { status: 'ACTIVE' })).resolves.toMatchObject({ status: 'ACTIVE' });
-    await expect(prisma.organizationQuotaUsage.findUnique({ where: { organizationId_productCode_quotaCode_periodKey: { productCode: 'MONARQUE_CONNECT', organizationId: created.id, quotaCode: 'MAX_USERS', periodKey: 'CURRENT' } } })).resolves.toMatchObject({ usedValue: 2n });
+    await expect(prisma.membership.count({ where: { organizationId: created.id, status: 'ACTIVE' } })).resolves.toBe(2);
+    await expect(quotas.listForProduct('MONARQUE_CONNECT', created.id)).resolves.toEqual(expect.arrayContaining([expect.objectContaining({ quotaCode: 'MAX_USERS', used: '2', limit: '2', reserved: '0' })]));
     await expect(organizations.update({ userId: owner.id, sessionId: '00000000-0000-0000-0000-000000000003' }, created.id, { name: 'Tenant C updated' })).resolves.toMatchObject({ name: 'Tenant C updated' });
     await expect(organizations.update({ userId: invited.id, sessionId: '00000000-0000-0000-0000-000000000004' }, created.id, { name: 'Unauthorized update' })).rejects.toThrow();
     await expect(organizations.getEstablishment({ userId: invited.id, sessionId: '00000000-0000-0000-0000-000000000004' }, created.id, created.establishment.id)).resolves.toMatchObject({ id: created.establishment.id });
@@ -136,7 +166,7 @@ describe('Identity and tenancy integration', () => {
     const created = await organizations.create({ userId: owner.id, sessionId: '00000000-0000-0000-0000-000000000005' }, {
       businessTypeCode: 'COMMERCE_DISTRIBUTION', name: 'Activation tenant', handle: 'activation-tenant', defaultCurrency: 'EUR', establishmentName: 'Head office',
     }) as { id: string };
-    await expect(organizations.quotas({ userId: owner.id, sessionId: '00000000-0000-0000-0000-000000000005' }, created.id)).resolves.toEqual(expect.arrayContaining([expect.objectContaining({ quotaCode: 'MAX_USERS', limit: '5', used: '1', reserved: '0' })]));
+    await expect(organizations.quotas({ userId: owner.id, sessionId: '00000000-0000-0000-0000-000000000005' }, created.id)).resolves.toEqual(expect.arrayContaining([expect.objectContaining({ quotaCode: 'MAX_USERS', limit: '2', used: '1', reserved: '0' })]));
 
     await expect(organizations.updateModuleActivation({ userId: owner.id, sessionId: '00000000-0000-0000-0000-000000000005' }, created.id, 'CATALOG', false, 'disable for onboarding')).resolves.toMatchObject({ moduleCode: 'CATALOG', enabled: false, changed: true });
     await expect(organizations.updateModuleActivation({ userId: owner.id, sessionId: '00000000-0000-0000-0000-000000000005' }, created.id, 'CATALOG', false, 'duplicate callback')).resolves.toMatchObject({ changed: false });
@@ -174,7 +204,7 @@ describe('Identity and tenancy integration', () => {
     expect(capabilities).not.toHaveProperty('productCode');
     expect(capabilities.modules).toEqual(expect.arrayContaining([expect.objectContaining({ code: moduleCode, allowed: false, reason: 'MODULE_NOT_INCLUDED' })]));
     expect(modules).toEqual(expect.arrayContaining([expect.objectContaining({ code: moduleCode, allowed: false, reason: 'MODULE_NOT_INCLUDED' })]));
-    expect(quotas).toEqual(expect.arrayContaining([expect.objectContaining({ quotaCode: 'MAX_USERS', limit: '5' })]));
+    expect(quotas).toEqual(expect.arrayContaining([expect.objectContaining({ quotaCode: 'MAX_USERS', limit: '2' })]));
   });
 
   it('exposes project read and write permissions without granting writes to read-only members', async () => {
@@ -184,13 +214,13 @@ describe('Identity and tenancy integration', () => {
     }) as { id: string };
     const principal = { userId: owner.id, sessionId: '00000000-0000-0000-0000-000000000008' };
     const ownerCapabilities = await organizations.capabilities(principal, created.id) as { permissions: string[] };
-    expect(ownerCapabilities.permissions).toEqual(expect.arrayContaining(['projects:read', 'projects:write']));
+    expect(ownerCapabilities.permissions).toEqual(expect.arrayContaining(['projects:read', 'projects:write', 'inventory:read', 'inventory:write']));
 
     const membership = await prisma.membership.findUniqueOrThrow({ where: { organizationId_userId: { organizationId: created.id, userId: owner.id } } });
     await prisma.membership.update({ where: { id: membership.id }, data: { role: 'VIEWER' } });
     const viewerCapabilities = await organizations.capabilities(principal, created.id) as { permissions: string[] };
-    expect(viewerCapabilities.permissions).toContain('projects:read');
-    expect(viewerCapabilities.permissions).not.toContain('projects:write');
+    expect(viewerCapabilities.permissions).toEqual(expect.arrayContaining(['projects:read', 'inventory:read']));
+    expect(viewerCapabilities.permissions).not.toEqual(expect.arrayContaining(['projects:write', 'inventory:write']));
   });
 
   it('authorizes product modules from PostgreSQL without crossing product, tenant, or establishment boundaries', async () => {

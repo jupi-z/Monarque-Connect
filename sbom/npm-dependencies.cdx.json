@@ -2,10 +2,10 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.5.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:beebff2d-1343-49da-be47-0f22e596cc08",
+  "serialNumber": "urn:uuid:87180950-77a2-41a8-8580-72c125d03a56",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-11-20T12:06:54.957Z",
+    "timestamp": "2026-11-30T09:47:01.057Z",
     "lifecycles": [
       {
         "phase": "pre-build"
@@ -43,7 +43,7 @@
     "properties": [
       {
         "name": "monarque:source:package-lock-sha256",
-        "value": "3ea908fb0ac86c7ae50c09ee85e4aae5a96cd8e109bc295a98033983ed49f03e"
+        "value": "7b595312c6e9648a7943c8d3a690c8937605e4e4d407ad202a377e2ccb105dd5"
       }
     ]
   },
@@ -6991,23 +6991,23 @@
       ]
     },
     {
-      "bom-ref": "cross-spawn@7.0.6",
+      "bom-ref": "cross-spawn@7.1.2",
       "type": "library",
       "name": "cross-spawn",
-      "version": "7.0.6",
+      "version": "7.1.2",
       "scope": "required",
-      "purl": "pkg:npm/cross-spawn@7.0.6",
+      "purl": "pkg:npm/cross-spawn@7.1.2",
       "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.0.6.tgz"
+          "url": "https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.1.2.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "b95d903963f69d6ceccb668ca7c69189b862f5d9731791e0879487681f4e893184c834e2249cb1d2ecb9d505ddc966ed00736e6b85c9cd429c6b73b3294777bc"
+          "content": "f013cadabfac2960bcb038a74702f0ac532ada55d3041c33618101f4b882ce77ccbab3a2e053af41f96add738b186f873dd3125697be93fb3debe02d0c43a03e"
         }
       ],
       "licenses": [
@@ -7823,23 +7823,23 @@
       ]
     },
     {
-      "bom-ref": "effect@3.20.0",
+      "bom-ref": "effect@3.22.1",
       "type": "library",
       "name": "effect",
-      "version": "3.20.0",
+      "version": "3.22.1",
       "scope": "optional",
-      "purl": "pkg:npm/effect@3.20.0",
+      "purl": "pkg:npm/effect@3.22.1",
       "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/effect/-/effect-3.20.0.tgz"
+          "url": "https://registry.npmjs.org/effect/-/effect-3.22.1.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "a8c2df0c9b1cacd1bca7f6b0f88913f56edf823e74678c06e5b2c1cb44f1b31cfc8941e30c890e80edd25745997e741b346d952586f46feac32ccae1338f8aaf"
+          "content": "4cda17bac8663ce0408c996d845e5dd90c275f6c413c4b5c349af95ca34a6d12db0ef05c3989179580dfbc67d2034ceb8b02c5b82965e4c0ed34c01d64bd7b3d"
         }
       ],
       "licenses": [
@@ -15829,7 +15829,7 @@
       "dependsOn": [
         "c12@3.3.4",
         "deepmerge-ts@8.0.2",
-        "effect@3.20.0",
+        "effect@3.22.1",
         "empathic@2.0.0"
       ]
     },
@@ -16746,11 +16746,11 @@
       "ref": "cross-env@10.1.0",
       "dependsOn": [
         "@epic-web/invariant@1.0.0",
-        "cross-spawn@7.0.6"
+        "cross-spawn@7.1.2"
       ]
     },
     {
-      "ref": "cross-spawn@7.0.6",
+      "ref": "cross-spawn@7.1.2",
       "dependsOn": [
         "path-key@3.1.1",
         "shebang-command@2.0.0",
@@ -16895,7 +16895,7 @@
       "dependsOn": []
     },
     {
-      "ref": "effect@3.20.0",
+      "ref": "effect@3.22.1",
       "dependsOn": [
         "@standard-schema/spec@1.1.0",
         "fast-check@3.23.2"
@@ -17002,7 +17002,7 @@
         "@humanwhocodes/retry@0.4.3",
         "@types/estree@1.0.9",
         "ajv@6.15.0",
-        "cross-spawn@7.0.6",
+        "cross-spawn@7.1.2",
         "debug@4.4.3",
         "escape-string-regexp@4.0.0",
         "eslint-scope@9.1.2",
@@ -17226,7 +17226,7 @@
     {
       "ref": "foreground-child@3.3.1",
       "dependsOn": [
-        "cross-spawn@7.0.6",
+        "cross-spawn@7.1.2",
         "signal-exit@4.1.0"
       ]
     },

@@ -62,3 +62,34 @@ PSP, rapprochement, fiscalité ou conversion payante n’est activé.
 La décision de passage en commercial doit rester bloquée jusqu’à preuve
 indépendante des gates externes applicables et mise en place d’une copie de
 sauvegarde hors VPS.
+
+## Mise à jour de déploiement — 2026-12-06
+
+Cette mise à jour complète la preuve historique ci-dessus sans modifier ses
+constats du 18 novembre. Le pilote a reçu les versions suivantes après
+validation GitHub-hosted :
+
+- Core backend : `main` à `d6f5517f64f5855b43afb1ddc9c947ab887c4b25`.
+- Frontend : `main` à `e885d06eb49c50efcc8a61492275b7249c176b19`.
+- CI Core post-fusion : [run #47678929333](https://github.com/jupi-z/Monarque-Connect/actions/runs/47678929333), succès sur le SHA Core.
+- Artefact Core : [run #47680810697](https://github.com/jupi-z/Monarque-Connect/actions/runs/47680810697), succès.
+- CI frontend : [run #47678088833](https://github.com/jupi-z/Monarque-Connect-Frontend/actions/runs/47678088833), succès sur le SHA frontend.
+- Bundle frontend complet (lint, typecheck, unit, build et Playwright E2E) : [run #47680811022](https://github.com/jupi-z/Monarque-Connect-Frontend/actions/runs/47680811022), succès.
+
+Les migrations Prisma 85 et 86 (`20261206090000_add_quota_period_basis` et
+`20261206100000_document_product_provenance`) ont été appliquées au pilote.
+Prisma confirme 86 migrations et une base à jour. Elles ajoutent la base de
+période des quotas et la provenance produit documentaire avec une valeur par
+défaut `MONARQUE_CONNECT`; elles ne modifient pas les historiques financiers.
+Le déploiement a conservé `PILOT_FREE_MODE=true`,
+`FAIRSCALE_BILLING_PROVIDER=DISABLED` et
+`FAIRSCALE_BILLING_LIVE_ENABLED=false`.
+
+Après bascule, `/api/v1/health/live` et `/api/v1/health/ready` répondent HTTP
+200. La racine, `/icon.svg` et les routes applicatives principales testées
+répondent HTTP 200. Les 23 SVG de marque et d’icônes du bundle ont été
+comparés octet pour octet avec ceux servis publiquement. Ces vérifications
+HTTP ne constituent pas une recette authentifiée de tous les parcours métier,
+un essai de charge métier, une validation commerciale, ni une preuve de
+sauvegarde/restauration hors VPS. Les PSP et l’exploitation commerciale
+restent désactivés.
