@@ -2,7 +2,7 @@ import { Body, Controller, Get, Headers, HttpCode, Param, Post, Query, UseGuards
 import { AuthGuard } from '../auth/auth.guard.js';
 import { CurrentPrincipal } from '../auth/auth.decorators.js';
 import type { AuthPrincipal } from '../auth/auth.types.js';
-import { CreatePaymentRecordDto, OrganizationInvoicePaymentParams, PaymentListQuery, PaymentParams } from './payment.dto.js';
+import { CreateInvoiceCashReceiptDto, CreatePaymentRecordDto, OrganizationInvoicePaymentParams, PaymentListQuery, PaymentParams } from './payment.dto.js';
 import { PaymentService } from './payment.service.js';
 
 @Controller()
@@ -15,6 +15,9 @@ export class PaymentController {
 
   @Post('organizations/:organizationId/invoices/:invoiceId/payments')
   async record(@CurrentPrincipal() principal: AuthPrincipal, @Param() params: OrganizationInvoicePaymentParams, @Headers('idempotency-key') idempotencyKey: string | undefined, @Body() input: CreatePaymentRecordDto): Promise<unknown> { return this.payments.record(principal, params.organizationId, params.invoiceId, input, idempotencyKey); }
+
+  @Post('organizations/:organizationId/invoices/:invoiceId/cash-receipts')
+  async recordCashReceipt(@CurrentPrincipal() principal: AuthPrincipal, @Param() params: OrganizationInvoicePaymentParams, @Headers('idempotency-key') idempotencyKey: string | undefined, @Body() input: CreateInvoiceCashReceiptDto): Promise<unknown> { return this.payments.recordCashReceipt(principal, params.organizationId, params.invoiceId, input, idempotencyKey); }
 
   @Post('organizations/:organizationId/payments/:paymentId/reverse')
   @HttpCode(200)

@@ -1,0 +1,40 @@
+name: Core deployment image
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: core-deployment-image-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+      - name: Build the production Docker image
+        run: docker build --pull --tag "monarque-connect-api:${GITHUB_SHA}" .
+      - name: Export image and checksum
+        run: |
+          docker save "monarque-connect-api:${GITHUB_SHA}" | gzip -1 > "monarque-connect-api-${GITHUB_SHA}.tar.gz"
+          sha256sum "monarque-connect-api-${GITHUB_SHA}.tar.gz" > "monarque-connect-api-${GITHUB_SHA}.tar.gz.sha256"
+      - name: Publish private draft release asset
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="core-image-${GITHUB_SHA}-${GITHUB_RUN_ID}"
+          gh release create "$tag" \
+            "monarque-connect-api-${GITHUB_SHA}.tar.gz" \
+            "monarque-connect-api-${GITHUB_SHA}.tar.gz.sha256" \
+            --draft \
+            --title "Core deployment image ${GITHUB_SHA}" \
+            --notes "Private Core image built from main at ${GITHUB_SHA} (workflow run ${GITHUB_RUN_ID}). Internal deployment asset only; not a public product release."

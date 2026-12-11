@@ -30,15 +30,16 @@ describe('FairScale Billing admin price publication', () => {
 
   it('publishes a new immutable version, retires the predecessor and replays idempotently', async () => {
     const principal = { userId: actorUserId, sessionId: randomUUID() };
-    const input = { planCode: 'BUSINESS' as const, billingPeriod: 'MONTHLY' as const, currency: 'USD', baseAmountMinor: 4600, welcomeAmountMinor: 3910, annualDiscountAmountMinor: 0, includedEstablishments: 3, addonAmountMinor: 1100, addonCapacityUnits: 1 };
+    const input = { planCode: 'BUSINESS' as const, billingPeriod: 'MONTHLY' as const, currency: 'USD', baseAmountMinor: 4600, welcomeAmountMinor: 4600, annualDiscountAmountMinor: 0, includedEstablishments: 3, addonAmountMinor: 1100, addonCapacityUnits: 1 };
     const first = await admin.publishPrice(principal, input, 'admin-price-1') as { id: string; version: number; baseAmountMinor: number; addons: Array<{ amountMinor: number }> };
     publishedPriceId = first.id;
-    expect(first).toMatchObject({ version: 2, baseAmountMinor: 4600, addons: [{ amountMinor: 1100 }] });
+    expect(first).toMatchObject({ version: 4, baseAmountMinor: 4600, addons: [{ amountMinor: 1100 }] });
     const predecessor = await prisma.priceVersion.findUniqueOrThrow({ where: { planCode_version_billingPeriod: { planCode: 'BUSINESS', version: 1, billingPeriod: 'MONTHLY' } } });
     expect(predecessor.retiredAt).toBeInstanceOf(Date);
     await expect(admin.publishPrice(principal, input, 'admin-price-1')).resolves.toEqual(first);
-    await expect(admin.publishPrice(principal, { ...input, baseAmountMinor: 4700 }, 'admin-price-1')).rejects.toThrow('another price publication');
-    await expect(admin.publishPrice(principal, { ...input, welcomeAmountMinor: 3900 }, 'admin-price-1')).rejects.toThrow('another price publication');
+    await expect(admin.publishPrice(principal, { ...input, baseAmountMinor: 4700, welcomeAmountMinor: 4700 }, 'admin-price-1')).rejects.toThrow('another price publication');
+    await expect(admin.publishPrice(principal, { ...input, welcomeAmountMinor: 3900 }, 'admin-price-discount')).rejects.toThrow('cannot include discounts or promotions');
+    await expect(admin.publishPrice(principal, { ...input, baseAmountMinor: 5000, welcomeAmountMinor: 4250 }, 'admin-price-promo')).rejects.toThrow('cannot include discounts or promotions');
     await expect(prisma.auditEvent.count({ where: { actorUserId, action: 'BILLING_PRICE_VERSION_PUBLISHED', targetId: first.id } })).resolves.toBe(1);
     await expect(prisma.outboxEvent.count({ where: { aggregateId: first.id, eventType: 'billing.price.published' } })).resolves.toBe(1);
   });

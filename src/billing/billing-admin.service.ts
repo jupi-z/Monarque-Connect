@@ -18,8 +18,7 @@ export class BillingAdminService {
     const idempotencyKey = this.requireIdempotencyKey(rawIdempotencyKey);
     const currency = input.currency.trim().toUpperCase();
     if (currency !== 'USD') throw new BadRequestException('FairScale V1 billing prices must use USD');
-    if (input.welcomeAmountMinor > input.baseAmountMinor) throw new BadRequestException('welcomeAmountMinor cannot exceed baseAmountMinor');
-    if (input.annualDiscountAmountMinor > input.baseAmountMinor) throw new BadRequestException('annualDiscountAmountMinor cannot exceed baseAmountMinor');
+    if (input.welcomeAmountMinor !== input.baseAmountMinor || input.annualDiscountAmountMinor !== 0) throw new BadRequestException('New FairScale price versions cannot include discounts or promotions');
     const requestedStartsAt = input.startsAt ? new Date(input.startsAt) : null;
     const startsAt = requestedStartsAt ?? new Date();
     if (Number.isNaN(startsAt.getTime())) throw new BadRequestException('startsAt must be a valid date');

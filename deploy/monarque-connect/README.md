@@ -17,6 +17,30 @@ the configured bucket. Keep the object store available before starting the API
 and worker. Nginx should proxy only to the API's loopback port after the stack
 is healthy.
 
+## Post-release routing verification
+
+The Nginx `location ^~ /api/v1/` upstream must match the `PORT` of the
+currently active API release. Do not leave it pointed at an older candidate
+port after switching releases. Before reloading Nginx, validate the target's
+`/api/v1/health/ready`; after reload, run the public-edge check below so that
+the domain is verified through Nginx rather than by probing a container port.
+
+```sh
+npm run pilot:production-smoke
+```
+
+This command performs read-only GET requests. It checks both health endpoints,
+that the public billing catalog exposes only the eight active v2 plan-period
+prices and six v2 establishment add-ons without discounts, and that an
+unauthenticated organization request is rejected. It creates no accounts,
+quotes, payments, or business data. Set `CONNECT_PRODUCTION_BASE_URL` only when
+the operator intentionally needs to check a different deployment.
+
+Keep a copy of the previous Nginx configuration outside `sites-enabled` before
+changing the upstream. Run `nginx -t` before reload and repeat the smoke check
+after reload. The production pilot must remain free and the PSP disabled until
+the applicable provider contract and fee schedule are verified and approved.
+
 For the pilot's host-managed MinIO, deploy with:
 
 ```sh

@@ -2004,6 +2004,33 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
 
+  /organizations/{organizationId}/invoices/{invoiceId}/cash-receipts:
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - { name: invoiceId, in: path, required: true, schema: { type: string, format: uuid } }
+      - $ref: "#/components/parameters/IdempotencyKey"
+    post:
+      tags: [Payments, Cash]
+      operationId: recordInvoiceCashReceipt
+      description: Records an observed cash payment and its inbound cash movement atomically in the specified open POS session owned by the current operator. The server timestamps the receipt; this is not a refund or a payment provider integration.
+      x-required-permissions: [sales:payments:write, pos:tender:cash]
+      x-required-modules: [SALES, CASH]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateInvoiceCashReceiptRequest" }
+      responses:
+        "201":
+          description: Cash payment and cash movement recorded atomically
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InvoiceCashReceipt" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
   /organizations/{organizationId}/payments/{paymentId}/reverse:
     parameters:
       - $ref: "#/components/parameters/OrganizationId"
@@ -4335,6 +4362,237 @@ paths:
       responses:
         "200": { description: Entitlement override applied }
 
+  /platform/economics/organizations/{organizationId}/usage:
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - name: from
+        in: query
+        required: true
+        description: Inclusive UTC timestamp in RFC 3339 format.
+        schema: { type: string, format: date-time, pattern: "Z$" }
+      - name: to
+        in: query
+        required: true
+        description: Exclusive UTC timestamp in RFC 3339 format; range may not exceed 366 days.
+        schema: { type: string, format: date-time, pattern: "Z$" }
+    get:
+      tags: [Platform]
+      operationId: getPlatformOrganizationEconomicUsage
+      description: Read-only resource usage report for platform administrators. Shared organization capacity is reported separately from product-scoped usage. Provider costs are NOT_MEASURED or PARTIALLY_MEASURED only for independently verified direct records; coverage is incomplete and contribution margin remains NOT_MEASURED.
+      responses:
+        "200":
+          description: Aggregated usage measurements without member, document, or customer personal data
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EconomicUsageReport" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /platform/economics/cost-summary:
+    get:
+      tags: [Platform]
+      operationId: getPlatformEconomicCostSummary
+      description: Platform-admin-only summary of manually entered cost evidence. Verified source costs are grouped by scope, category and currency; verified shared allocations are reported separately, unallocated shared amounts are residuals, currencies are never combined, partial-period records are excluded, and contribution margin remains NOT_MEASURED.
+      parameters:
+        - name: from
+          in: query
+          required: true
+          description: Inclusive UTC timestamp in RFC 3339 format.
+          schema: { type: string, format: date-time, pattern: "Z$" }
+        - name: to
+          in: query
+          required: true
+          description: Exclusive UTC timestamp in RFC 3339 format; range may not exceed 366 days.
+          schema: { type: string, format: date-time, pattern: "Z$" }
+      responses:
+        "200":
+          description: Aggregated cost evidence without provider references or tenant personal data
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EconomicCostSummary" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /platform/economics/cost-records:
+    get:
+      tags: [Platform]
+      operationId: listPlatformEconomicCostRecords
+      description: Lists platform-only cost records using stable keyset pagination. Only independently reviewed VERIFIED entries are eligible for cost aggregates; this endpoint does not establish completeness or calculate margin.
+      parameters:
+        - name: from
+          in: query
+          required: false
+          schema: { type: string, format: date-time, pattern: "Z$" }
+        - name: to
+          in: query
+          required: false
+          schema: { type: string, format: date-time, pattern: "Z$" }
+        - name: status
+          in: query
+          required: false
+          schema: { $ref: "#/components/schemas/EconomicCostStatus" }
+        - name: after
+          in: query
+          required: false
+          description: Record UUID returned as nextCursor by the previous page.
+          schema: { type: string, format: uuid }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 100 }
+      responses:
+        "200":
+          description: Platform-only cost record list
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EconomicCostRecordList" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [Platform]
+      operationId: recordPlatformEconomicCost
+      description: Records an immutable provider cost line with evidence hash, opaque external reference and optional cost category. Omitted categories are stored as UNSPECIFIED. New entries require review by a different platform administrator before they affect usage aggregates.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RecordEconomicCostRequest" }
+      responses:
+        "201":
+          description: Cost record awaiting independent review
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EconomicCostRecord" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /platform/economics/cost-records/{id}/review:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [Platform]
+      operationId: reviewPlatformEconomicCost
+      description: Verifies or rejects a pending cost record. The reviewer must differ from its creator; records cannot be edited or reviewed twice.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReviewEconomicCostRequest" }
+      responses:
+        "200":
+          description: Cost record review decision
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EconomicCostRecord" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /platform/economics/cost-records/{sourceId}/allocations:
+    parameters:
+      - name: sourceId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [Platform]
+      operationId: allocatePlatformSharedEconomicCost
+      description: Creates a documented allocation reservation against a positive, independently verified SHARED_UNALLOCATED cost record. Pending and verified amounts together cannot exceed the source amount. A different platform administrator must review the allocation before it affects organization usage.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RecordEconomicCostAllocationRequest" }
+      responses:
+        "201":
+          description: Allocation awaiting independent review
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EconomicCostAllocation" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /platform/economics/cost-allocations:
+    get:
+      tags: [Platform]
+      operationId: listPlatformEconomicCostAllocations
+      description: Lists platform-only cost allocations using stable keyset pagination.
+      parameters:
+        - name: sourceCostRecordId
+          in: query
+          required: false
+          schema: { type: string, format: uuid }
+        - name: status
+          in: query
+          required: false
+          schema: { $ref: "#/components/schemas/EconomicCostAllocationStatus" }
+        - name: after
+          in: query
+          required: false
+          schema: { type: string, format: uuid }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 100 }
+      responses:
+        "200":
+          description: Platform-only allocation list
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EconomicCostAllocationList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /platform/economics/cost-allocations/{id}/review:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [Platform]
+      operationId: reviewPlatformEconomicCostAllocation
+      description: Verifies or rejects a pending allocation. The reviewer must differ from its creator; decisions are append-only and idempotent.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReviewEconomicCostRequest" }
+      responses:
+        "200":
+          description: Allocation review decision
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EconomicCostAllocation" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
   /platform/organizations/{organizationId}/pilot-access:
     parameters:
       - $ref: "#/components/parameters/OrganizationId"
@@ -6245,6 +6503,346 @@ components:
         limits:
           type: object
           additionalProperties: true
+    EconomicUsageReport:
+      type: object
+      additionalProperties: false
+      required: [schemaVersion, organizationId, measuredAt, period, sharedOrganizationResources, byProduct, providerCosts, contributionMargin, measurementCoverage, unmeasuredResources]
+      properties:
+        schemaVersion: { type: integer, const: 6, description: Version 6 adds an explicit inventory of measured and unmeasured economic signals. }
+        organizationId: { type: string, format: uuid }
+        measuredAt: { type: string, format: date-time }
+        period:
+          type: object
+          additionalProperties: false
+          required: [from, toExclusive]
+          properties:
+            from: { type: string, format: date-time }
+            toExclusive: { type: string, format: date-time }
+        sharedOrganizationResources:
+          type: object
+          additionalProperties: false
+          required: [attribution, activeMembers, activeEstablishments, activeCanonicalItems, activeVariants, currentEffectiveCapacityLimits]
+          properties:
+            attribution: { type: string, const: ORGANIZATION_SHARED }
+            activeMembers: { type: integer, minimum: 0 }
+            activeEstablishments: { type: integer, minimum: 0 }
+            activeCanonicalItems: { type: integer, minimum: 0 }
+            activeVariants: { type: integer, minimum: 0 }
+            currentEffectiveCapacityLimits:
+              type: object
+              additionalProperties: false
+              required: [attribution, quotas, interpretation]
+              properties:
+                attribution: { type: string, const: ORGANIZATION_SHARED_EFFECTIVE_CAPACITY }
+                quotas:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [quotaCode, unit, limit, used, available]
+                    properties:
+                      quotaCode: { type: string, enum: [MAX_USERS, MAX_ESTABLISHMENTS] }
+                      unit: { type: string, enum: [COUNT, BYTES] }
+                      limit: { type: string, pattern: "^[0-9]+$" }
+                      used: { type: string, pattern: "^[0-9]+$" }
+                      available: { type: string, pattern: "^-?[0-9]+$" }
+                interpretation: { type: string, const: "Only capacities returned by current effective product plans are included. Missing definitions are not interpreted as unlimited." }
+        byProduct:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [productCode, currentAvailableDocumentStorage, availableDocumentsCreatedInPeriod, commercialDocumentsRenderedInPeriod, activeOffers, businessActivityRecordsInPeriod, effectiveQuotaUsage]
+            properties:
+              productCode: { type: string, minLength: 1, maxLength: 64 }
+              currentAvailableDocumentStorage:
+                type: object
+                additionalProperties: false
+                required: [objectCount, bytes, unit]
+                properties:
+                  objectCount: { type: integer, minimum: 0 }
+                  bytes: { type: string, pattern: "^[0-9]+$" }
+                  unit: { type: string, const: BYTE_SI }
+              availableDocumentsCreatedInPeriod:
+                type: object
+                additionalProperties: false
+                required: [objectCount, bytes, unit]
+                properties:
+                  objectCount: { type: integer, minimum: 0 }
+                  bytes: { type: string, pattern: "^[0-9]+$" }
+                  unit: { type: string, const: BYTE_SI }
+              commercialDocumentsRenderedInPeriod: { type: integer, minimum: 0 }
+              activeOffers: { type: integer, minimum: 0 }
+              businessActivityRecordsInPeriod:
+                type: object
+                description: Product-attributed counts of canonical rows by their domain event timestamp. These are separate workload indicators, not unique operations, revenue, or provider cost.
+                additionalProperties: false
+                required: [salesOrdersCreated, invoicesCreated, paymentsRecorded, posSalesConfirmed, cashMovementsOccurred, inventoryMovementsOccurred, attribution, interpretation]
+                properties:
+                  salesOrdersCreated: { type: integer, minimum: 0, description: Rows with createdAt in the requested interval. }
+                  invoicesCreated: { type: integer, minimum: 0, description: Rows with createdAt in the requested interval. }
+                  paymentsRecorded: { type: integer, minimum: 0, description: Rows with recordedAt in the requested interval. }
+                  posSalesConfirmed: { type: integer, minimum: 0, description: Rows with confirmedAt in the requested interval. }
+                  cashMovementsOccurred: { type: integer, minimum: 0, description: Rows with occurredAt in the requested interval. }
+                  inventoryMovementsOccurred: { type: integer, minimum: 0, description: Rows with occurredAt in the requested interval. }
+                  attribution: { type: string, const: PRODUCT_SCOPED_CANONICAL_ROWS }
+                  interpretation: { type: string, const: "Entity counts are separate workload indicators; do not sum them into unique operations or infer revenue or provider cost." }
+              effectiveQuotaUsage:
+                type: object
+                additionalProperties: false
+                required: [asOf, attribution, trackedQuotas, perFileLimits, interpretation]
+                properties:
+                  asOf: { type: string, format: date-time }
+                  attribution: { type: string, const: CURRENT_EFFECTIVE_PRODUCT_SUBSCRIPTION }
+                  trackedQuotas:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [quotaCode, unit, mode, limit, used, reserved, available, periodKey]
+                      properties:
+                        quotaCode: { type: string, minLength: 1, maxLength: 80 }
+                        unit: { type: string, enum: [COUNT, BYTES] }
+                        mode: { type: string, enum: [CAPACITY, PERIODIC] }
+                        limit: { type: string, pattern: "^[0-9]+$" }
+                        used: { type: string, pattern: "^[0-9]+$" }
+                        reserved: { type: string, pattern: "^[0-9]+$" }
+                        available: { type: string, pattern: "^-?[0-9]+$" }
+                        periodKey: { type: string, minLength: 1, maxLength: 32 }
+                  perFileLimits:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [quotaCode, unit, maximum]
+                      properties:
+                        quotaCode: { type: string, const: MAX_DOCUMENT_FILE_BYTES }
+                        unit: { type: string, const: BYTES }
+                        maximum: { type: string, pattern: "^[0-9]+$" }
+                  interpretation: { type: string, const: "Only quotas returned by the effective subscription at asOf are shown. Draft plans are excluded; tracked consumption comes from the canonical quota service, while per-file maxima are not aggregate usage." }
+        providerCosts:
+          type: object
+          additionalProperties: false
+          required: [status, coverage, verifiedDirectCosts, verifiedAllocatedSharedCosts, reason]
+          properties:
+            status: { type: string, enum: [NOT_MEASURED, PARTIALLY_MEASURED] }
+            coverage: { type: string }
+            verifiedDirectCosts:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required: [productCode, costCategory, currency, amount]
+                properties:
+                  productCode: { type: string, minLength: 1, maxLength: 64 }
+                  costCategory: { $ref: "#/components/schemas/EconomicCostCategory" }
+                  currency: { type: string, pattern: "^[A-Z]{3}$" }
+                  amount: { type: string, pattern: "^-?(?:0|[1-9][0-9]{0,13})(?:\\.[0-9]{1,6})?$" }
+            verifiedAllocatedSharedCosts:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required: [productCode, costCategory, currency, amount]
+                properties:
+                  productCode: { type: string, minLength: 1, maxLength: 64 }
+                  costCategory: { $ref: "#/components/schemas/EconomicCostCategory" }
+                  currency: { type: string, pattern: "^[A-Z]{3}$" }
+                  amount: { type: string, pattern: "^[0-9]+(?:\\.[0-9]{1,6})?$" }
+            reason: { type: string }
+        contributionMargin:
+          type: object
+          additionalProperties: false
+          required: [status, reason]
+          properties:
+            status: { type: string, const: NOT_MEASURED }
+            reason: { type: string }
+        measurementCoverage:
+          type: array
+          description: Explicit inventory of data sources and their limits. MEASURED means the named application data is counted; it does not imply complete provider cost or profitability measurement.
+          items:
+            type: object
+            additionalProperties: false
+            required: [metricCode, status, scope, measurementWindow, source, limitation]
+            properties:
+              metricCode:
+                type: string
+                enum: [ACTIVE_MEMBERS, ACTIVE_ESTABLISHMENTS, ACTIVE_CATALOG_ITEMS_AND_VARIANTS, LOGICAL_DOCUMENT_STORAGE, COMMERCIAL_DOCUMENT_RENDERS, BUSINESS_ACTIVITY_ROWS, EFFECTIVE_QUOTA_CONSUMPTION, VERIFIED_PROVIDER_COST_EVIDENCE, THIRD_PARTY_API_REQUESTS, COMPUTE_TIME, NETWORK_EGRESS, BACKUPS, PROVIDER_BILLED_STORAGE, B2B_NETWORK_USAGE]
+              status: { type: string, enum: [MEASURED, PARTIALLY_MEASURED, NOT_MEASURED] }
+              scope: { type: string, enum: [PRODUCT, ORGANIZATION_SHARED, PRODUCT_AND_ORGANIZATION_SHARED, PLATFORM_OR_TENANT] }
+              measurementWindow: { type: string, enum: [AS_OF_MEASURED_AT, REQUESTED_PERIOD_UTC, AS_OF_MEASURED_AT_AND_REQUESTED_PERIOD, NOT_AVAILABLE] }
+              source: { type: string, minLength: 1 }
+              limitation: { type: string, minLength: 1 }
+        unmeasuredResources:
+          type: array
+          items:
+            type: string
+            enum: [API_REQUESTS, COMPUTE_TIME, NETWORK_EGRESS, BACKUPS, PROVIDER_BILLED_STORAGE, B2B_NETWORK_USAGE]
+    EconomicCostAllocationScope:
+      type: string
+      enum: [DIRECT_ORG_PRODUCT, SHARED_UNALLOCATED, PLATFORM_OVERHEAD]
+    EconomicCostCategory:
+      type: string
+      enum: [COMPUTE, DATABASE, OBJECT_STORAGE, NETWORK_EGRESS, BACKUP, PAYMENT_PROCESSING, MESSAGING, AI_INFERENCE, SUPPORT, SECURITY, OTHER, UNSPECIFIED]
+    EconomicCostStatus:
+      type: string
+      enum: [PENDING_REVIEW, VERIFIED, REJECTED]
+    EconomicCostAllocationStatus:
+      type: string
+      enum: [PENDING_REVIEW, VERIFIED, REJECTED]
+    RecordEconomicCostAllocationRequest:
+      type: object
+      additionalProperties: false
+      required: [amount, organizationId, productCode, rationale]
+      properties:
+        amount: { type: string, pattern: "^(?=.*[1-9])(?:0|[1-9][0-9]{0,13})(?:\\.[0-9]{1,6})?$" }
+        organizationId: { type: string, format: uuid }
+        productCode: { type: string, pattern: "^[A-Z0-9][A-Z0-9_-]{0,63}$" }
+        rationale: { type: string, minLength: 10, maxLength: 500 }
+    EconomicCostAllocation:
+      type: object
+      additionalProperties: false
+      required: [id, sourceCostRecordId, organizationId, productCode, amount, currency, costCategory, periodStart, periodEnd, rationale, status, createdByUserId, reviewedByUserId, reviewIdempotencyKey, reviewReason, reviewedAt, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        sourceCostRecordId: { type: string, format: uuid }
+        organizationId: { type: string, format: uuid }
+        productCode: { type: string }
+        amount: { type: string, pattern: "^[0-9]+(?:\\.[0-9]{1,6})?$" }
+        currency: { type: [string, 'null'], pattern: "^[A-Z]{3}$" }
+        costCategory: { oneOf: [{ $ref: "#/components/schemas/EconomicCostCategory" }, { type: 'null' }] }
+        periodStart: { type: [string, 'null'], format: date-time }
+        periodEnd: { type: [string, 'null'], format: date-time }
+        rationale: { type: string, maxLength: 500 }
+        status: { $ref: "#/components/schemas/EconomicCostAllocationStatus" }
+        createdByUserId: { type: string, format: uuid }
+        reviewedByUserId: { type: [string, 'null'], format: uuid }
+        reviewIdempotencyKey: { type: [string, 'null'] }
+        reviewReason: { type: [string, 'null'] }
+        reviewedAt: { type: [string, 'null'], format: date-time }
+        createdAt: { type: string, format: date-time }
+    EconomicCostAllocationList:
+      type: object
+      additionalProperties: false
+      required: [allocations, limit, nextCursor]
+      properties:
+        allocations:
+          type: array
+          items: { $ref: "#/components/schemas/EconomicCostAllocation" }
+        limit: { type: integer, minimum: 1, maximum: 100 }
+        nextCursor: { type: [string, 'null'], format: uuid }
+    RecordEconomicCostRequest:
+      type: object
+      additionalProperties: false
+      required: [providerCode, sourceKeySha256, periodStart, periodEnd, amount, currency, allocationScope, evidenceSha256, evidenceReference]
+      properties:
+        providerCode: { type: string, pattern: "^[A-Z0-9][A-Z0-9_.-]{0,63}$" }
+        sourceKeySha256: { type: string, pattern: "^[0-9a-f]{64}$" }
+        periodStart: { type: string, format: date-time, pattern: "Z$" }
+        periodEnd: { type: string, format: date-time, pattern: "Z$" }
+        amount: { type: string, pattern: "^-?(?:0|[1-9][0-9]{0,13})(?:\\.[0-9]{1,6})?$" }
+        currency: { type: string, pattern: "^[A-Z]{3}$" }
+        allocationScope: { $ref: "#/components/schemas/EconomicCostAllocationScope" }
+        costCategory: { $ref: "#/components/schemas/EconomicCostCategory", description: Optional for compatibility; omitted values are stored as UNSPECIFIED. }
+        organizationId: { type: string, format: uuid }
+        productCode: { type: string, pattern: "^[A-Z0-9][A-Z0-9_-]{0,63}$" }
+        evidenceSha256: { type: string, pattern: "^[0-9a-f]{64}$" }
+        evidenceReference: { type: string, minLength: 1, maxLength: 200, pattern: "^[^\\u0000-\\u001F\\u007F]{1,200}$" }
+    ReviewEconomicCostRequest:
+      type: object
+      additionalProperties: false
+      required: [decision, reason]
+      properties:
+        decision: { type: string, enum: [VERIFIED, REJECTED] }
+        reason: { type: string, minLength: 5, maxLength: 500, pattern: "^[^\\u0000-\\u001F\\u007F]{1,500}$" }
+    EconomicCostRecord:
+      type: object
+      additionalProperties: false
+      required: [id, providerCode, sourceKeySha256, periodStart, periodEnd, amount, currency, allocationScope, costCategory, organizationId, productCode, evidenceSha256, evidenceReference, idempotencyKey, status, createdByUserId, reviewedByUserId, reviewIdempotencyKey, reviewReason, reviewedAt, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        providerCode: { type: string }
+        sourceKeySha256: { type: string, pattern: "^[0-9a-f]{64}$" }
+        periodStart: { type: string, format: date-time }
+        periodEnd: { type: string, format: date-time }
+        amount: { type: string, pattern: "^-?(?:0|[1-9][0-9]{0,13})(?:\\.[0-9]{1,6})?$" }
+        currency: { type: string, pattern: "^[A-Z]{3}$" }
+        allocationScope: { $ref: "#/components/schemas/EconomicCostAllocationScope" }
+        costCategory: { $ref: "#/components/schemas/EconomicCostCategory" }
+        organizationId: { type: [string, 'null'], format: uuid }
+        productCode: { type: [string, 'null'] }
+        evidenceSha256: { type: string, pattern: "^[0-9a-f]{64}$" }
+        evidenceReference: { type: string }
+        idempotencyKey: { type: string, minLength: 1, maxLength: 200 }
+        status: { $ref: "#/components/schemas/EconomicCostStatus" }
+        createdByUserId: { type: string, format: uuid }
+        reviewedByUserId: { type: [string, 'null'], format: uuid }
+        reviewIdempotencyKey: { type: [string, 'null'], maxLength: 200 }
+        reviewReason: { type: [string, 'null'] }
+        reviewedAt: { type: [string, 'null'], format: date-time }
+        createdAt: { type: string, format: date-time }
+    EconomicCostRecordList:
+      type: object
+      additionalProperties: false
+      required: [records, limit, nextCursor]
+      properties:
+        records:
+          type: array
+          items: { $ref: "#/components/schemas/EconomicCostRecord" }
+        limit: { type: integer, minimum: 1, maximum: 100 }
+        nextCursor: { type: [string, 'null'], format: uuid }
+    EconomicCostSummary:
+      type: object
+      additionalProperties: false
+      required: [schemaVersion, measuredAt, period, coverage, verifiedCostsByScopeAndCurrency, verifiedSharedCostAllocationsByOrganizationProduct, pendingReviewRecordCount, rejectedRecordCount, pendingAllocationCount, rejectedAllocationCount, excludedPartialPeriodRecordCount, contributionMargin]
+      properties:
+        schemaVersion: { type: integer, const: 3, description: Version 3 reports unallocated shared-cost residuals and verified allocations separately. }
+        measuredAt: { type: string, format: date-time }
+        period:
+          type: object
+          additionalProperties: false
+          required: [from, toExclusive]
+          properties:
+            from: { type: string, format: date-time }
+            toExclusive: { type: string, format: date-time }
+        coverage: { type: string, const: MANUALLY_ENTERED_EVIDENCE_ONLY }
+        verifiedCostsByScopeAndCurrency:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [allocationScope, costCategory, currency, amount, recordCount]
+            properties:
+              allocationScope: { $ref: "#/components/schemas/EconomicCostAllocationScope" }
+              costCategory: { $ref: "#/components/schemas/EconomicCostCategory" }
+              currency: { type: string, pattern: "^[A-Z]{3}$" }
+              amount: { type: string, pattern: "^-?(?:0|[1-9][0-9]{0,13})(?:\\.[0-9]{1,6})?$" }
+              recordCount: { type: integer, minimum: 1 }
+        verifiedSharedCostAllocationsByOrganizationProduct:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [organizationId, productCode, costCategory, currency, amount, recordCount]
+            properties:
+              organizationId: { type: string, format: uuid }
+              productCode: { type: string, minLength: 1, maxLength: 64 }
+              costCategory: { $ref: "#/components/schemas/EconomicCostCategory" }
+              currency: { type: string, pattern: "^[A-Z]{3}$" }
+              amount: { type: string, pattern: "^[0-9]+(?:\\.[0-9]{1,6})?$" }
+              recordCount: { type: integer, minimum: 1 }
+        pendingReviewRecordCount: { type: integer, minimum: 0 }
+        rejectedRecordCount: { type: integer, minimum: 0 }
+        pendingAllocationCount: { type: integer, minimum: 0 }
+        rejectedAllocationCount: { type: integer, minimum: 0 }
+        excludedPartialPeriodRecordCount: { type: integer, minimum: 0 }
+        contributionMargin:
+          type: object
+          additionalProperties: false
+          required: [status, reason]
+          properties:
+            status: { type: string, const: NOT_MEASURED }
+            reason: { type: string }
     PilotAccessReasonRequest:
       type: object
       additionalProperties: false
@@ -6733,6 +7331,34 @@ components:
         methodCode: { type: string, minLength: 1, maxLength: 40 }
         reference: { type: string, maxLength: 160 }
         paidAt: { type: string, format: date-time }
+    CreateInvoiceCashReceiptRequest:
+      type: object
+      additionalProperties: false
+      required: [amount, currency, cashSessionId]
+      properties:
+        amount: { type: string, maxLength: 20, pattern: "^[0-9]{1,15}(?:\\.[0-9]{1,4})?$" }
+        currency: { type: string, pattern: "^[A-Z]{3}$" }
+        cashSessionId: { type: string, format: uuid }
+        reference: { type: string, maxLength: 160 }
+    InvoiceCashReceipt:
+      type: object
+      additionalProperties: false
+      required: [id, organizationId, establishmentId, invoiceId, amount, currency, methodCode, paidAt, status, recordedBy, createdAt, cashMovementId]
+      properties:
+        id: { type: string, format: uuid }
+        organizationId: { type: string, format: uuid }
+        establishmentId: { type: string, format: uuid }
+        invoiceId: { type: string, format: uuid }
+        amount: { $ref: "#/components/schemas/SalesDecimal" }
+        currency: { type: string, pattern: "^[A-Z]{3}$" }
+        methodCode: { type: string, const: CASH }
+        reference: { type: [string, 'null'], maxLength: 160 }
+        paidAt: { type: string, format: date-time }
+        status: { $ref: "#/components/schemas/PaymentRecordStatus" }
+        recordedBy: { type: string, format: uuid }
+        reversalOfId: { type: [string, 'null'], format: uuid }
+        createdAt: { type: string, format: date-time }
+        cashMovementId: { type: string, format: uuid }
     PaymentRecordPage:
       type: object
       additionalProperties: false
@@ -8082,7 +8708,7 @@ components:
         openedAt: { type: string, format: date-time }
         closedAt: { type: [string, 'null'], format: date-time }
         openingCount: { type: string, pattern: '^(0|[1-9][0-9]{0,14})(\\.[0-9]{1,4})?$' }
-        expectedAmount: { type: [string, 'null'], pattern: '^-?(0|[1-9][0-9]{0,14})(\\.[0-9]{1,4})?$' }
+        expectedAmount: { type: [string, 'null'], pattern: '^-?(0|[1-9][0-9]{0,14})(\\.[0-9]{1,4})?$', description: 'For an open session, this is a read-time estimate derived from the opening count and current cash movements; closure recalculates and persists the authoritative amount. For a closed session, this is the persisted closing amount.' }
         countedAmount: { type: [string, 'null'], pattern: '^(0|[1-9][0-9]{0,14})(\\.[0-9]{1,4})?$' }
         varianceAmount: { type: [string, 'null'], pattern: '^-?(0|[1-9][0-9]{0,14})(\\.[0-9]{1,4})?$' }
         closingReasonCode: { type: [string, 'null'], enum: [BALANCED, CASH_VARIANCE, OPERATOR_HANDOFF, OTHER, null] }

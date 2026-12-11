@@ -65,8 +65,8 @@ describe('Phase 9.6 Billing HTTP flow', () => {
 
   it('does not activate a plan until a signed payment event is verified', async () => {
     const server = serverOf(app);
-    const quote = bodyOf<{ id: string; totalAmountMinor: number }>(await request(server).post(`/api/v1/organizations/${organizationId}/billing/quotes`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', 'phase96-e2e-quote-1').send({ planCode: 'BUSINESS', billingPeriod: 'MONTHLY', activeEstablishmentCount: 3 }).expect(201));
-    expect(quote.totalAmountMinor).toBe(3825);
+    const quote = bodyOf<{ id: string; totalAmountMinor: number; discountAmountMinor: number; promotionCode: string | null; catalogVersion: number }>(await request(server).post(`/api/v1/organizations/${organizationId}/billing/quotes`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', 'phase96-e2e-quote-1').send({ planCode: 'BUSINESS', billingPeriod: 'MONTHLY', activeEstablishmentCount: 3 }).expect(201));
+    expect(quote).toMatchObject({ totalAmountMinor: 5500, discountAmountMinor: 0, promotionCode: null, catalogVersion: 2 });
     const order = bodyOf<{ id: string; status: string }>(await request(server).post(`/api/v1/organizations/${organizationId}/billing/checkout-orders`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', 'phase96-e2e-order-1').send({ quoteId: quote.id }).expect(201));
     expect(order.status).toBe('CREATED');
     const attempt = bodyOf<{ providerPaymentId: string; status: string; amountMinor: number }>(await request(server).post(`/api/v1/organizations/${organizationId}/billing/checkout-orders/${order.id}/payment-attempts`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', 'phase96-e2e-attempt-1').send({ provider: 'TEST' }).expect(201));
@@ -77,9 +77,9 @@ describe('Phase 9.6 Billing HTTP flow', () => {
     const signature = createHmac('sha256', process.env.FAIRSCALE_BILLING_WEBHOOK_SECRET ?? 'test-fairscale-webhook-secret').update(JSON.stringify(payload)).digest('hex');
     await request(server).post('/api/v1/billing/providers/TEST/webhook').set('x-provider-event-id', 'phase96-e2e-provider-event-1').set('x-provider-signature', signature).send(payload).expect(202);
     const subscription = bodyOf<{ planCode: string; status: string; totalAmountMinor: number }>(await request(server).get(`/api/v1/organizations/${organizationId}/billing/subscription`).set('Authorization', `Bearer ${ownerToken}`).expect(200));
-    expect(subscription).toMatchObject({ planCode: 'BUSINESS', status: 'ACTIVE', totalAmountMinor: 3825 });
+    expect(subscription).toMatchObject({ planCode: 'BUSINESS', status: 'ACTIVE', totalAmountMinor: 5500 });
     const invoices = bodyOf<Array<{ id: string; status: string; amountPaidMinor: number }>>(await request(server).get(`/api/v1/organizations/${organizationId}/billing/invoices`).set('Authorization', `Bearer ${ownerToken}`).expect(200));
-    expect(invoices).toMatchObject([{ status: 'PAID', amountPaidMinor: 3825 }]);
+    expect(invoices).toMatchObject([{ status: 'PAID', amountPaidMinor: 5500 }]);
     const invoice = await request(server).get(`/api/v1/organizations/${organizationId}/billing/invoices/${invoices[0]!.id}`).set('Authorization', `Bearer ${ownerToken}`).expect(200);
     expect(invoice.body).toMatchObject({ id: invoices[0]!.id, status: 'PAID' });
     await request(server).post('/api/v1/billing/providers/TEST/webhook').set('x-provider-event-id', 'phase96-e2e-provider-event-1').set('x-provider-signature', signature).send(payload).expect(202);
@@ -100,8 +100,8 @@ describe('Phase 9.6 Billing HTTP flow', () => {
     const lifecycle = app.get(BillingLifecycleService);
     const organization = bodyOf<{ id: string }>(await request(server).post('/api/v1/organizations').set('Authorization', `Bearer ${ownerToken}`).send({ businessTypeCode: 'COMMERCE_DISTRIBUTION', name: 'Initial addon tenant', handle: `billing-addon-${randomUUID().slice(0, 8)}`, defaultCurrency: 'EUR', establishmentName: 'Head office' }).expect(201));
 
-    const quote = bodyOf<{ id: string; totalAmountMinor: number }>(await request(server).post(`/api/v1/organizations/${organization.id}/billing/quotes`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', 'phase96-initial-addon-quote').send({ planCode: 'BUSINESS', billingPeriod: 'MONTHLY', activeEstablishmentCount: 5 }).expect(201));
-    expect(quote.totalAmountMinor).toBe(5825);
+    const quote = bodyOf<{ id: string; totalAmountMinor: number; discountAmountMinor: number; promotionCode: string | null; catalogVersion: number }>(await request(server).post(`/api/v1/organizations/${organization.id}/billing/quotes`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', 'phase96-initial-addon-quote').send({ planCode: 'BUSINESS', billingPeriod: 'MONTHLY', activeEstablishmentCount: 5 }).expect(201));
+    expect(quote).toMatchObject({ totalAmountMinor: 7100, discountAmountMinor: 0, promotionCode: null, catalogVersion: 2 });
     const order = bodyOf<{ id: string }>(await request(server).post(`/api/v1/organizations/${organization.id}/billing/checkout-orders`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', 'phase96-initial-addon-order').send({ quoteId: quote.id }).expect(201));
     const attempt = bodyOf<{ providerPaymentId: string; amountMinor: number }>(await request(server).post(`/api/v1/organizations/${organization.id}/billing/checkout-orders/${order.id}/payment-attempts`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', 'phase96-initial-addon-attempt').send({ provider: 'TEST' }).expect(201));
     const payload = { providerPaymentId: attempt.providerPaymentId, amountMinor: attempt.amountMinor, currency: 'USD', status: 'SUCCEEDED' };
@@ -113,7 +113,7 @@ describe('Phase 9.6 Billing HTTP flow', () => {
     const capacity = bodyOf<{ includedEstablishments: number; addonEstablishments: number; effectiveEstablishments: number }>(await request(server).get(`/api/v1/organizations/${organization.id}/billing/capacity`).set('Authorization', `Bearer ${ownerToken}`).expect(200));
     expect(capacity).toMatchObject({ includedEstablishments: 3, addonEstablishments: 2, effectiveEstablishments: 5 });
     const term = await prisma.billingSubscriptionTerm.findFirstOrThrow({ where: { organizationId: organization.id } });
-    await expect(prisma.billingSubscriptionAddon.findMany({ where: { subscriptionTermId: term.id, status: 'ACTIVE' } })).resolves.toEqual([expect.objectContaining({ code: 'ESTABLISHMENT', quantity: 2, unitAmountMinor: 1000n })]);
+    await expect(prisma.billingSubscriptionAddon.findMany({ where: { subscriptionTermId: term.id, status: 'ACTIVE' } })).resolves.toEqual([expect.objectContaining({ code: 'ESTABLISHMENT', quantity: 2, unitAmountMinor: 800n })]);
 
     await prisma.billingSubscriptionTerm.update({ where: { id: term.id }, data: { currentPeriodStart: new Date('2026-01-01T00:00:00.000Z'), currentPeriodEnd: new Date('2026-02-01T00:00:00.000Z'), nextRenewalAt: new Date('2026-02-01T00:00:00.000Z') } });
     await prisma.billingSubscriptionAddon.updateMany({ where: { subscriptionTermId: term.id }, data: { startsAt: new Date('2026-01-01T00:00:00.000Z') } });
@@ -123,8 +123,8 @@ describe('Phase 9.6 Billing HTTP flow', () => {
     const renewalSignature = createHmac('sha256', process.env.FAIRSCALE_BILLING_WEBHOOK_SECRET ?? 'test-fairscale-webhook-secret').update(JSON.stringify(renewalPayload)).digest('hex');
     await request(server).post('/api/v1/billing/providers/TEST/webhook').set('x-provider-event-id', 'phase96-initial-addon-renewal').set('x-provider-signature', renewalSignature).send(renewalPayload).expect(202);
     const renewalInvoice = await prisma.billingInvoice.findUniqueOrThrow({ where: { id: renewalAttempt.invoiceId! }, include: { lines: true } });
-    expect(renewalInvoice).toMatchObject({ status: 'PAID', totalMinor: 5825n });
-    expect(renewalInvoice.lines).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'ADDON', totalMinor: 2000n })]));
+    expect(renewalInvoice).toMatchObject({ status: 'PAID', totalMinor: 7100n });
+    expect(renewalInvoice.lines).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'ADDON', totalMinor: 1600n })]));
   });
 
   it('allows a Connect checkout when the organization already has a Billing term for another product', async () => {
@@ -203,9 +203,9 @@ describe('Phase 9.6 Billing HTTP flow', () => {
 
   it('publishes a versioned price only through the platform admin surface', async () => {
     const server = serverOf(app);
-    const input = { planCode: 'BUSINESS', billingPeriod: 'YEARLY', currency: 'USD', baseAmountMinor: 4600, welcomeAmountMinor: 3910, annualDiscountAmountMinor: 0, includedEstablishments: 3, addonAmountMinor: 1100, addonCapacityUnits: 1 };
+    const input = { planCode: 'BUSINESS', billingPeriod: 'YEARLY', currency: 'USD', baseAmountMinor: 4600, welcomeAmountMinor: 4600, annualDiscountAmountMinor: 0, includedEstablishments: 3, addonAmountMinor: 800, addonCapacityUnits: 1 };
     const published = bodyOf<{ version: number; baseAmountMinor: number }>(await request(server).post('/api/v1/platform/billing/prices').set('Authorization', `Bearer ${platformAdminToken}`).set('Idempotency-Key', 'phase96-admin-price-1').send(input).expect(201));
-    expect(published).toMatchObject({ version: 2, baseAmountMinor: 4600 });
+    expect(published).toMatchObject({ version: 4, baseAmountMinor: 4600 });
     await request(server).post('/api/v1/platform/billing/prices').set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', 'phase96-admin-price-2').send(input).expect(403);
     await request(server).post('/api/v1/platform/billing/prices').set('Authorization', `Bearer ${platformAdminToken}`).set('Idempotency-Key', 'phase96-admin-price-1').send(input).expect(201);
   });
