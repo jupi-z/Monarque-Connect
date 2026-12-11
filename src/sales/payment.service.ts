@@ -6,8 +6,10 @@ import { createDomainEvent } from '../events/domain-event.factory.js';
 import { createRequestContext, currentEventContext } from '../events/event-context.js';
 import { PrismaOutboxWriter } from '../events/prisma-outbox.writer.js';
 import type { AuthPrincipal } from '../auth/auth.types.js';
+import { CashMovementService } from '../cash/cash-movement.service.js';
+import { isProductCode, type ProductCode } from '../products/product-code.js';
 import { AuthorizationService } from '../tenancy/authorization.service.js';
-import type { CreatePaymentRecordDto, PaymentListQuery } from './payment.dto.js';
+import type { CreateInvoiceCashReceiptDto, CreatePaymentRecordDto, PaymentListQuery } from './payment.dto.js';
 
 type PaymentCursor = { recordedAt: string; id: string };
 
@@ -22,6 +24,7 @@ const paymentSelect = {
   reference: true,
   status: true,
   reversalOfId: true,
+  productCode: true,
   recordedAt: true,
   recordedByUserId: true,
 } as const;
@@ -30,7 +33,7 @@ type Payment = Prisma.PaymentRecordGetPayload<{ select: typeof paymentSelect }>;
 
 @Injectable()
 export class PaymentService {
-  constructor(private readonly prisma: PrismaService, private readonly authorization: AuthorizationService, private readonly outbox: PrismaOutboxWriter) {}
+  constructor(private readonly prisma: PrismaService, private readonly authorization: AuthorizationService, private readonly outbox: PrismaOutboxWriter, private readonly cashMovements: CashMovementService) {}
 
   async list(principal: AuthPrincipal, organizationId: string, invoiceId: string, query: PaymentListQuery): Promise<unknown> {
     const context = await this.authorization.requireModule(principal, organizationId, 'SALES', 'sales:payments:read');
@@ -52,6 +55,9 @@ export class PaymentService {
 
   async record(principal: AuthPrincipal, organizationId: string, invoiceId: string, input: CreatePaymentRecordDto, rawIdempotencyKey?: string): Promise<unknown> {
     const context = await this.authorization.requireModule(principal, organizationId, 'SALES', 'sales:payments:write');
+    if (input.methodCode.trim().toUpperCase() === 'CASH') {
+      throw new ConflictException('Cash invoice payments require the atomic cash-receipt command and an open POS session');
+    }
     const idempotencyKey = this.requireIdempotencyKey(rawIdempotencyKey);
     const amount = new Prisma.Decimal(input.amount);
     if (!amount.isFinite() || amount.isNegative() || amount.isZero()) throw new BadRequestException('Payment amount must be greater than zero');
@@ -90,6 +96,98 @@ export class PaymentService {
     }
   }
 
+  async recordCashReceipt(principal: AuthPrincipal, organizationId: string, invoiceId: string, input: CreateInvoiceCashReceiptDto, rawIdempotencyKey?: string): Promise<unknown> {
+    const idempotencyKey = this.requireIdempotencyKey(rawIdempotencyKey);
+    const amount = new Prisma.Decimal(input.amount);
+    if (!amount.isFinite() || amount.isNegative() || amount.isZero()) throw new BadRequestException('Payment amount must be greater than zero');
+    const currency = input.currency.toUpperCase();
+    const recordedAt = new Date();
+    const invoiceCandidate = await this.prisma.invoice.findFirst({ where: { id: invoiceId, organizationId }, select: { productCode: true, establishmentId: true } });
+    if (!invoiceCandidate) throw new NotFoundException();
+    if (!isProductCode(invoiceCandidate.productCode)) throw new ConflictException('Invoice product scope is invalid');
+    const productCode = invoiceCandidate.productCode;
+    const salesContext = await this.authorization.requireModuleForProduct(principal, organizationId, productCode, 'SALES', 'sales:payments:write');
+    const cashContext = await this.authorization.requireModuleForProduct(principal, organizationId, productCode, 'CASH', 'pos:tender:cash');
+    await this.authorization.assertEstablishment(salesContext, invoiceCandidate.establishmentId);
+    await this.authorization.assertEstablishment(cashContext, invoiceCandidate.establishmentId);
+    const event = this.eventContext();
+    try {
+      return await this.retrySerializable(() => this.prisma.$transaction(async (tx) => {
+        const salesTxContext = await this.authorization.requireModuleForProductInTransaction(tx, principal, organizationId, productCode, 'SALES', 'sales:payments:write');
+        const cashTxContext = await this.authorization.requireModuleForProductInTransaction(tx, principal, organizationId, productCode, 'CASH', 'pos:tender:cash');
+        await this.authorization.assertEstablishmentInTransaction(tx, salesTxContext, invoiceCandidate.establishmentId);
+        await this.authorization.assertEstablishmentInTransaction(tx, cashTxContext, invoiceCandidate.establishmentId);
+        await tx.$queryRaw(Prisma.sql`SELECT id FROM "invoices" WHERE id = ${invoiceId}::uuid AND organization_id = ${organizationId}::uuid FOR UPDATE`);
+        const invoice = await tx.invoice.findFirst({ where: { id: invoiceId, organizationId }, select: { productCode: true, establishmentId: true, status: true, currency: true, totalGross: true } });
+        if (!invoice) throw new NotFoundException();
+        if (invoice.productCode !== productCode || invoice.establishmentId !== invoiceCandidate.establishmentId) throw new ConflictException('Invoice scope changed');
+        await this.authorization.assertEstablishmentInTransaction(tx, salesTxContext, invoice.establishmentId);
+        await this.authorization.assertEstablishmentInTransaction(tx, cashTxContext, invoice.establishmentId);
+        const existing = await tx.paymentRecord.findFirst({ where: { organizationId, idempotencyKey }, select: paymentSelect });
+        if (existing) {
+          if (existing.invoiceId !== invoiceId || existing.productCode !== productCode || existing.recordedByUserId !== principal.userId
+            || existing.amount.toFixed(4) !== amount.toFixed(4) || existing.currency.trim() !== currency
+            || existing.methodCode !== 'CASH' || existing.reference !== (input.reference?.trim() || null)) {
+            throw new ConflictException('Idempotency key was already used for another payment');
+          }
+          const movement = await tx.cashMovement.findFirst({ where: { organizationId, sourceType: 'PAYMENT_RECORD', sourceId: existing.id, cashSessionId: input.cashSessionId, direction: 'IN', amount, currency }, select: { id: true } });
+          if (!movement) throw new ConflictException('Idempotency-Key cannot replay an unlinked invoice cash receipt');
+          return { ...this.serialize(existing) as Record<string, unknown>, cashMovementId: movement.id };
+        }
+        if (!['ISSUED', 'PARTIALLY_PAID'].includes(invoice.status)) throw new ConflictException(`Payment cannot be recorded for an invoice in ${invoice.status}`);
+        if (invoice.currency.trim() !== currency) throw new BadRequestException('Payment currency must match the invoice currency');
+        const paidAmount = await this.validPaymentTotal(tx, organizationId, invoiceId);
+        if (paidAmount.add(amount).gt(invoice.totalGross)) throw new ConflictException('Payment exceeds the invoice outstanding balance');
+        const payment = await tx.paymentRecord.create({ data: { id: randomUUID(), organizationId, establishmentId: invoice.establishmentId, productCode, invoiceId, amount, currency, methodCode: 'CASH', reference: input.reference?.trim() || null, status: 'RECORDED', idempotencyKey, recordedAt, recordedByUserId: principal.userId }, select: paymentSelect });
+        const newStatus = this.statusFor(invoice.totalGross, paidAmount.add(amount));
+        await this.updateInvoiceStatus(tx, organizationId, invoiceId, invoice.status, newStatus, principal, invoice.establishmentId, event);
+        await this.recordMutation(tx, 'PAYMENT_RECORDED', 'sales.payment_record.recorded', principal, organizationId, invoice.establishmentId, payment.id, event, { invoiceId, amount: payment.amount.toFixed(4), currency: payment.currency, methodCode: 'CASH', cashSessionId: input.cashSessionId, status: payment.status });
+        const cashMovement = await this.cashMovements.recordInvoiceCashReceipt(tx, principal, { organizationId, establishmentId: invoice.establishmentId, productCode, cashSessionId: input.cashSessionId, paymentRecordId: payment.id, invoiceId, amount, currency }, event);
+        return { ...this.serialize(payment) as Record<string, unknown>, cashMovementId: cashMovement.id };
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 30_000 }));
+    } catch (error) {
+      if (this.isUniqueViolation(error)) return this.replayCashReceipt(principal, organizationId, invoiceId, input, amount, currency, productCode, idempotencyKey);
+      throw error;
+    }
+  }
+
+  private async retrySerializable<T>(operation: () => Promise<T>): Promise<T> {
+    const maxAttempts = 3;
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+      try {
+        return await operation();
+      } catch (error) {
+        if (!this.isRetryableSerializationConflict(error) || attempt === maxAttempts - 1) throw error;
+        await new Promise((resolve) => setTimeout(resolve, (20 * (2 ** attempt)) + Math.floor(Math.random() * 20)));
+      }
+    }
+    throw new Error('Serializable payment transaction exhausted retries');
+  }
+
+  private isRetryableSerializationConflict(error: unknown): boolean {
+    if (!(error instanceof Prisma.PrismaClientKnownRequestError)) return false;
+    if (error.code === 'P2034') return true;
+    if (error.code !== 'P2010') return false;
+    const meta = error.meta as { driverAdapterError?: { cause?: { originalCode?: unknown } } } | undefined;
+    return meta?.driverAdapterError?.cause?.originalCode === '40001';
+  }
+
+  private async replayCashReceipt(principal: AuthPrincipal, organizationId: string, invoiceId: string, input: CreateInvoiceCashReceiptDto, amount: Prisma.Decimal, currency: string, productCode: ProductCode, idempotencyKey: string): Promise<unknown> {
+    const payment = await this.prisma.paymentRecord.findFirst({ where: { organizationId, idempotencyKey }, select: paymentSelect });
+    if (!payment || payment.invoiceId !== invoiceId || payment.productCode !== productCode
+      || payment.recordedByUserId !== principal.userId || payment.amount.toFixed(4) !== amount.toFixed(4)
+      || payment.currency.trim() !== currency || payment.methodCode !== 'CASH' || payment.reference !== (input.reference?.trim() || null)) {
+      throw new ConflictException('Idempotency key was already used for another payment');
+    }
+    const salesContext = await this.authorization.requireModuleForProduct(principal, organizationId, productCode, 'SALES', 'sales:payments:write');
+    const cashContext = await this.authorization.requireModuleForProduct(principal, organizationId, productCode, 'CASH', 'pos:tender:cash');
+    await this.authorization.assertEstablishment(salesContext, payment.establishmentId);
+    await this.authorization.assertEstablishment(cashContext, payment.establishmentId);
+    const movement = await this.prisma.cashMovement.findFirst({ where: { organizationId, sourceType: 'PAYMENT_RECORD', sourceId: payment.id, cashSessionId: input.cashSessionId, direction: 'IN', amount, currency }, select: { id: true } });
+    if (!movement) throw new ConflictException('Idempotency-Key cannot replay an unlinked invoice cash receipt');
+    return { ...this.serialize(payment) as Record<string, unknown>, cashMovementId: movement.id };
+  }
+
   async reverse(principal: AuthPrincipal, organizationId: string, paymentId: string, rawIdempotencyKey?: string): Promise<unknown> {
     const context = await this.authorization.requireModule(principal, organizationId, 'SALES', 'sales:payments:write');
     const idempotencyKey = this.requireIdempotencyKey(rawIdempotencyKey);
@@ -109,6 +207,13 @@ export class PaymentService {
       const current = await tx.paymentRecord.findFirst({ where: { id: paymentId, organizationId }, select: paymentSelect });
       if (!current) throw new NotFoundException();
       if (current.status !== 'RECORDED' || current.reversalOfId) throw new ConflictException('Payment is already reversed');
+      const linkedCashMovement = await tx.cashMovement.findFirst({
+        where: { organizationId, sourceType: 'PAYMENT_RECORD', sourceId: current.id },
+        select: { id: true },
+      });
+      if (linkedCashMovement) {
+        throw new ConflictException('A cash payment cannot be reversed without a linked cash-refund workflow');
+      }
       const invoice = await tx.invoice.findFirst({ where: { id: current.invoiceId, organizationId }, select: { establishmentId: true, status: true, totalGross: true } });
       if (!invoice) throw new NotFoundException();
       const updatedOriginal = await tx.paymentRecord.update({ where: { id: current.id }, data: { status: 'REVERSED', reversedAt: new Date() }, select: paymentSelect });

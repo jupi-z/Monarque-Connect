@@ -63,7 +63,7 @@ runs:
           -e AWS_ACCESS_KEY_ID=monarque-ci \
           -e AWS_SECRET_ACCESS_KEY=monarque-ci-only-secret-32-bytes \
           -p 127.0.0.1::8333 \
-          ghcr.io/chrislusf/seaweedfs:4.53 server -dir=/data -filer -s3 -ip.bind=0.0.0.0
+          ghcr.io/chrislusf/seaweedfs:4.53 server -dir=/data -filer -s3 -ip.bind=0.0.0.0 -volume.max=100
         HOST_PORT="$(docker port "$CONTAINER_NAME" 8333/tcp | head -n 1 | sed -E 's/.*:([0-9]+)$/\1/')"
         if [[ ! "$HOST_PORT" =~ ^[0-9]+$ ]]; then
           docker logs "$CONTAINER_NAME"

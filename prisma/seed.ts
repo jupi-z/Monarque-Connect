@@ -135,6 +135,26 @@ const fairScalePriceVersions = [
 ] as const;
 
 const fairScaleCatalogPublishedAt = new Date("2026-10-19T00:00:00.000Z");
+const approvedTariffPublishedAt = new Date("2026-12-06T00:00:00.000Z");
+const approvedResourceQuotaPublishedAt = new Date("2026-12-07T00:00:00.000Z");
+const draftExtensionCatalogAt = new Date("2026-12-06T00:00:00.000Z");
+const approvedTariffPriceVersions = [
+  { planCode: "CONNECT", billingPeriod: "MONTHLY", baseAmountMinor: 0n, includedEstablishments: 1 },
+  { planCode: "CONNECT", billingPeriod: "YEARLY", baseAmountMinor: 0n, includedEstablishments: 1 },
+  { planCode: "OPERATIONS", billingPeriod: "MONTHLY", baseAmountMinor: 2500n, includedEstablishments: 1 },
+  { planCode: "OPERATIONS", billingPeriod: "YEARLY", baseAmountMinor: 30000n, includedEstablishments: 1 },
+  { planCode: "BUSINESS", billingPeriod: "MONTHLY", baseAmountMinor: 5500n, includedEstablishments: 3 },
+  { planCode: "BUSINESS", billingPeriod: "YEARLY", baseAmountMinor: 66000n, includedEstablishments: 3 },
+  { planCode: "ENTERPRISE", billingPeriod: "MONTHLY", baseAmountMinor: 15000n, includedEstablishments: 5 },
+  { planCode: "ENTERPRISE", billingPeriod: "YEARLY", baseAmountMinor: 180000n, includedEstablishments: 5 },
+] as const;
+
+const commercialResourceLimits = {
+  CONNECT: { members: 2, establishments: 1, catalogReferences: 25, commercialDocumentsMonthly: 0, storageBytes: 50_000_000, documentFileBytes: 2_000_000 },
+  OPERATIONS: { members: 3, establishments: 1, catalogReferences: 1_000, commercialDocumentsMonthly: 500, storageBytes: 1_000_000_000, documentFileBytes: 10_000_000 },
+  BUSINESS: { members: 8, establishments: 3, catalogReferences: 10_000, commercialDocumentsMonthly: 3_000, storageBytes: 5_000_000_000, documentFileBytes: 20_000_000 },
+  ENTERPRISE: { members: 20, establishments: 5, catalogReferences: 50_000, commercialDocumentsMonthly: 15_000, storageBytes: 20_000_000_000, documentFileBytes: 50_000_000 },
+} as const;
 
 async function seedReferenceDataOnce(prisma: Prisma.TransactionClient): Promise<void> {
   // Migration proof scripts also seed historical schemas that predate C1.2.
@@ -155,6 +175,73 @@ async function seedReferenceDataOnce(prisma: Prisma.TransactionClient): Promise<
       });
     }
   }
+  // Some migration-proof scenarios seed an intentionally historical schema
+  // before applying the latest additive quota metadata migration. Avoid using
+  // the generated Prisma model until its new column exists.
+  const quotaPeriodBasisColumn = await prisma.$queryRaw<Array<{ exists: boolean }>>`
+    SELECT EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'plan_version_quotas' AND column_name = 'period_basis'
+    ) AS exists
+  `;
+  const hasQuotaPeriodBasis = quotaPeriodBasisColumn[0]?.exists === true;
+  const seedPlanQuota = async (planVersionId: string, quotaCode: string, limitValue: number): Promise<void> => {
+    if (hasQuotaPeriodBasis) {
+      await prisma.planVersionQuota.upsert({
+        where: { planVersionId_quotaCode: { planVersionId, quotaCode } },
+        update: {},
+        create: { id: crypto.randomUUID(), planVersionId, quotaCode, unit: 'COUNT', mode: 'CAPACITY', limitValue },
+      });
+      return;
+    }
+
+    await prisma.$executeRaw(Prisma.sql`
+      INSERT INTO "plan_version_quotas" ("id", "plan_version_id", "quota_code", "unit", "mode", "limit_value")
+      VALUES (${crypto.randomUUID()}::uuid, ${planVersionId}::uuid, ${quotaCode}, 'COUNT'::"QuotaUnit", 'CAPACITY'::"QuotaMode", ${BigInt(limitValue)})
+      ON CONFLICT ("plan_version_id", "quota_code") DO NOTHING
+    `);
+  };
+  const seedVersionedQuota = async (
+    planVersionId: string,
+    quotaCode: string,
+    input: { unit: 'COUNT' | 'BYTES'; mode: 'CAPACITY' | 'PERIODIC'; periodBasis?: 'BILLING_PERIOD' | 'UTC_CALENDAR_MONTH'; limitValue: number },
+  ): Promise<void> => {
+    const periodBasis = input.periodBasis ?? 'BILLING_PERIOD';
+    if (hasQuotaPeriodBasis) {
+      await prisma.planVersionQuota.upsert({
+        where: { planVersionId_quotaCode: { planVersionId, quotaCode } },
+        update: {},
+        create: { id: crypto.randomUUID(), planVersionId, quotaCode, unit: input.unit, mode: input.mode, periodBasis, limitValue: BigInt(input.limitValue) },
+      });
+      const actual = await prisma.planVersionQuota.findUniqueOrThrow({
+        where: { planVersionId_quotaCode: { planVersionId, quotaCode } },
+        select: { unit: true, mode: true, periodBasis: true, limitValue: true },
+      });
+      if (actual.unit !== input.unit || actual.mode !== input.mode || actual.periodBasis !== periodBasis || actual.limitValue !== BigInt(input.limitValue)) {
+        throw new Error(`Seeded quota ${quotaCode} conflicts with the approved ${input.mode}/${periodBasis} limit for plan version ${planVersionId}`);
+      }
+      return;
+    }
+
+    // A historical migration-proof schema may not yet have period_basis. Do
+    // not seed a calendar-month policy as BILLING_PERIOD via the DB default;
+    // the final-schema seed run will add it after the additive migration.
+    if (input.periodBasis && input.periodBasis !== 'BILLING_PERIOD') return;
+
+    await prisma.$executeRaw(Prisma.sql`
+      INSERT INTO "plan_version_quotas" ("id", "plan_version_id", "quota_code", "unit", "mode", "limit_value")
+      VALUES (${crypto.randomUUID()}::uuid, ${planVersionId}::uuid, ${quotaCode}, ${input.unit}::"QuotaUnit", ${input.mode}::"QuotaMode", ${BigInt(input.limitValue)})
+      ON CONFLICT ("plan_version_id", "quota_code") DO NOTHING
+    `);
+    const rows = await prisma.$queryRaw<Array<{ unit: string; mode: string; limit_value: bigint }>>(Prisma.sql`
+      SELECT "unit"::text AS unit, "mode"::text AS mode, "limit_value"
+      FROM "plan_version_quotas" WHERE "plan_version_id" = ${planVersionId}::uuid AND "quota_code" = ${quotaCode}
+    `);
+    const actual = rows[0];
+    if (!actual || actual.unit !== input.unit || actual.mode !== input.mode || actual.limit_value !== BigInt(input.limitValue)) {
+      throw new Error(`Seeded quota ${quotaCode} conflicts with the approved ${input.mode} limit for plan version ${planVersionId}`);
+    }
+  };
   for (const businessType of businessTypes) {
     await prisma.businessType.upsert({
       where: { code: businessType.code },
@@ -267,20 +354,7 @@ async function seedReferenceDataOnce(prisma: Prisma.TransactionClient): Promise<
       ["MAX_USERS", plan.maxUsers],
       ["MAX_ESTABLISHMENTS", plan.maxEstablishments],
     ] as const) {
-      await prisma.planVersionQuota.upsert({
-        where: {
-          planVersionId_quotaCode: { planVersionId: planVersion.id, quotaCode },
-        },
-        update: {},
-        create: {
-          id: crypto.randomUUID(),
-          planVersionId: planVersion.id,
-          quotaCode,
-          unit: "COUNT",
-          mode: "CAPACITY",
-          limitValue,
-        },
-      });
+      await seedPlanQuota(planVersion.id, quotaCode, limitValue);
     }
 
     for (const billingPeriod of ["MONTHLY", "YEARLY"] as const) {
@@ -309,10 +383,65 @@ async function seedReferenceDataOnce(prisma: Prisma.TransactionClient): Promise<
         ["MAX_USERS", plan.maxUsers],
         ["MAX_ESTABLISHMENTS", plan.maxEstablishments],
       ] as const) {
-        await prisma.planVersionQuota.upsert({
-          where: { planVersionId_quotaCode: { planVersionId: fairScalePlanVersion.id, quotaCode } },
+        await seedPlanQuota(fairScalePlanVersion.id, quotaCode, limitValue);
+      }
+    }
+
+    for (const { billingPeriod, version, includesStorage } of [
+      { billingPeriod: 'MONTHLY', version: 4, includesStorage: false },
+      { billingPeriod: 'YEARLY', version: 5, includesStorage: false },
+      { billingPeriod: 'MONTHLY', version: 6, includesStorage: true },
+      { billingPeriod: 'YEARLY', version: 7, includesStorage: true },
+      { billingPeriod: 'MONTHLY', version: 8, includesStorage: true },
+      { billingPeriod: 'YEARLY', version: 9, includesStorage: true },
+    ] as const) {
+      const resourcePlan = commercialResourceLimits[plan.code];
+      const publishResourcePlan = version >= 8;
+      const resourcePlanVersion = await prisma.planVersion.upsert({
+        where: { planCode_version: { planCode: plan.code, version } },
+        update: {},
+        create: {
+          id: crypto.randomUUID(), productCode: 'MONARQUE_CONNECT', planCode: plan.code,
+          version, status: publishResourcePlan ? 'ACTIVE' : 'DRAFT', currency: 'USD', billingPeriod,
+          ...(publishResourcePlan ? { publishedAt: approvedResourceQuotaPublishedAt } : {}),
+        },
+        select: { id: true, productCode: true, status: true, currency: true, billingPeriod: true, publishedAt: true },
+      });
+      if (
+        resourcePlanVersion.productCode !== 'MONARQUE_CONNECT' || resourcePlanVersion.status !== (publishResourcePlan ? 'ACTIVE' : 'DRAFT') ||
+        resourcePlanVersion.currency.trim() !== 'USD' || resourcePlanVersion.billingPeriod !== billingPeriod ||
+        (publishResourcePlan ? resourcePlanVersion.publishedAt?.toISOString() !== approvedResourceQuotaPublishedAt.toISOString() : resourcePlanVersion.publishedAt !== null)
+      ) {
+        throw new Error(`Seeded commercial resource plan ${plan.code}/${billingPeriod} conflicts with its approved publication state`);
+      }
+      for (const moduleCode of plan.modules) {
+        await prisma.planVersionModule.upsert({
+          where: { planVersionId_moduleCode: { planVersionId: resourcePlanVersion.id, moduleCode } },
           update: {},
-          create: { id: crypto.randomUUID(), planVersionId: fairScalePlanVersion.id, quotaCode, unit: "COUNT", mode: "CAPACITY", limitValue },
+          create: { planVersionId: resourcePlanVersion.id, productCode: 'MONARQUE_CONNECT', moduleCode, defaultEnabled: true },
+        });
+      }
+      // v4-v7 retain earlier unpublished drafts. v8-v9 are the complete,
+      // approved resource-quota versions; shared member/site capacity is
+      // enforced by the canonical organization-level quota path.
+      await seedVersionedQuota(resourcePlanVersion.id, 'MAX_USERS', {
+        unit: 'COUNT', mode: 'CAPACITY', limitValue: resourcePlan.members,
+      });
+      await seedVersionedQuota(resourcePlanVersion.id, 'MAX_ESTABLISHMENTS', {
+        unit: 'COUNT', mode: 'CAPACITY', limitValue: resourcePlan.establishments,
+      });
+      await seedVersionedQuota(resourcePlanVersion.id, 'MAX_CATALOG_REFERENCES', {
+        unit: 'COUNT', mode: 'CAPACITY', limitValue: resourcePlan.catalogReferences,
+      });
+      await seedVersionedQuota(resourcePlanVersion.id, 'MAX_COMMERCIAL_DOCUMENTS_MONTHLY', {
+        unit: 'COUNT', mode: 'PERIODIC', periodBasis: 'UTC_CALENDAR_MONTH', limitValue: resourcePlan.commercialDocumentsMonthly,
+      });
+      if (includesStorage) {
+        await seedVersionedQuota(resourcePlanVersion.id, 'MAX_STORAGE_BYTES', {
+          unit: 'BYTES', mode: 'CAPACITY', limitValue: resourcePlan.storageBytes,
+        });
+        await seedVersionedQuota(resourcePlanVersion.id, 'MAX_DOCUMENT_FILE_BYTES', {
+          unit: 'BYTES', mode: 'CAPACITY', limitValue: resourcePlan.documentFileBytes,
         });
       }
     }
@@ -364,6 +493,84 @@ async function seedReferenceDataOnce(prisma: Prisma.TransactionClient): Promise<
             capacityUnits: 1,
           },
         });
+      }
+    }
+
+    for (const price of approvedTariffPriceVersions.filter(({ planCode }) => planCode === plan.code)) {
+      const priceVersion = await prisma.priceVersion.upsert({
+        where: { planCode_version_billingPeriod: { planCode: price.planCode, version: 2, billingPeriod: price.billingPeriod } },
+        update: {},
+        create: {
+          id: crypto.randomUUID(), planCode: price.planCode, version: 2, billingPeriod: price.billingPeriod,
+          currency: "USD", status: "ACTIVE", baseAmountMinor: price.baseAmountMinor,
+          welcomeAmountMinor: price.baseAmountMinor, annualDiscountAmountMinor: 0n,
+          includedEstablishments: price.includedEstablishments,
+          startsAt: approvedTariffPublishedAt, publishedAt: approvedTariffPublishedAt,
+        },
+        select: { id: true, currency: true, baseAmountMinor: true, welcomeAmountMinor: true, annualDiscountAmountMinor: true, includedEstablishments: true, startsAt: true, publishedAt: true },
+      });
+      if (
+        priceVersion.currency.trim() !== "USD" ||
+        priceVersion.baseAmountMinor !== price.baseAmountMinor ||
+        priceVersion.welcomeAmountMinor !== price.baseAmountMinor ||
+        priceVersion.annualDiscountAmountMinor !== 0n ||
+        priceVersion.includedEstablishments !== price.includedEstablishments ||
+        priceVersion.startsAt.toISOString() !== approvedTariffPublishedAt.toISOString() ||
+        priceVersion.publishedAt?.toISOString() !== approvedTariffPublishedAt.toISOString()
+      ) {
+        throw new Error(`Seeded FairScale tariff v2 conflicts with the approved ${price.planCode}/${price.billingPeriod} tariff`);
+      }
+      if (price.planCode !== "CONNECT") {
+        const addonAmountMinor = price.billingPeriod === "MONTHLY" ? 800n : 9600n;
+        const component = await prisma.priceComponent.upsert({
+          where: { priceVersionId_code: { priceVersionId: priceVersion.id, code: "ESTABLISHMENT" } },
+          update: {},
+          create: { id: crypto.randomUUID(), priceVersionId: priceVersion.id, code: "ESTABLISHMENT", kind: "ESTABLISHMENT_ADDON", currency: "USD", amountMinor: addonAmountMinor, capacityUnits: 1 },
+          select: { kind: true, currency: true, amountMinor: true, capacityUnits: true },
+        });
+        if (component.kind !== "ESTABLISHMENT_ADDON" || component.currency.trim() !== "USD" || component.amountMinor !== addonAmountMinor || component.capacityUnits !== 1) {
+          throw new Error(`Seeded FairScale tariff v2 has a conflicting establishment add-on for ${price.planCode}/${price.billingPeriod}`);
+        }
+      }
+    }
+
+    for (const price of approvedTariffPriceVersions.filter(({ planCode }) => planCode === plan.code)) {
+      const priceVersion = await prisma.priceVersion.upsert({
+        where: { planCode_version_billingPeriod: { planCode: price.planCode, version: 3, billingPeriod: price.billingPeriod } },
+        update: {},
+        create: {
+          id: crypto.randomUUID(), planCode: price.planCode, version: 3, billingPeriod: price.billingPeriod,
+          currency: 'USD', status: 'DRAFT', baseAmountMinor: price.baseAmountMinor,
+          welcomeAmountMinor: price.baseAmountMinor, annualDiscountAmountMinor: 0n,
+          includedEstablishments: price.includedEstablishments,
+          startsAt: draftExtensionCatalogAt,
+        },
+        select: { id: true, currency: true, status: true, baseAmountMinor: true, welcomeAmountMinor: true, annualDiscountAmountMinor: true, includedEstablishments: true, startsAt: true, publishedAt: true },
+      });
+      if (priceVersion.currency.trim() !== 'USD' || priceVersion.status !== 'DRAFT' || priceVersion.baseAmountMinor !== price.baseAmountMinor || priceVersion.welcomeAmountMinor !== price.baseAmountMinor || priceVersion.annualDiscountAmountMinor !== 0n || priceVersion.includedEstablishments !== price.includedEstablishments || priceVersion.startsAt.toISOString() !== draftExtensionCatalogAt.toISOString() || priceVersion.publishedAt !== null) {
+        throw new Error(`Seeded extension catalog v3 conflicts with its unpublished ${price.planCode}/${price.billingPeriod} draft`);
+      }
+
+      if (price.planCode === 'CONNECT') continue;
+      const annualFactor = price.billingPeriod === 'YEARLY' ? 12n : 1n;
+      const extensionComponents = [
+        { code: 'MEMBER', quotaCode: 'MAX_USERS', monthlyAmountMinor: 300n, quotaAmount: 1n },
+        { code: 'ESTABLISHMENT', quotaCode: 'MAX_ESTABLISHMENTS', monthlyAmountMinor: 800n, quotaAmount: 1n },
+        { code: 'STORAGE_5GB', quotaCode: 'MAX_STORAGE_BYTES', monthlyAmountMinor: 500n, quotaAmount: 5_000_000_000n },
+        { code: 'COMMERCIAL_DOCUMENTS_1000', quotaCode: 'MAX_COMMERCIAL_DOCUMENTS_MONTHLY', monthlyAmountMinor: 300n, quotaAmount: 1_000n },
+        { code: 'CATALOG_REFERENCES_10000', quotaCode: 'MAX_CATALOG_REFERENCES', monthlyAmountMinor: 500n, quotaAmount: 10_000n },
+      ] as const;
+      for (const extension of extensionComponents) {
+        const amountMinor = extension.monthlyAmountMinor * annualFactor;
+        const component = await prisma.priceComponent.upsert({
+          where: { priceVersionId_code: { priceVersionId: priceVersion.id, code: extension.code } },
+          update: {},
+          create: { id: crypto.randomUUID(), priceVersionId: priceVersion.id, code: extension.code, kind: 'QUOTA_ADDON', quotaCode: extension.quotaCode, quotaAmount: extension.quotaAmount, currency: 'USD', amountMinor, capacityUnits: 1 },
+          select: { kind: true, quotaCode: true, quotaAmount: true, currency: true, amountMinor: true },
+        });
+        if (component.kind !== 'QUOTA_ADDON' || component.quotaCode !== extension.quotaCode || component.quotaAmount !== extension.quotaAmount || component.currency.trim() !== 'USD' || component.amountMinor !== amountMinor) {
+          throw new Error(`Seeded extension ${extension.code} conflicts with the approved ${price.planCode}/${price.billingPeriod} draft`);
+        }
       }
     }
   }

@@ -94,6 +94,7 @@ describe('CRM leads and opportunities', () => {
     const otherRegistration = await request(serverOf(app)).post('/api/v1/auth/register').send({ email: 'phase4-crm-other@example.com', password: 'correct horse battery staple', firstName: 'CRM', lastName: 'Other' }).expect(201);
     const otherLogin = await request(serverOf(app)).post('/api/v1/auth/login').send({ identifier: bodyOf<{ email: string }>(otherRegistration).email, password: 'correct horse battery staple' }).expect(200);
     otherToken = bodyOf<{ accessToken: string }>(otherLogin).accessToken;
+    await request(serverOf(app)).post('/api/v1/organizations').set('Authorization', `Bearer ${otherToken}`).send({ businessTypeCode: 'SERVICE_PROVIDER', name: 'Other CRM Tenant', handle: `phase4-crm-other-${Date.now()}`, defaultCurrency: 'EUR', establishmentName: 'Other office' }).expect(201);
   });
 
   afterAll(async () => {
@@ -118,6 +119,7 @@ describe('CRM leads and opportunities', () => {
     await request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/leads`).set('Authorization', `Bearer ${ownerToken}`).send({ displayName: 'Missing key' }).expect(400);
     await request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/leads`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', 'short').send({ displayName: 'Short key' }).expect(400);
     await request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/leads`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', crypto.randomUUID()).send({ displayName: '   ' }).expect(400);
+    await request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/leads`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', crypto.randomUUID()).send({ displayName: 'Spoofed principal attempt', organizationId: crypto.randomUUID(), establishmentId: crypto.randomUUID(), productCode: 'ZAMUREK', actorType: 'PLATFORM', userId: crypto.randomUUID() }).expect(400);
     await expect(prisma.lead.count({ where: { organizationId } })).resolves.toBe(existingLeads);
   });
 
@@ -155,8 +157,10 @@ describe('CRM leads and opportunities', () => {
   });
 
   it('keeps leads tenant isolated and blocks CRM when the module is disabled', async () => {
+    const foreignLead = await request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/leads`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', crypto.randomUUID()).send({ displayName: 'Cross-tenant IDOR fixture' }).expect(201);
+    const foreignLeadId = bodyOf<{ id: string }>(foreignLead).id;
     await request(serverOf(app)).get(`/api/v1/organizations/${organizationId}/leads`).set('Authorization', `Bearer ${otherToken}`).expect(403);
-    await request(serverOf(app)).get(`/api/v1/organizations/${organizationId}/leads/${crypto.randomUUID()}`).set('Authorization', `Bearer ${otherToken}`).expect(403);
+    await request(serverOf(app)).get(`/api/v1/organizations/${organizationId}/leads/${foreignLeadId}`).set('Authorization', `Bearer ${otherToken}`).expect(403);
     await prisma.organizationModuleActivation.upsert({ where: { organizationId_productCode_moduleCode: { productCode: 'MONARQUE_CONNECT', organizationId, moduleCode: 'CRM' } }, update: { enabled: false }, create: { id: crypto.randomUUID(), organizationId, moduleCode: 'CRM', enabled: false } });
     await request(serverOf(app)).post(`/api/v1/organizations/${organizationId}/leads`).set('Authorization', `Bearer ${ownerToken}`).send({ displayName: 'Blocked lead' }).expect(403);
     await prisma.organizationModuleActivation.update({ where: { organizationId_productCode_moduleCode: { productCode: 'MONARQUE_CONNECT', organizationId, moduleCode: 'CRM' } }, data: { enabled: true } });

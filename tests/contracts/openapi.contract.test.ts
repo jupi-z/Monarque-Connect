@@ -50,6 +50,7 @@ const expectedOperations: Record<string, string> = {
   'PATCH /organizations/{organizationId}/expenses/{expenseId}': 'updateExpense',
   'POST /organizations/{organizationId}/expenses/{expenseId}/record': 'recordExpense',
   'POST /organizations/{organizationId}/expenses/{expenseId}/void': 'voidExpense',
+  'POST /organizations/{organizationId}/invoices/{invoiceId}/cash-receipts': 'recordInvoiceCashReceipt',
   'GET /organizations/{organizationId}/cash-accounts': 'listCashAccounts',
   'POST /organizations/{organizationId}/cash-accounts': 'createCashAccount',
   'GET /organizations/{organizationId}/cash-accounts/{cashAccountId}': 'getCashAccount',
@@ -72,6 +73,11 @@ const expectedOperations: Record<string, string> = {
   'POST /organizations/{organizationId}/pos/sessions/{cashSessionId}/close': 'closePosCashSession',
   'POST /organizations/{organizationId}/pos/sales/{posSaleId}/receipt': 'renderPosSaleReceipt',
   'POST /organizations/{organizationId}/pos/refunds/{posRefundId}/receipt': 'renderPosRefundReceipt',
+  'GET /platform/economics/organizations/{organizationId}/usage': 'getPlatformOrganizationEconomicUsage',
+  'GET /platform/economics/cost-summary': 'getPlatformEconomicCostSummary',
+  'GET /platform/economics/cost-records': 'listPlatformEconomicCostRecords',
+  'POST /platform/economics/cost-records': 'recordPlatformEconomicCost',
+  'POST /platform/economics/cost-records/{id}/review': 'reviewPlatformEconomicCost',
   'POST /platform/pricing/fx-rates': 'ingestFxRate',
 };
 
@@ -134,9 +140,11 @@ describe('Phase 7 Operations OpenAPI contract', () => {
       expect(responses, `${key} must define responses`).toBeDefined();
       const success = responses?.['200'] ?? responses?.['201'];
       expect(success?.content?.['application/json']?.schema, `${key} must define a JSON success schema`).toBeDefined();
-      const expectedErrors = key.startsWith('GET ')
-        ? ['400', '401', '403', '404']
-        : ['400', '401', '403', '404', '409'];
+      const expectedErrors = key === 'GET /platform/economics/cost-records' || key === 'GET /platform/economics/cost-summary'
+        ? ['400', '401', '403']
+        : key.startsWith('GET ')
+          ? ['400', '401', '403', '404']
+          : ['400', '401', '403', '404', '409'];
       for (const status of expectedErrors) {
         const response = responses?.[status];
         expect(response?.$ref ?? response?.content?.['application/problem+json']?.schema?.$ref, `${key} must define Problem Details for ${status}`).toMatch(/Problem|BadRequest|Unauthorized|Forbidden|NotFound|Conflict/);

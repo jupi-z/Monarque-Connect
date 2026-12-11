@@ -13,6 +13,9 @@ import { assertCommercialBillingEnabled } from './billing-mode.js';
 
 const planCodes = new Set<FairScalePlanCode>(['CONNECT', 'OPERATIONS', 'BUSINESS', 'ENTERPRISE']);
 const LEGACY_PRODUCT_CODE = 'MONARQUE_CONNECT' as const;
+// Price version 1 is retained for historical agreements and renewal snapshots.
+// New catalog reads and quotes must never fall back to its historical promotions.
+const minimumConnectCommercialPriceVersion = 2;
 const billingPeriods = new Set<FairScaleBillingPeriod>(['MONTHLY', 'YEARLY']);
 const welcomePromotion = 'WELCOME_MONTHLY15';
 const annualPromotion = 'ANNUAL20';
@@ -27,8 +30,22 @@ export class BillingService {
   ) {}
 
   async catalog(): Promise<unknown> {
-    const prices = await this.prisma.priceVersion.findMany({ where: { productCode: LEGACY_PRODUCT_CODE, currency: 'USD', status: 'ACTIVE', publishedAt: { not: null } }, orderBy: [{ planCode: 'asc' }, { billingPeriod: 'asc' }], include: { components: true } });
+    const now = new Date();
+    const publishedPrices = await this.prisma.priceVersion.findMany({ where: { productCode: LEGACY_PRODUCT_CODE, version: { gte: minimumConnectCommercialPriceVersion }, currency: 'USD', status: 'ACTIVE', publishedAt: { not: null }, startsAt: { lte: now }, OR: [{ retiredAt: null }, { retiredAt: { gt: now } }] }, orderBy: [{ planCode: 'asc' }, { billingPeriod: 'asc' }, { version: 'desc' }, { startsAt: 'desc' }], include: { components: true } });
+    const latestByPlanPeriod = new Map<string, (typeof publishedPrices)[number]>();
+    for (const price of publishedPrices) {
+      const key = `${price.planCode}:${price.billingPeriod}`;
+      if (!latestByPlanPeriod.has(key)) latestByPlanPeriod.set(key, price);
+    }
+    const prices = [...latestByPlanPeriod.values()];
     if (!prices.length) throw new NotFoundException('FairScale catalog is not published');
+    const expectedPlanPeriods = [...planCodes].flatMap((planCode) => [...billingPeriods].map((billingPeriod) => `${planCode}:${billingPeriod}`));
+    if (prices.length !== expectedPlanPeriods.length || expectedPlanPeriods.some((key) => !latestByPlanPeriod.has(key))) {
+      throw new NotFoundException('FairScale catalog is incomplete');
+    }
+    if (prices.some((price) => price.welcomeAmountMinor !== price.baseAmountMinor || price.annualDiscountAmountMinor !== 0n)) {
+      throw new ConflictException('Published Connect prices violate the no-discount policy');
+    }
     const catalogVersion = Math.max(...prices.map((price) => price.version));
     return {
       catalogVersion,
@@ -54,12 +71,15 @@ export class BillingService {
         if (existing.planCode !== input.planCode || existing.billingPeriod !== input.billingPeriod || existing.activeEstablishmentCount !== input.activeEstablishmentCount) throw new ConflictException('Idempotency-Key was already used with a different quote');
         return this.serializeQuote(existing);
       }
-      const price = await tx.priceVersion.findFirst({ where: { productCode: LEGACY_PRODUCT_CODE, planCode: input.planCode, billingPeriod: input.billingPeriod, currency: 'USD', status: 'ACTIVE', startsAt: { lte: asOf }, OR: [{ retiredAt: null }, { retiredAt: { gt: asOf } }] }, orderBy: [{ version: 'desc' }, { startsAt: 'desc' }], include: { components: true } });
+      const price = await tx.priceVersion.findFirst({ where: { productCode: LEGACY_PRODUCT_CODE, planCode: input.planCode, billingPeriod: input.billingPeriod, version: { gte: minimumConnectCommercialPriceVersion }, currency: 'USD', status: 'ACTIVE', startsAt: { lte: asOf }, OR: [{ retiredAt: null }, { retiredAt: { gt: asOf } }] }, orderBy: [{ version: 'desc' }, { startsAt: 'desc' }], include: { components: true } });
       if (!price) throw new ConflictException('Requested FairScale price is not available');
+      if (price.welcomeAmountMinor !== price.baseAmountMinor || price.annualDiscountAmountMinor !== 0n) {
+        throw new ConflictException('Discounts are not available under the current Connect commercial policy');
+      }
       const addon = price.components.find((component) => component.code === 'ESTABLISHMENT');
       if (input.activeEstablishmentCount > price.includedEstablishments && !addon) throw new ConflictException('Requested establishment capacity is not available for this plan');
-      const customer = await this.ensureBillingCustomer(tx, organizationId);
-      const promotionReservation = await this.reservePromotion(tx, customer.id, input.billingPeriod);
+      const customer = await this.ensureBillingCustomer(tx, organizationId, price.welcomeAmountMinor < price.baseAmountMinor);
+      const promotionReservation = await this.reservePromotion(tx, customer.id, input.billingPeriod, price);
       const promotion = promotionReservation.code;
       const amounts = calculateFairScaleQuote({ planCode: input.planCode, billingPeriod: input.billingPeriod, activeEstablishments: input.activeEstablishmentCount, price: { baseAmountMinor: price.baseAmountMinor, welcomeAmountMinor: price.welcomeAmountMinor, annualDiscountAmountMinor: price.annualDiscountAmountMinor, includedEstablishments: price.includedEstablishments, addonAmountMinor: addon?.amountMinor ?? 0n }, promotion });
       const quoteId = randomUUID();
@@ -176,18 +196,19 @@ export class BillingService {
     return { organizationId, planCode: subscription.planVersion.planCode, includedEstablishments, activeEstablishments: input.activeEstablishmentCount, addonEstablishments: input.addonEstablishmentCount, effectiveEstablishments, overCapacity: input.activeEstablishmentCount > effectiveEstablishments, currency: price?.currency.trim() ?? subscription.planVersion.currency.trim() };
   }
 
-  private async ensureBillingCustomer(tx: Prisma.TransactionClient, organizationId: string): Promise<{ id: string }> {
+  private async ensureBillingCustomer(tx: Prisma.TransactionClient, organizationId: string, welcomePromotionEligible: boolean): Promise<{ id: string }> {
     await tx.$queryRaw(Prisma.sql`SELECT id FROM organizations WHERE id = ${organizationId}::uuid FOR UPDATE`);
     const linked = await tx.billingCustomerOrganization.findFirst({ where: { organizationId }, select: { billingCustomerId: true } });
     if (linked) return { id: linked.billingCustomerId };
     const organization = await tx.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { name: true } });
     const customerId = randomUUID();
-    await tx.billingCustomer.create({ data: { id: customerId, identityKey: `organization:${organizationId}`, displayName: organization.name, organizations: { create: { organizationId, role: 'OWNER', evidenceJson: { source: 'organization-ownership' } } }, promotionEligibility: { create: { id: randomUUID(), promotionCode: welcomePromotion, firstEligibleAt: new Date() } } } });
+    await tx.billingCustomer.create({ data: { id: customerId, identityKey: `organization:${organizationId}`, displayName: organization.name, organizations: { create: { organizationId, role: 'OWNER', evidenceJson: { source: 'organization-ownership' } } }, ...(welcomePromotionEligible ? { promotionEligibility: { create: { id: randomUUID(), promotionCode: welcomePromotion, firstEligibleAt: new Date() } } } : {}) } });
     return { id: customerId };
   }
 
-  private async reservePromotion(tx: Prisma.TransactionClient, customerId: string, period: FairScaleBillingPeriod): Promise<{ code: FairScalePromotion; redemptionId?: string }> {
-    if (period === 'YEARLY') return { code: annualPromotion };
+  private async reservePromotion(tx: Prisma.TransactionClient, customerId: string, period: FairScaleBillingPeriod, price: { baseAmountMinor: bigint; welcomeAmountMinor: bigint; annualDiscountAmountMinor: bigint }): Promise<{ code: FairScalePromotion; redemptionId?: string }> {
+    if (period === 'YEARLY') return price.annualDiscountAmountMinor > 0n ? { code: annualPromotion } : { code: 'NONE' };
+    if (price.welcomeAmountMinor >= price.baseAmountMinor) return { code: 'NONE' };
     const now = new Date();
     await tx.$queryRaw(Prisma.sql`SELECT id FROM billing_customers WHERE id = ${customerId}::uuid FOR UPDATE`);
     await tx.billingPromotionRedemption.updateMany({
