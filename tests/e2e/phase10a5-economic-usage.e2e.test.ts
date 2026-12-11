@@ -135,7 +135,7 @@ describe('platform economic usage report', () => {
     await request(server).get(base).expect(401);
     await request(server).get(base).set('Authorization', `Bearer ${ownerToken}`).expect(403);
     await request(server).get(base).set('Authorization', `Bearer ${adminToken}`).query({ q: 'E', limit: 101 }).expect(400);
-    await request(server).get(base).set('Authorization', `Bearer ${adminToken}`).query({ q: '  ' }).expect(400);
+    await request(server).get(base).set('Authorization', `Bearer ${adminToken}`).query({ q: ' ' }).expect(400);
 
     const first = bodyOf<{
       organizations: Array<{ id: string; name: string; handle: string; status: string; createdAt: string }>;
@@ -143,14 +143,21 @@ describe('platform economic usage report', () => {
     }>(await request(server).get(base).set('Authorization', `Bearer ${adminToken}`).query({ q: 'Economic', limit: 1 }).expect(200));
     expect(first).toMatchObject({ limit: 1 });
     expect(first.organizations).toHaveLength(1);
-    expect(first.organizations[0]).toMatchObject({ id: expect.any(String), name: expect.stringContaining('Economic'), handle: expect.any(String), status: 'ACTIVE' });
-    expect(Object.keys(first.organizations[0]).sort()).toEqual(['createdAt', 'handle', 'id', 'name', 'status']);
-    expect(first.nextCursor).toBe(first.organizations[0].id);
+    const firstOrganization = first.organizations[0];
+    if (!firstOrganization) throw new Error('Expected the first organization page to contain an item.');
+    expect(firstOrganization.id).toMatch(/^[0-9a-f-]{36}$/i);
+    expect(firstOrganization.name).toContain('Economic');
+    expect(typeof firstOrganization.handle).toBe('string');
+    expect(firstOrganization.status).toBe('ACTIVE');
+    expect(Object.keys(firstOrganization).sort()).toEqual(['createdAt', 'handle', 'id', 'name', 'status']);
+    expect(first.nextCursor).toBe(firstOrganization.id);
 
     const second = bodyOf<{ organizations: Array<{ id: string }>; nextCursor: string | null }>(await request(server)
       .get(base).set('Authorization', `Bearer ${adminToken}`).query({ q: 'Economic', after: first.nextCursor, limit: 1 }).expect(200));
     expect(second.organizations).toHaveLength(1);
-    expect(second.organizations[0].id).not.toBe(first.organizations[0].id);
+    const secondOrganization = second.organizations[0];
+    if (!secondOrganization) throw new Error('Expected the second organization page to contain an item.');
+    expect(secondOrganization.id).not.toBe(firstOrganization.id);
   });
 
   it('returns tenant-scoped resource measurements and explicitly leaves costs unmeasured', async () => {
