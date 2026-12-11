@@ -145,7 +145,16 @@ paths:
       tags: [Health]
       operationId: healthLive
       responses:
-        "200": { description: Live }
+        "200":
+          description: Live
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status]
+                properties:
+                  status: { type: string, enum: [ok] }
   /health/ready:
     get:
       security: []

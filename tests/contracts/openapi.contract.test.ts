@@ -113,6 +113,16 @@ function requiredProperty(schema: OpenApiSchema, name: string): OpenApiSchema {
 }
 
 describe('Phase 7 Operations OpenAPI contract', () => {
+  it('documents the live health response returned by the runtime', async () => {
+    const spec = await loadSpec();
+    expect(spec.paths['/health/live']?.get?.responses?.['200']?.content?.['application/json']?.schema).toEqual({
+      type: 'object',
+      additionalProperties: false,
+      required: ['status'],
+      properties: { status: { type: 'string', enum: ['ok'] } },
+    });
+  });
+
   it('exposes every normative operation at its canonical path', async () => {
     const spec = await loadSpec();
     const actual = new Map(allOperations(spec).map(({ key, operation }) => [key, operation.operationId]));
