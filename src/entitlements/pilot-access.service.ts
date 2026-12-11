@@ -53,8 +53,8 @@ export class PilotAccessService {
       const endsAt = new Date(startsAt.getTime() + pilotDurationMs);
       const [currentPlan, enterprisePlan, connectPlan, billingHistory, persistentOverrides] = await Promise.all([
         tx.planVersion.findUnique({ where: { productCode_id: { productCode: PRODUCT_CODE, id: current.planVersionId } }, select: { planCode: true } }),
-        tx.planVersion.findUnique({ where: { planCode_version: { planCode: PILOT_PLAN_CODE, version: 1 } }, select: { id: true, productCode: true, status: true } }),
-        tx.planVersion.findUnique({ where: { planCode_version: { planCode: FALLBACK_PLAN_CODE, version: 1 } }, select: { id: true, productCode: true, status: true } }),
+        tx.planVersion.findFirst({ where: { productCode: PRODUCT_CODE, planCode: PILOT_PLAN_CODE, billingPeriod: 'MONTHLY', status: 'ACTIVE', publishedAt: { not: null } }, orderBy: [{ version: 'desc' }, { publishedAt: 'desc' }], select: { id: true, productCode: true, status: true } }),
+        tx.planVersion.findFirst({ where: { productCode: PRODUCT_CODE, planCode: FALLBACK_PLAN_CODE, billingPeriod: 'MONTHLY', status: 'ACTIVE', publishedAt: { not: null } }, orderBy: [{ version: 'desc' }, { publishedAt: 'desc' }], select: { id: true, productCode: true, status: true } }),
         tx.billingSubscriptionTerm.findFirst({ where: { organizationId: input.organizationId, productCode: PRODUCT_CODE }, select: { id: true } }),
         tx.organizationEntitlement.findFirst({ where: { organizationId: input.organizationId, productCode: PRODUCT_CODE, effect: { in: ['ALLOW', 'LIMIT_OVERRIDE'] }, startsAt: { lt: endsAt }, OR: [{ endsAt: null }, { endsAt: { gt: endsAt } }] }, select: { id: true } }),
       ]);

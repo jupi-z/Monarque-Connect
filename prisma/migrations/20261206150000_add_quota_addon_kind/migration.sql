@@ -1,0 +1,2 @@
+ALTER TYPE "PriceComponentKind" ADD VALUE IF NOT EXISTS 'QUOTA_ADDON';
+

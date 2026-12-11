@@ -62,6 +62,10 @@ export class CreateQuoteDto {
   @IsUUID()
   establishmentId!: string;
 
+  @IsOptional()
+  @IsUUID()
+  opportunityId?: string;
+
   @IsUUID()
   partyId!: string;
 
@@ -82,6 +86,10 @@ export class CreateQuoteDto {
 export class CreatePricedQuoteDto {
   @IsUUID()
   establishmentId!: string;
+
+  @IsOptional()
+  @IsUUID()
+  opportunityId?: string;
 
   @IsUUID()
   partyId!: string;

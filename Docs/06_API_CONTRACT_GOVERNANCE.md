@@ -31,7 +31,7 @@ Le serveur vérifie toujours membership, entitlement, activation de module, rôl
 - modules activés ;
 - quotas et consommation lorsque pertinente ;
 - établissements accessibles au membre ;
-- permissions utiles au rendu client.
+- permissions accordées par le rôle du membership, utiles au rendu des actions client. Cette liste ne remplace jamais les contrôles serveur et ne signifie pas à elle seule qu'un module ou produit est disponible : le client combine les permissions avec les modules effectifs, et chaque API revalide rôle, membership, tenant, établissement et entitlement.
 
 Cet endpoint est une **projection**, pas la source de vérité d'autorisation. Les autres endpoints revalident systématiquement leurs policies.
 

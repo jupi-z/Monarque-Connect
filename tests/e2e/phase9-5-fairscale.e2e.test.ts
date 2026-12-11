@@ -40,26 +40,44 @@ describe('Phase 9.5 FairScale HTTP flow', () => {
 
   afterAll(async () => { if (app) await app.close(); });
 
-  it('publishes the catalog, creates deterministic welcome quotes and isolates tenants', async () => {
+  it('publishes the approved no-discount catalog, creates exact quotes and isolates tenants', async () => {
     const server = serverOf(app);
-    const catalog = bodyOf<{ plans: unknown[]; addons: unknown[]; currency: string }>(await request(server).get('/api/v1/billing/catalog').expect(200));
+    const catalog = bodyOf<{ plans: Array<{ planCode: string; catalogVersion: number; billingPeriod: string; baseAmountMinor: number; welcomeAmountMinor: number; annualDiscountAmountMinor: number }>; addons: Array<{ code: string; catalogVersion: number; billingPeriod: string; amountMinor: number; capacityUnits: number }>; currency: string }>(await request(server).get('/api/v1/billing/catalog').expect(200));
     expect(catalog).toMatchObject({ currency: 'USD' });
     expect(catalog.plans).toHaveLength(8);
     expect(catalog.addons).toHaveLength(6);
+    expect(catalog.plans.map(({ planCode, catalogVersion, billingPeriod, baseAmountMinor, welcomeAmountMinor, annualDiscountAmountMinor }) => ({ planCode, catalogVersion, billingPeriod, baseAmountMinor, welcomeAmountMinor, annualDiscountAmountMinor }))).toEqual([
+      { planCode: 'BUSINESS', catalogVersion: 2, billingPeriod: 'MONTHLY', baseAmountMinor: 5500, welcomeAmountMinor: 5500, annualDiscountAmountMinor: 0 },
+      { planCode: 'BUSINESS', catalogVersion: 2, billingPeriod: 'YEARLY', baseAmountMinor: 66000, welcomeAmountMinor: 66000, annualDiscountAmountMinor: 0 },
+      { planCode: 'CONNECT', catalogVersion: 2, billingPeriod: 'MONTHLY', baseAmountMinor: 0, welcomeAmountMinor: 0, annualDiscountAmountMinor: 0 },
+      { planCode: 'CONNECT', catalogVersion: 2, billingPeriod: 'YEARLY', baseAmountMinor: 0, welcomeAmountMinor: 0, annualDiscountAmountMinor: 0 },
+      { planCode: 'ENTERPRISE', catalogVersion: 2, billingPeriod: 'MONTHLY', baseAmountMinor: 15000, welcomeAmountMinor: 15000, annualDiscountAmountMinor: 0 },
+      { planCode: 'ENTERPRISE', catalogVersion: 2, billingPeriod: 'YEARLY', baseAmountMinor: 180000, welcomeAmountMinor: 180000, annualDiscountAmountMinor: 0 },
+      { planCode: 'OPERATIONS', catalogVersion: 2, billingPeriod: 'MONTHLY', baseAmountMinor: 2500, welcomeAmountMinor: 2500, annualDiscountAmountMinor: 0 },
+      { planCode: 'OPERATIONS', catalogVersion: 2, billingPeriod: 'YEARLY', baseAmountMinor: 30000, welcomeAmountMinor: 30000, annualDiscountAmountMinor: 0 },
+    ]);
+    expect(catalog.addons).toEqual([
+      { code: 'ESTABLISHMENT', catalogVersion: 2, billingPeriod: 'MONTHLY', currency: 'USD', amountMinor: 800, capacityUnits: 1 },
+      { code: 'ESTABLISHMENT', catalogVersion: 2, billingPeriod: 'YEARLY', currency: 'USD', amountMinor: 9600, capacityUnits: 1 },
+      { code: 'ESTABLISHMENT', catalogVersion: 2, billingPeriod: 'MONTHLY', currency: 'USD', amountMinor: 800, capacityUnits: 1 },
+      { code: 'ESTABLISHMENT', catalogVersion: 2, billingPeriod: 'YEARLY', currency: 'USD', amountMinor: 9600, capacityUnits: 1 },
+      { code: 'ESTABLISHMENT', catalogVersion: 2, billingPeriod: 'MONTHLY', currency: 'USD', amountMinor: 800, capacityUnits: 1 },
+      { code: 'ESTABLISHMENT', catalogVersion: 2, billingPeriod: 'YEARLY', currency: 'USD', amountMinor: 9600, capacityUnits: 1 },
+    ]);
 
-    const first = bodyOf<{ id: string; totalAmountMinor: number; promotionCode: string; addonEstablishments: number }>(await request(server).post(`/api/v1/organizations/${organizationId}/billing/quotes`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', 'phase95-business-monthly-5').send({ planCode: 'BUSINESS', billingPeriod: 'MONTHLY', activeEstablishmentCount: 5 }).expect(201));
+    const first = bodyOf<{ id: string; totalAmountMinor: number; discountAmountMinor: number; promotionCode: string | null; addonEstablishments: number; catalogVersion: number }>(await request(server).post(`/api/v1/organizations/${organizationId}/billing/quotes`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', 'phase95-business-monthly-5').send({ planCode: 'BUSINESS', billingPeriod: 'MONTHLY', activeEstablishmentCount: 5 }).expect(201));
     quoteId = first.id;
-    expect(first).toMatchObject({ totalAmountMinor: 5825, promotionCode: 'WELCOME_MONTHLY15', addonEstablishments: 2 });
+    expect(first).toMatchObject({ catalogVersion: 2, totalAmountMinor: 7100, discountAmountMinor: 0, promotionCode: null, addonEstablishments: 2 });
     const replay = bodyOf<{ id: string }>(await request(server).post(`/api/v1/organizations/${organizationId}/billing/quotes`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', 'phase95-business-monthly-5').send({ planCode: 'BUSINESS', billingPeriod: 'MONTHLY', activeEstablishmentCount: 5 }).expect(201));
     expect(replay.id).toBe(quoteId);
     await request(server).post(`/api/v1/organizations/${organizationId}/billing/quotes`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', 'phase95-business-monthly-5').send({ planCode: 'BUSINESS', billingPeriod: 'MONTHLY', activeEstablishmentCount: 4 }).expect(409);
     const annual = bodyOf<{ totalAmountMinor: number; discountAmountMinor: number; addonAmountMinor: number; promotionCode: string }>(await request(server).post(`/api/v1/organizations/${organizationId}/billing/quotes`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', 'phase95-business-annual-3').send({ planCode: 'BUSINESS', billingPeriod: 'YEARLY', activeEstablishmentCount: 3 }).expect(201));
-    expect(annual).toMatchObject({ totalAmountMinor: 43200, discountAmountMinor: 10800, addonAmountMinor: 0, promotionCode: 'ANNUAL20' });
+    expect(annual).toMatchObject({ totalAmountMinor: 66000, discountAmountMinor: 0, addonAmountMinor: 0, promotionCode: null });
     await request(server).post(`/api/v1/organizations/${organizationId}/billing/quotes`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', 'phase95-client-cannot-select-historical-price').send({ planCode: 'CONNECT', billingPeriod: 'MONTHLY', activeEstablishmentCount: 1, asOf: '2020-01-01T00:00:00.000Z' }).expect(201);
     await request(server).get(`/api/v1/organizations/${organizationId}/billing/quotes/${quoteId}`).set('Authorization', `Bearer ${otherToken}`).expect(403);
 
     const capacity = bodyOf<{ planCode: string; includedEstablishments: number; activeEstablishments: number }>(await request(server).get(`/api/v1/organizations/${organizationId}/billing/capacity`).set('Authorization', `Bearer ${ownerToken}`).expect(200));
-    expect(capacity).toMatchObject({ planCode: 'CONNECT', includedEstablishments: 1, activeEstablishments: 1, currency: 'EUR' });
+    expect(capacity).toMatchObject({ planCode: 'CONNECT', includedEstablishments: 1, activeEstablishments: 1, currency: 'USD' });
     const estimate = bodyOf<{ effectiveEstablishments: number; overCapacity: boolean }>(await request(server).post(`/api/v1/organizations/${organizationId}/billing/capacity/estimate`).set('Authorization', `Bearer ${ownerToken}`).send({ activeEstablishmentCount: 2, addonEstablishmentCount: 1 }).expect(200));
     expect(estimate).toMatchObject({ effectiveEstablishments: 2, overCapacity: false });
 
@@ -75,8 +93,36 @@ describe('Phase 9.5 FairScale HTTP flow', () => {
     const concurrentQuotes = await Promise.all(Array.from({ length: 4 }, (_, index) => request(server).post(`/api/v1/organizations/${organizationId}/billing/quotes`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', `phase95-concurrent-${index}`).send({ planCode: 'BUSINESS', billingPeriod: 'MONTHLY', activeEstablishmentCount: 3 })));
     expect(concurrentQuotes.every((response) => response.status === 201)).toBe(true);
     const organizationScope = { billingCustomer: { organizations: { some: { organizationId } } } };
-    await expect(prisma.billingPromotionRedemption.count({ where: { ...organizationScope, promotionCode: 'WELCOME_MONTHLY15', billingPeriod: 'MONTHLY', status: { in: ['RESERVED', 'CONSUMED'] } } })).resolves.toBe(3);
-    await expect(prisma.billingPromotionRedemption.count({ where: { ...organizationScope, promotionCode: 'WELCOME_MONTHLY15', billingPeriod: 'MONTHLY', quoteId: { not: null } } })).resolves.toBe(3);
+    await expect(prisma.billingPromotionRedemption.count({ where: organizationScope })).resolves.toBe(0);
+  });
+
+  it('fails closed for discounts and never falls back to historical promotional prices', async () => {
+    const currentPrice = await prisma.priceVersion.findUniqueOrThrow({ where: { planCode_version_billingPeriod: { planCode: 'OPERATIONS', version: 2, billingPeriod: 'YEARLY' } } });
+    const legacyPrice = await prisma.priceVersion.findUniqueOrThrow({ where: { planCode_version_billingPeriod: { planCode: 'OPERATIONS', version: 1, billingPeriod: 'YEARLY' } } });
+    expect(legacyPrice.status).toBe('ACTIVE');
+
+    try {
+      await prisma.priceVersion.update({ where: { id: currentPrice.id }, data: { welcomeAmountMinor: currentPrice.baseAmountMinor - 100n, annualDiscountAmountMinor: 100n } });
+      await request(serverOf(app)).get('/api/v1/billing/catalog').expect(409);
+      await request(serverOf(app))
+        .post(`/api/v1/organizations/${organizationId}/billing/quotes`)
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .set('Idempotency-Key', 'phase95-forward-discount-rejected')
+        .send({ planCode: 'OPERATIONS', billingPeriod: 'YEARLY', activeEstablishmentCount: 1 })
+        .expect(409);
+
+      await prisma.priceVersion.update({ where: { id: currentPrice.id }, data: { status: 'RETIRED', retiredAt: new Date() } });
+      await request(serverOf(app)).get('/api/v1/billing/catalog').expect(404);
+      await request(serverOf(app))
+        .post(`/api/v1/organizations/${organizationId}/billing/quotes`)
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .set('Idempotency-Key', 'phase95-no-legacy-price-fallback')
+        .send({ planCode: 'OPERATIONS', billingPeriod: 'YEARLY', activeEstablishmentCount: 1 })
+        .expect(409);
+      await expect(prisma.priceVersion.findUniqueOrThrow({ where: { id: legacyPrice.id } })).resolves.toMatchObject({ status: 'ACTIVE', welcomeAmountMinor: 14400n, annualDiscountAmountMinor: 3600n });
+    } finally {
+      await prisma.priceVersion.update({ where: { id: currentPrice.id }, data: { status: 'ACTIVE', retiredAt: null, welcomeAmountMinor: currentPrice.welcomeAmountMinor, annualDiscountAmountMinor: currentPrice.annualDiscountAmountMinor } });
+    }
   });
 
   it('serializes first-quote billing identity creation for a new organization', async () => {
@@ -87,7 +133,7 @@ describe('Phase 9.5 FairScale HTTP flow', () => {
 
     expect(responses.every((response) => response.status === 201)).toBe(true);
     await expect(prisma.billingCustomerOrganization.count({ where: { organizationId: newOrganization.id } })).resolves.toBe(1);
-    await expect(prisma.billingPromotionRedemption.count({ where: { billingCustomer: { organizations: { some: { organizationId: newOrganization.id } } }, promotionCode: 'WELCOME_MONTHLY15', status: { in: ['RESERVED', 'CONSUMED'] } } })).resolves.toBe(3);
+    await expect(prisma.billingPromotionRedemption.count({ where: { billingCustomer: { organizations: { some: { organizationId: newOrganization.id } } } } })).resolves.toBe(0);
   });
 });
 

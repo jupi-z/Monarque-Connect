@@ -24,6 +24,7 @@ import { MessagingModule } from './messaging/messaging.module.js';
 import { BillingModule } from './billing/billing.module.js';
 import { IntelligenceModule } from './intelligence/intelligence.module.js';
 import { PosSalesModule } from './pos/pos-sales.module.js';
+import { EconomicsModule } from './economics/economics.module.js';
 
 @Module({
   imports: [
@@ -46,6 +47,7 @@ import { PosSalesModule } from './pos/pos-sales.module.js';
     MessagingModule,
     BillingModule,
     IntelligenceModule,
+    EconomicsModule,
     ConfigModule.forRoot({
       isGlobal: true,
       validate: validateEnvironment,

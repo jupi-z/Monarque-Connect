@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Headers, HttpCode, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '../auth/auth.guard.js';
 import { CurrentPrincipal } from '../auth/auth.decorators.js';
 import type { AuthPrincipal } from '../auth/auth.types.js';
@@ -14,7 +14,7 @@ export class PartyController {
   async list(@CurrentPrincipal() principal: AuthPrincipal, @Param() params: OrganizationPartyParams, @Query() query: PartyListQuery): Promise<unknown> { return this.parties.list(principal, params.organizationId, query); }
 
   @Post()
-  async create(@CurrentPrincipal() principal: AuthPrincipal, @Param() params: OrganizationPartyParams, @Body() input: CreatePartyDto): Promise<unknown> { return this.parties.create(principal, params.organizationId, input); }
+  async create(@CurrentPrincipal() principal: AuthPrincipal, @Param() params: OrganizationPartyParams, @Headers('idempotency-key') idempotencyKey: string | undefined, @Body() input: CreatePartyDto): Promise<unknown> { return this.parties.create(principal, params.organizationId, input, idempotencyKey); }
 
   @Get(':partyId')
   async get(@CurrentPrincipal() principal: AuthPrincipal, @Param() params: PartyParams): Promise<unknown> { return this.parties.get(principal, params.organizationId, params.partyId); }

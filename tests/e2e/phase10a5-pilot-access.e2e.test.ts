@@ -85,8 +85,8 @@ describe('C8 free pilot access provisioning', () => {
     const quotas = bodyOf<Array<{ quotaCode: string; limit: string }>>(await request(server)
       .get(`/api/v1/organizations/${organizationId}/quotas`).set('Authorization', `Bearer ${staffToken}`).expect(200));
     expect(quotas).toEqual(expect.arrayContaining([
-      expect.objectContaining({ quotaCode: 'MAX_USERS', limit: '500' }),
-      expect.objectContaining({ quotaCode: 'MAX_ESTABLISHMENTS', limit: '100' }),
+      expect.objectContaining({ quotaCode: 'MAX_USERS', limit: '20' }),
+      expect.objectContaining({ quotaCode: 'MAX_ESTABLISHMENTS', limit: '5' }),
     ]));
     await request(server).post(`/api/v1/platform/organizations/${organizationId}/entitlements`)
       .set('Authorization', `Bearer ${adminToken}`).send({ moduleCode: 'CRM', effect: 'ALLOW', reason: 'Must not outlive the pilot', endsAt: new Date(new Date(grant.endsAt).getTime() + 1000).toISOString() }).expect(409);

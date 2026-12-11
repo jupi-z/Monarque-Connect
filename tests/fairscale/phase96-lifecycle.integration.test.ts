@@ -65,6 +65,16 @@ describe('FairScale billing lifecycle', () => {
     await expect(prisma.billingPromotionEligibility.findFirstOrThrow({ where: { billingCustomerId: fixture.billingCustomerId, promotionCode: 'WELCOME_MONTHLY15' } })).resolves.toMatchObject({ monthlyPaidCount: 3 });
   });
 
+  it('keeps a newly priced term pinned to its no-discount catalog version at renewal', async () => {
+    const fixture = await createTerm('renewal-approved-tariff-v2', new Date('2026-01-01T00:00:00.000Z'), new Date('2026-01-01T00:00:00.000Z'));
+    await prisma.billingSubscriptionTerm.update({ where: { id: fixture.id }, data: { catalogVersion: 2, baseAmountMinor: 5500n, totalAmountMinor: 5500n } });
+
+    await expect(lifecycle.renewDueTerms(fixture.currentPeriodEnd, 100, 'TEST')).resolves.toMatchObject({ invoicesIssued: 1, paymentAttemptsCreated: 1 });
+    const invoice = await prisma.billingInvoice.findFirstOrThrow({ where: { subscriptionTermId: fixture.id } });
+    expect(invoice).toMatchObject({ subtotalMinor: 5500n, discountMinor: 0n, totalMinor: 5500n });
+    await expect(prisma.billingPromotionRedemption.count({ where: { billingCustomerId: fixture.billingCustomerId, billingInvoiceId: invoice.id } })).resolves.toBe(0);
+  });
+
   it('rebuilds renewal addon charges from active addon quantities', async () => {
     const fixture = await createTerm('renewal-addons', new Date('2026-01-01T00:00:00.000Z'), new Date('2026-02-01T00:00:00.000Z'));
     await prisma.billingSubscriptionAddon.create({ data: { id: crypto.randomUUID(), subscriptionTermId: fixture.id, organizationId: fixture.organizationId, code: 'ESTABLISHMENT', status: 'ACTIVE', quantity: 2, billingPeriod: 'MONTHLY', currency: 'USD', unitAmountMinor: 1000n, startsAt: new Date('2026-01-01T00:00:00.000Z') } });
@@ -79,7 +89,7 @@ describe('FairScale billing lifecycle', () => {
     const organization = await prisma.organization.create({ data: { id: crypto.randomUUID(), businessTypeCode: 'COMMERCE_DISTRIBUTION', name: 'initial-period-tenant', handle: 'initial-period-tenant', defaultCurrency: 'EUR' } });
     const customer = await prisma.billingCustomer.create({ data: { id: crypto.randomUUID(), identityKey: 'test:initial-period-tenant', displayName: 'initial-period-tenant', status: 'VERIFIED', verifiedAt: now, organizations: { create: { organizationId: organization.id, role: 'OWNER' } } } });
     const price = await prisma.priceVersion.findFirstOrThrow({ where: { planCode: 'BUSINESS', billingPeriod: 'MONTHLY', currency: 'USD', status: 'ACTIVE' } });
-    const plan = await prisma.planVersion.findFirstOrThrow({ where: { planCode: 'BUSINESS', billingPeriod: 'MONTHLY', currency: 'USD', status: 'ACTIVE' } });
+    const plan = await prisma.planVersion.findFirstOrThrow({ where: { productCode: 'MONARQUE_CONNECT', planCode: 'BUSINESS', billingPeriod: 'MONTHLY', currency: 'USD', status: 'ACTIVE' }, orderBy: { version: 'desc' } });
     const quote = await prisma.billingQuote.create({ data: { id: crypto.randomUUID(), organizationId: organization.id, billingCustomerId: customer.id, priceVersionId: price.id, idempotencyKey: 'initial-period-quote', status: 'ACCEPTED', planCode: 'BUSINESS', billingPeriod: 'MONTHLY', currency: 'USD', catalogVersion: price.version, baseAmountMinor: 4500n, discountAmountMinor: 0n, addonAmountMinor: 0n, totalAmountMinor: 4500n, activeEstablishmentCount: 3, includedEstablishments: 3, addonEstablishments: 0, promotionStatus: 'NONE', expiresAt: new Date('2026-02-15T00:00:00.000Z'), lines: { create: [{ id: crypto.randomUUID(), code: 'BASE_PLAN', description: 'FairScale monthly plan', quantity: 1, unitAmountMinor: 4500n, discountAmountMinor: 0n, totalAmountMinor: 4500n, currency: 'USD' }] } } });
     const order = await prisma.billingCheckoutOrder.create({ data: { id: crypto.randomUUID(), organizationId: organization.id, billingCustomerId: customer.id, quoteId: quote.id, idempotencyKey: 'initial-period-order', status: 'PAYMENT_PENDING', currency: 'USD', amountMinor: 4500n, expiresAt: new Date('2026-02-15T00:00:00.000Z') } });
     const attempt = await prisma.billingPaymentAttempt.create({ data: { id: crypto.randomUUID(), billingCustomerId: customer.id, organizationId: organization.id, checkoutOrderId: order.id, idempotencyKey: 'initial-period-attempt', provider: 'TEST', providerPaymentId: 'initial-period-payment', status: 'REQUIRES_ACTION', amountMinor: 4500n, currency: 'USD' } });
@@ -150,6 +160,18 @@ describe('FairScale billing lifecycle', () => {
     await expect(lifecycle.renewDueTerms(fixture.currentPeriodEnd, 100, 'TEST')).resolves.toMatchObject({ invoicesIssued: 0, paymentAttemptsCreated: 0 });
     await expect(prisma.billingSubscriptionAddon.findFirstOrThrow({ where: { subscriptionTermId: fixture.id, status: 'ACTIVE' } })).resolves.toMatchObject({ code: 'ESTABLISHMENT', quantity: 2, unitAmountMinor: 1000n });
     await expect(prisma.billingSubscriptionTerm.findUniqueOrThrow({ where: { id: fixture.id } })).resolves.toMatchObject({ addonAmountMinor: 2000n, totalAmountMinor: 6500n });
+  });
+
+  it('prices establishment add-ons from the subscription term catalog version', async () => {
+    const fixture = await createTerm('scheduled-addon-change-v2', new Date('2026-01-01T00:00:00.000Z'), new Date('2026-02-01T00:00:00.000Z'));
+    await prisma.billingSubscriptionTerm.update({ where: { id: fixture.id }, data: { catalogVersion: 2, baseAmountMinor: 5500n, totalAmountMinor: 5500n } });
+    await prisma.billingScheduledChange.create({ data: { id: crypto.randomUUID(), organizationId: fixture.organizationId, subscriptionTermId: fixture.id, idempotencyKey: 'scheduled-addon-change-v2-1', kind: 'ADDON_CHANGE', status: 'PENDING', effectiveAt: fixture.currentPeriodEnd, targetStateJson: { addonCode: 'ESTABLISHMENT', addonQuantity: 2 } } });
+
+    await expect(lifecycle.renewDueTerms(fixture.currentPeriodEnd, 100, 'TEST')).resolves.toMatchObject({ invoicesIssued: 0, paymentAttemptsCreated: 0 });
+    const invoice = await prisma.billingInvoice.findFirstOrThrow({ where: { subscriptionTermId: fixture.id } });
+    expect(invoice).toMatchObject({ subtotalMinor: 7100n, discountMinor: 0n, totalMinor: 7100n });
+    const addonLine = await prisma.billingInvoiceLine.findFirstOrThrow({ where: { invoiceId: invoice.id, code: 'ADDON' } });
+    expect(addonLine).toMatchObject({ quantity: 2, unitAmountMinor: 800n, totalMinor: 1600n });
   });
 
   async function createTerm(handle: string, currentPeriodStart: Date, currentPeriodEnd: Date) {

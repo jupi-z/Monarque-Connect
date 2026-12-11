@@ -36,6 +36,7 @@ const expected: Record<string, string> = {
   'POST /organizations/{organizationId}/catalog/offers/{offerId}/price-versions': 'publishCommercialPriceVersion',
   'POST /organizations/{organizationId}/catalog/items/{itemId}/variants': 'createItemVariant',
   'POST /organizations/{organizationId}/pricing/policy-versions': 'createPricingPolicyVersion',
+  'GET /organizations/{organizationId}/pricing/policy-versions/effective': 'getEffectivePricingPolicy',
   'POST /organizations/{organizationId}/pricing/discount-rule-versions': 'createCommercialDiscountRuleVersion',
   'POST /organizations/{organizationId}/pricing/tax-policy-versions': 'createTaxPolicyVersion',
   'POST /organizations/{organizationId}/pricing/tax-policy-versions/{taxPolicyVersionId}/activate': 'activateTaxPolicyVersion',
@@ -114,6 +115,7 @@ describe('C3 catalog and pricing OpenAPI contract', () => {
     }
     const runtime = await loadRuntime();
     for (const key of [
+      'GET /organizations/{organizationId}/pricing/policy-versions/effective',
       'POST /organizations/{organizationId}/pricing/policy-versions',
       'POST /organizations/{organizationId}/pricing/discount-rule-versions',
       'POST /organizations/{organizationId}/pricing/tax-policy-versions',
@@ -135,6 +137,18 @@ describe('C3 catalog and pricing OpenAPI contract', () => {
       if (key.startsWith('GET ')) continue;
       expect(operation(spec, key).parameters?.some((parameter) => parameter.name === 'Idempotency-Key' && parameter.in === 'header' && parameter.required), operationId).toBe(true);
     }
+  });
+
+  it('scopes effective pricing policy reads to an explicitly requested product and privileged staff', async () => {
+    const spec = await loadRuntime();
+    const read = operation(spec, 'GET /organizations/{organizationId}/pricing/policy-versions/effective');
+    const extensions = read as unknown as Record<string, unknown>;
+    expect(extensions['x-required-principal']).toBe('STAFF');
+    expect(extensions['x-required-roles']).toEqual(['OWNER', 'ADMIN']);
+    expect(extensions['x-required-permissions']).toEqual(['pricing:policy:manage']);
+    expect(extensions['x-product-entitlement-required']).toBe(true);
+    expect(read.parameters?.some((parameter) => parameter.name === 'productCode' && parameter.in === 'query' && parameter.required)).toBe(true);
+    expect(schemaRef(read.responses?.['200']?.content?.['application/json']?.schema)).toBe('#/components/schemas/EffectivePricingPolicyState');
   });
 
   it('serializes every economic value as decimal text and excludes client valuation timestamps', async () => {

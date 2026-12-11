@@ -1,4 +1,4 @@
-import { Body, Controller, Headers, HttpCode, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Headers, HttpCode, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '../auth/auth.guard.js';
 import { CurrentPrincipal } from '../auth/auth.decorators.js';
 import type { AuthPrincipal } from '../auth/auth.types.js';
@@ -17,6 +17,15 @@ import { PricingPolicyService } from './pricing-policy.service.js';
 @UseGuards(AuthGuard)
 export class PricingPolicyController {
   constructor(private readonly policies: PricingPolicyService) {}
+
+  @Get('policy-versions/effective')
+  getEffectivePricingPolicy(
+    @CurrentPrincipal() principal: AuthPrincipal,
+    @Param() params: PricingOrganizationParams,
+    @Query() query: ProductCodeQueryDto,
+  ): Promise<unknown> {
+    return this.policies.getEffectivePricingPolicy(principal, params.organizationId, query.productCode);
+  }
 
   @Post('policy-versions')
   createPricingPolicyVersion(

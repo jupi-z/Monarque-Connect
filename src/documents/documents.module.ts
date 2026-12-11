@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module.js';
 import { EventModule } from '../events/event.module.js';
 import { TenancyModule } from '../tenancy/tenancy.module.js';
+import { EntitlementsModule } from '../entitlements/entitlements.module.js';
 import { DocumentService } from './document.service.js';
 import { DocumentsController } from './documents.controller.js';
 import { CommercialDocumentRenderController } from './commercial-document-render.controller.js';
@@ -39,7 +40,7 @@ export function createDocumentStorageAdapter(): MemoryStorageAdapter | S3Storage
 }
 
 @Module({
-  imports: [AuthModule, EventModule, TenancyModule],
+  imports: [AuthModule, EventModule, TenancyModule, EntitlementsModule],
   controllers: [DocumentsController, CommercialDocumentRenderController],
   providers: [
     {

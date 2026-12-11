@@ -3,6 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 import { EventDatabase } from './event-database.js';
 import { EventDispatcher } from './event-dispatcher.js';
 import { EventWorker } from './event-worker.js';
+import { JsonEventWorkerObserver } from './event-observability.js';
 import { FoundationProbeConsumer } from './foundation-probe.consumer.js';
 import { FoundationProbeService } from './foundation-probe.service.js';
 import { OutboxRepository } from './outbox.repository.js';
@@ -13,11 +14,17 @@ import { EventReceiptConsumer } from './event-receipt.consumer.js';
 import { IntelligenceProjectionModule } from '../intelligence/intelligence-projection.module.js';
 import { IntelligenceConsumer } from '../intelligence/intelligence.consumer.js';
 
-function createDispatcher(consumer: FoundationProbeConsumer, goodsReceiptInventory: GoodsReceiptInventoryConsumer, eventReceipt: EventReceiptConsumer, intelligence: IntelligenceConsumer): EventDispatcher {
+export function createDispatcher(
+  consumer: Pick<FoundationProbeConsumer, 'consumerName' | 'handle'>,
+  goodsReceiptInventory: Pick<GoodsReceiptInventoryConsumer, 'consumerName' | 'handle'>,
+  eventReceipt: Pick<EventReceiptConsumer, 'consumerName' | 'handle'>,
+  intelligence: Pick<IntelligenceConsumer, 'consumerName' | 'eventTypes' | 'handle'>,
+): EventDispatcher {
   const dispatcher = new EventDispatcher();
   dispatcher.register(consumer.consumerName, 'foundation.probe.recorded', 1, consumer.handle.bind(consumer));
   dispatcher.register(goodsReceiptInventory.consumerName, 'purchases.goods_receipt.confirmed.v1', 1, goodsReceiptInventory.handle.bind(goodsReceiptInventory));
   dispatcher.register(goodsReceiptInventory.consumerName, 'purchases.goods_receipt.corrected.v1', 1, goodsReceiptInventory.handle.bind(goodsReceiptInventory));
+  dispatcher.register(eventReceipt.consumerName, 'purchases.goods_receipt.created.v1', 1, eventReceipt.handle.bind(eventReceipt));
   dispatcher.register(eventReceipt.consumerName, 'inventory.movement.created', 1, eventReceipt.handle.bind(eventReceipt));
   dispatcher.register(eventReceipt.consumerName, 'inventory.goods_receipt.assigned', 1, eventReceipt.handle.bind(eventReceipt));
   dispatcher.register(eventReceipt.consumerName, 'inventory.goods_receipt.imported', 1, eventReceipt.handle.bind(eventReceipt));
@@ -55,6 +62,7 @@ function createDispatcher(consumer: FoundationProbeConsumer, goodsReceiptInvento
   providers: [
     EventDatabase,
     OutboxRepository,
+    JsonEventWorkerObserver,
     PrismaFoundationProbeService,
     FoundationProbeConsumer,
     GoodsReceiptInventoryConsumer,
@@ -67,9 +75,9 @@ function createDispatcher(consumer: FoundationProbeConsumer, goodsReceiptInvento
     },
     {
       provide: EventWorker,
-      inject: [EventDatabase, OutboxRepository, EventDispatcher],
-      useFactory: (database: EventDatabase, repository: OutboxRepository, dispatcher: EventDispatcher) =>
-        new EventWorker(database.pool, repository, dispatcher),
+      inject: [EventDatabase, OutboxRepository, EventDispatcher, JsonEventWorkerObserver],
+      useFactory: (database: EventDatabase, repository: OutboxRepository, dispatcher: EventDispatcher, observer: JsonEventWorkerObserver) =>
+        new EventWorker(database.pool, repository, dispatcher, observer),
     },
   ],
   exports: [EventDatabase, OutboxRepository, OutboxWriterModule, PrismaFoundationProbeService, FoundationProbeService, EventDispatcher, EventWorker],

@@ -38,16 +38,20 @@ export class OrganizationService {
           defaultCurrency: input.defaultCurrency,
         } });
         const planCode = 'CONNECT';
-        const planVersion = await tx.planVersion.findUnique({ where: { planCode_version: { planCode, version: 1 } }, select: { id: true } });
+        const planVersion = await tx.planVersion.findFirst({
+          where: { productCode: 'MONARQUE_CONNECT', planCode, billingPeriod: 'MONTHLY', status: 'ACTIVE', publishedAt: { not: null } },
+          orderBy: [{ version: 'desc' }, { publishedAt: 'desc' }],
+          select: { id: true },
+        });
         if (!planVersion) throw new ConflictException('Requested plan is not available');
         await this.subscriptions.createInTransaction(tx, { organizationId, planVersionId: planVersion.id, startsAt: organization.createdAt, status: 'ACTIVE' }, context);
+        await this.quotasService.assertSharedCapacity(tx, { organizationId, quotaCode: 'MAX_ESTABLISHMENTS', additional: 1n, at: organization.createdAt });
+        await this.quotasService.assertSharedCapacity(tx, { organizationId, quotaCode: 'MAX_USERS', additional: 1n, at: organization.createdAt });
         const establishment = await tx.establishment.create({ data: {
           id: establishmentId, organizationId, code: input.establishmentCode ?? 'HEAD-OFFICE',
           name: input.establishmentName.trim(), type: input.establishmentType ?? 'HEAD_OFFICE', isPrimary: true,
         } });
         await tx.membership.create({ data: { id: membershipId, organizationId, userId: principal.userId, role: 'OWNER', scopeMode: 'ALL_ESTABLISHMENTS' } });
-        await this.quotasService.consume(tx, { organizationId, quotaCode: 'MAX_ESTABLISHMENTS', amount: 1n, idempotencyKey: `organization:${organizationId}:establishment:${establishmentId}`, resourceType: 'Establishment', resourceId: establishmentId, at: organization.createdAt });
-        await this.quotasService.consume(tx, { organizationId, quotaCode: 'MAX_USERS', amount: 1n, idempotencyKey: `organization:${organizationId}:membership:${membershipId}`, resourceType: 'Membership', resourceId: membershipId, at: organization.createdAt });
         await tx.auditEvent.create({ data: {
           id: randomUUID(), action: 'ORGANIZATION_CREATED', actorUserId: principal.userId, organizationId,
           targetType: 'Organization', targetId: organizationId, requestId: context.requestId ?? null,
@@ -122,7 +126,7 @@ export class OrganizationService {
     const eventContext = currentEventContext() ?? createRequestContext();
     try {
       return await this.prisma.$transaction(async (tx) => {
-        await this.quotasService.consume(tx, { organizationId, quotaCode: 'MAX_ESTABLISHMENTS', amount: 1n, idempotencyKey: `organization:${organizationId}:establishment:${establishmentId}`, resourceType: 'Establishment', resourceId: establishmentId });
+        await this.quotasService.assertSharedCapacity(tx, { organizationId, quotaCode: 'MAX_ESTABLISHMENTS', additional: 1n });
         const establishment = await tx.establishment.create({ data: { id: establishmentId, organizationId, code: input.code, name: input.name.trim(), type: input.type } });
         await tx.auditEvent.create({ data: { id: randomUUID(), action: 'ESTABLISHMENT_CREATED', actorUserId: principal.userId, organizationId, establishmentId, targetType: 'Establishment', targetId: establishmentId, requestId: eventContext.requestId ?? null, correlationId: eventContext.correlationId, metadataJson: { code: input.code, type: input.type } } });
         await this.outbox.enqueue(tx, createDomainEvent({ eventType: 'establishment.created', eventVersion: 1, occurredAt: new Date().toISOString(), actor: { type: 'USER', id: principal.userId }, aggregate: { type: 'Establishment', id: establishmentId }, organizationId, establishmentId, correlationId: eventContext.correlationId, ...(eventContext.requestId ? { requestId: eventContext.requestId } : {}), dataClassification: 'CONFIDENTIAL', purpose: 'identity-tenancy-audit', payload: { code: input.code, type: input.type } }));
@@ -189,14 +193,12 @@ export class OrganizationService {
         const count = await tx.establishment.count({ where: { organizationId, status: 'ACTIVE', id: { in: establishmentIds } } });
         if (count !== establishmentIds.length) throw new ForbiddenException('Establishment scope is invalid');
       }
+      if (target.status !== 'ACTIVE' && nextStatus === 'ACTIVE') {
+        await this.quotasService.assertSharedCapacity(tx, { organizationId, quotaCode: 'MAX_USERS', additional: 1n });
+      }
       const membership = await tx.membership.update({ where: { id: membershipId }, data: { role: nextRole, status: nextStatus, scopeMode: nextScopeMode } });
       await tx.membershipEstablishmentScope.deleteMany({ where: { membershipId } });
       if (establishmentIds.length > 0) await tx.membershipEstablishmentScope.createMany({ data: establishmentIds.map((establishmentId) => ({ membershipId, establishmentId, organizationId })) });
-      if (target.status === 'ACTIVE' && nextStatus !== 'ACTIVE') {
-        await this.quotasService.reconcileCapacity(tx, { organizationId, quotaCode: 'MAX_USERS', amount: 1n, direction: 'DECREASE', idempotencyKey: `organization:${organizationId}:membership:${membershipId}:status:${target.status}:${nextStatus}:${target.updatedAt.toISOString()}`, resourceType: 'Membership', resourceId: membershipId });
-      } else if (target.status !== 'ACTIVE' && nextStatus === 'ACTIVE') {
-        await this.quotasService.reconcileCapacity(tx, { organizationId, quotaCode: 'MAX_USERS', amount: 1n, direction: 'INCREASE', idempotencyKey: `organization:${organizationId}:membership:${membershipId}:status:${target.status}:${nextStatus}:${target.updatedAt.toISOString()}`, resourceType: 'Membership', resourceId: membershipId });
-      }
       await tx.auditEvent.create({ data: { id: randomUUID(), action: 'MEMBERSHIP_UPDATED', actorUserId: principal.userId, organizationId, targetType: 'Membership', targetId: membershipId, requestId: eventContext.requestId ?? null, correlationId: eventContext.correlationId, metadataJson: { role: nextRole, status: nextStatus, scopeMode: nextScopeMode } } });
       await this.outbox.enqueue(tx, createDomainEvent({ eventType: 'membership.updated', eventVersion: 1, occurredAt: new Date().toISOString(), actor: { type: 'USER', id: principal.userId }, aggregate: { type: 'Membership', id: membershipId }, organizationId, correlationId: eventContext.correlationId, ...(eventContext.requestId ? { requestId: eventContext.requestId } : {}), dataClassification: 'CONFIDENTIAL', purpose: 'identity-tenancy-audit', payload: { role: nextRole, status: nextStatus, scopeMode: nextScopeMode } }));
       return { id: membership.id, role: membership.role, status: membership.status, scopeMode: membership.scopeMode, establishmentIds };
@@ -210,7 +212,7 @@ export class OrganizationService {
     const organization = await this.prisma.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { businessTypeCode: true, defaultCurrency: true } });
     const establishments = await this.establishments(principal, organizationId);
     const effective = await this.entitlements.resolve(organizationId);
-    return { ...effective, businessTypeCode: organization.businessTypeCode, defaultCurrency: organization.defaultCurrency, role: context.role, scopeMode: context.scopeMode, activeEstablishmentId: activeEstablishmentId ?? null, establishments, permissions: this.permissions(context) };
+    return { ...effective, businessTypeCode: organization.businessTypeCode, defaultCurrency: organization.defaultCurrency, role: context.role, scopeMode: context.scopeMode, activeEstablishmentId: activeEstablishmentId ?? null, establishments, permissions: this.authorization.permissionsFor(context) };
   }
 
   async modules(principal: AuthPrincipal, organizationId: string): Promise<unknown> {
@@ -266,7 +268,4 @@ export class OrganizationService {
     });
   }
 
-  private permissions(context: AuthorizationContext): string[] {
-    return ['organization:read', 'establishments:read', 'capabilities:read', ...(this.authorization.can(context, 'organization:write') ? ['organization:write'] : []), ...(this.authorization.can(context, 'establishments:write') ? ['establishments:write'] : []), ...(this.authorization.can(context, 'memberships:write') ? ['memberships:write'] : []), ...(this.authorization.can(context, 'projects:read') ? ['projects:read'] : []), ...(this.authorization.can(context, 'projects:write') ? ['projects:write'] : [])];
-  }
 }

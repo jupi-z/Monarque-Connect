@@ -109,6 +109,7 @@ enum PriceVersionStatus {
 enum PriceComponentKind {
   BASE_PLAN
   ESTABLISHMENT_ADDON
+  QUOTA_ADDON
 }
 
 enum BillingCustomerStatus {
@@ -223,6 +224,11 @@ enum QuotaUnit {
 enum QuotaMode {
   CAPACITY
   PERIODIC
+}
+
+enum QuotaPeriodBasis {
+  BILLING_PERIOD
+  UTC_CALENDAR_MONTH
 }
 
 enum QuotaReservationStatus {
@@ -356,6 +362,7 @@ enum AuditAction {
   INVENTORY_TRANSFER_CREATED
   GOODS_RECEIPT_INVENTORY_ASSIGNED
   GOODS_RECEIPT_INVENTORY_IMPORTED
+  GOODS_RECEIPT_INVENTORY_NOT_APPLICABLE
   INVENTORY_BALANCE_RECONCILED
   EXPENSE_CREATED
   EXPENSE_UPDATED
@@ -407,6 +414,45 @@ enum AuditAction {
   EXTERNAL_IDENTITY_LINKED
   EXTERNAL_IDENTITY_REACTIVATED
   EXTERNAL_IDENTITY_REVOKED
+  ECONOMIC_COST_RECORDED
+  ECONOMIC_COST_VERIFIED
+  ECONOMIC_COST_REJECTED
+  ECONOMIC_COST_ALLOCATION_RECORDED
+  ECONOMIC_COST_ALLOCATION_VERIFIED
+  ECONOMIC_COST_ALLOCATION_REJECTED
+}
+
+enum EconomicCostAllocationScope {
+  DIRECT_ORG_PRODUCT
+  SHARED_UNALLOCATED
+  PLATFORM_OVERHEAD
+}
+
+enum EconomicCostCategory {
+  COMPUTE
+  DATABASE
+  OBJECT_STORAGE
+  NETWORK_EGRESS
+  BACKUP
+  PAYMENT_PROCESSING
+  MESSAGING
+  AI_INFERENCE
+  SUPPORT
+  SECURITY
+  OTHER
+  UNSPECIFIED
+}
+
+enum EconomicCostStatus {
+  PENDING_REVIEW
+  VERIFIED
+  REJECTED
+}
+
+enum EconomicCostAllocationStatus {
+  PENDING_REVIEW
+  VERIFIED
+  REJECTED
 }
 
 enum ConnectionRequestStatus {
@@ -556,11 +602,13 @@ enum GoodsReceiptInventoryLinkStatus {
   PENDING_ASSIGNMENT
   ASSIGNED
   IMPORTED
+  NOT_APPLICABLE
 }
 
 enum GoodsReceiptInventoryDecisionSource {
   EVENT_ASSIGNMENT
   HISTORICAL_IMPORT
+  NO_CATALOG_ITEM
 }
 
 enum ExpenseStatus {
@@ -813,6 +861,10 @@ model User {
   activatedTaxPolicyVersions        TaxPolicyVersion[]                    @relation("TaxPolicyVersionActivatedBy")
   createdPricingTaxContextVersions PricingTaxContextVersion[]             @relation("PricingTaxContextCreatedBy")
   activatedPricingTaxContextVersions PricingTaxContextVersion[]           @relation("PricingTaxContextActivatedBy")
+  createdEconomicCostRecords         EconomicCostRecord[]                   @relation("EconomicCostCreatedBy")
+  reviewedEconomicCostRecords        EconomicCostRecord[]                   @relation("EconomicCostReviewedBy")
+  createdEconomicCostAllocations     EconomicCostAllocation[]               @relation("EconomicCostAllocationCreatedBy")
+  reviewedEconomicCostAllocations    EconomicCostAllocation[]               @relation("EconomicCostAllocationReviewedBy")
 
   @@index([status])
   @@map("users")
@@ -937,6 +989,7 @@ model ProductCatalog {
   taxPolicyVersions TaxPolicyVersion[]
   commercialDiscountRuleVersions CommercialDiscountRuleVersion[]
   pricingTaxContextVersions PricingTaxContextVersion[]
+  documents                    Document[]
   pricingQuotes PricingQuote[]
   posTerminals  PosTerminal[]
   cashSessions  CashSession[]
@@ -955,6 +1008,8 @@ model ProductCatalog {
   outboxEvents OutboxEvent[]
   publicCatalogPublications PublicCatalogPublication[]
   pilotAccessGrants PilotAccessGrant[]
+  economicCostRecords EconomicCostRecord[]
+  economicCostAllocations EconomicCostAllocation[]
 
   @@map("product_catalog")
 }
@@ -1031,6 +1086,7 @@ model PlanVersionQuota {
   quotaCode     String      @map("quota_code") @db.VarChar(80)
   unit          QuotaUnit
   mode          QuotaMode   @default(PERIODIC)
+  periodBasis   QuotaPeriodBasis @default(BILLING_PERIOD) @map("period_basis")
   limitValue    BigInt      @map("limit_value")
   planVersion   PlanVersion @relation(fields: [planVersionId], references: [id], onDelete: Cascade)
 
@@ -1071,6 +1127,8 @@ model PriceComponent {
   priceVersionId String             @map("price_version_id") @db.Uuid
   code           String             @db.VarChar(64)
   kind           PriceComponentKind
+  quotaCode      String?            @map("quota_code") @db.VarChar(80)
+  quotaAmount    BigInt?            @map("quota_amount")
   currency       String             @db.Char(3)
   amountMinor    BigInt             @map("amount_minor")
   capacityUnits  Int                @map("capacity_units")
@@ -1253,6 +1311,8 @@ model Organization {
   quotaUsages                       OrganizationQuotaUsage[]
   quotaReservations                 QuotaReservation[]
   quotaLedgers                      QuotaLedger[]
+  economicCostRecords                EconomicCostRecord[]
+  economicCostAllocations             EconomicCostAllocation[]
   entitlements                      OrganizationEntitlement[]
   businessParties                   BusinessParty[]
   items                             Item[]
@@ -1766,6 +1826,70 @@ model OrganizationQuotaUsage {
   @@unique([organizationId, productCode, quotaCode, periodKey], map: "organization_quota_usages_org_product_quota_period_key")
   @@index([organizationId, productCode, periodKey], map: "organization_quota_usages_organization_product_period_idx")
   @@map("organization_quota_usages")
+}
+
+model EconomicCostRecord {
+  id                String                      @id @db.Uuid
+  providerCode      String                      @map("provider_code") @db.VarChar(64)
+  sourceKeySha256   String                      @map("source_key_sha256") @db.Char(64)
+  periodStart       DateTime                    @map("period_start") @db.Timestamptz(6)
+  periodEnd         DateTime                    @map("period_end") @db.Timestamptz(6)
+  amount            Decimal                     @db.Decimal(20, 6)
+  currency          String                      @db.Char(3)
+  allocationScope   EconomicCostAllocationScope @map("allocation_scope")
+  costCategory      EconomicCostCategory        @default(UNSPECIFIED) @map("cost_category")
+  organizationId    String?                     @map("organization_id") @db.Uuid
+  productCode       String?                     @map("product_code") @db.VarChar(64)
+  evidenceSha256    String                      @map("evidence_sha256") @db.Char(64)
+  evidenceReference String                      @map("evidence_reference") @db.VarChar(200)
+  idempotencyKey    String                      @map("idempotency_key") @db.VarChar(200)
+  status            EconomicCostStatus          @default(PENDING_REVIEW)
+  createdByUserId   String                      @map("created_by_user_id") @db.Uuid
+  reviewedByUserId  String?                     @map("reviewed_by_user_id") @db.Uuid
+  reviewIdempotencyKey String?                  @map("review_idempotency_key") @db.VarChar(200)
+  reviewReason      String?                     @map("review_reason") @db.VarChar(500)
+  reviewedAt        DateTime?                   @map("reviewed_at") @db.Timestamptz(6)
+  createdAt         DateTime                    @default(now()) @map("created_at") @db.Timestamptz(6)
+  organization      Organization?               @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  product           ProductCatalog?             @relation(fields: [productCode], references: [code], onDelete: Restrict)
+  createdBy         User                        @relation("EconomicCostCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  reviewedBy        User?                       @relation("EconomicCostReviewedBy", fields: [reviewedByUserId], references: [id], onDelete: Restrict)
+  allocations       EconomicCostAllocation[]
+
+  @@unique([providerCode, sourceKeySha256], map: "economic_cost_records_provider_source_key")
+  @@unique([createdByUserId, idempotencyKey], map: "economic_cost_records_creator_idempotency_key")
+  @@unique([reviewedByUserId, reviewIdempotencyKey], map: "economic_cost_records_reviewer_idempotency_key")
+  @@index([status, periodStart, periodEnd], map: "economic_cost_records_status_period_idx")
+  @@index([organizationId, productCode, status, periodStart], map: "economic_cost_records_org_product_status_period_idx")
+  @@map("economic_cost_records")
+}
+
+model EconomicCostAllocation {
+  id                    String                       @id @db.Uuid
+  sourceCostRecordId    String                       @map("source_cost_record_id") @db.Uuid
+  organizationId        String                       @map("organization_id") @db.Uuid
+  productCode           String                       @map("product_code") @db.VarChar(64)
+  amount                Decimal                      @db.Decimal(20, 6)
+  rationale             String                       @db.VarChar(500)
+  status                EconomicCostAllocationStatus @default(PENDING_REVIEW)
+  idempotencyKey        String                       @map("idempotency_key") @db.VarChar(200)
+  createdByUserId       String                       @map("created_by_user_id") @db.Uuid
+  reviewedByUserId      String?                      @map("reviewed_by_user_id") @db.Uuid
+  reviewIdempotencyKey  String?                      @map("review_idempotency_key") @db.VarChar(200)
+  reviewReason          String?                      @map("review_reason") @db.VarChar(500)
+  reviewedAt            DateTime?                    @map("reviewed_at") @db.Timestamptz(6)
+  createdAt             DateTime                     @default(now()) @map("created_at") @db.Timestamptz(6)
+  sourceCostRecord      EconomicCostRecord           @relation(fields: [sourceCostRecordId], references: [id], onDelete: Restrict)
+  organization          Organization                 @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  product               ProductCatalog               @relation(fields: [productCode], references: [code], onDelete: Restrict)
+  createdBy             User                         @relation("EconomicCostAllocationCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  reviewedBy            User?                        @relation("EconomicCostAllocationReviewedBy", fields: [reviewedByUserId], references: [id], onDelete: Restrict)
+
+  @@unique([createdByUserId, idempotencyKey], map: "economic_cost_allocations_creator_idempotency_key")
+  @@unique([reviewedByUserId, reviewIdempotencyKey], map: "economic_cost_allocations_reviewer_idempotency_key")
+  @@index([sourceCostRecordId, status], map: "economic_cost_allocations_source_status_idx")
+  @@index([organizationId, productCode, status, createdAt], map: "economic_cost_allocations_org_product_status_idx")
+  @@map("economic_cost_allocations")
 }
 
 model QuotaReservation {
@@ -2332,6 +2456,7 @@ model CashMovementIdempotencyKey {
 model Lead {
   id               String          @id @db.Uuid
   organizationId   String          @map("organization_id") @db.Uuid
+  convertedOpportunityId String?     @map("converted_opportunity_id") @db.Uuid
   partyId          String?         @map("party_id") @db.Uuid
   networkInquiryId String?         @map("network_inquiry_id") @db.Uuid
   status           LeadStatus      @default(NEW)
@@ -2344,8 +2469,11 @@ model Lead {
   createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
   organization     Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  convertedOpportunity Opportunity? @relation("LeadConvertedOpportunity", fields: [convertedOpportunityId, organizationId], references: [id, organizationId], onDelete: Restrict)
   networkInquiry   NetworkInquiry? @relation("NetworkInquiryLead", fields: [networkInquiryId], references: [id], onDelete: Restrict)
 
+  @@unique([id, organizationId])
+  @@unique([convertedOpportunityId, organizationId])
   @@unique([networkInquiryId])
   @@index([organizationId, status, createdAt, id])
   @@index([organizationId, active, createdAt, id])
@@ -2368,11 +2496,14 @@ model Opportunity {
   createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
   organization     Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  convertedFromLead Lead?             @relation("LeadConvertedOpportunity")
+  quotes            Quote[]
   establishment    Establishment     @relation(fields: [establishmentId, organizationId], references: [id, organizationId], onDelete: Restrict)
   networkInquiry   NetworkInquiry?   @relation("NetworkInquiryOpportunity", fields: [networkInquiryId], references: [id], onDelete: Restrict)
   projects         Project[]
 
   @@unique([id, organizationId])
+  @@unique([id, organizationId, establishmentId], map: "opportunities_id_organization_establishment_key")
   @@unique([networkInquiryId])
   @@index([organizationId, establishmentId, status, createdAt, id])
   @@index([organizationId, active, createdAt, id])
@@ -3051,6 +3182,7 @@ model Quote {
   number          String         @unique @db.VarChar(32)
   status          QuoteStatus    @default(DRAFT)
   partyId         String?        @map("party_id") @db.Uuid
+  opportunityId   String?        @map("opportunity_id") @db.Uuid
   currency        String         @db.Char(3)
   validUntil      DateTime?      @map("valid_until") @db.Date
   totalNet        Decimal        @map("total_net") @db.Decimal(19, 4)
@@ -3063,6 +3195,7 @@ model Quote {
   organization    Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   establishment   Establishment  @relation(fields: [establishmentId, organizationId], references: [id, organizationId], onDelete: Restrict)
   party           BusinessParty? @relation(fields: [partyId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  opportunity     Opportunity?   @relation(fields: [opportunityId, organizationId, establishmentId], references: [id, organizationId, establishmentId], onDelete: Restrict, map: "quotes_opportunity_scope_fkey")
   lines           QuoteLine[]
   sourceOrders    SalesOrder[]
 
@@ -3070,6 +3203,7 @@ model Quote {
   @@unique([organizationId, idempotencyKey])
   @@index([organizationId, establishmentId, status, createdAt, id])
   @@index([organizationId, partyId, createdAt])
+  @@index([organizationId, opportunityId], map: "quotes_organization_opportunity_idx")
   @@map("quotes")
 }
 
@@ -3642,6 +3776,7 @@ model Task {
 model Document {
   id               String                 @id @db.Uuid
   organizationId   String                 @map("organization_id") @db.Uuid
+  productCode      String                 @default("MONARQUE_CONNECT") @map("product_code") @db.VarChar(64)
   establishmentId  String?                @map("establishment_id") @db.Uuid
   originalFilename String                 @map("original_filename") @db.VarChar(255)
   mediaType        String                 @map("media_type") @db.VarChar(160)
@@ -3658,6 +3793,7 @@ model Document {
   revokedAt        DateTime?              @map("revoked_at") @db.Timestamptz(6)
   revocationReason String?                @map("revocation_reason") @db.VarChar(2000)
   organization     Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  product          ProductCatalog         @relation(fields: [productCode], references: [code], onDelete: Restrict)
   establishment    Establishment?         @relation(fields: [establishmentId, organizationId], references: [id, organizationId], onDelete: Restrict)
   links            DocumentLink[]
   commercialRender CommercialDocumentRender?
@@ -3665,6 +3801,7 @@ model Document {
 
   @@unique([id, organizationId])
   @@unique([id, organizationId, establishmentId], map: "documents_id_org_establishment_key")
+  @@index([organizationId, productCode, status, createdAt, id])
   @@index([organizationId, establishmentId, status, createdAt, id])
   @@index([organizationId, classification, createdAt, id])
   @@map("documents")

@@ -34,6 +34,10 @@ export class AuthorizationService {
     return rolePermissions[context.role].includes(permission);
   }
 
+  permissionsFor(context: AuthorizationContext): readonly Permission[] {
+    return rolePermissions[context.role];
+  }
+
   assertPermission(context: AuthorizationContext, permission: Permission): void {
     if (!this.can(context, permission)) {
       this.logTestDenial({ branch: 'permission', role: context.role, permission, scopeMode: context.scopeMode });

@@ -24,7 +24,19 @@ const baseUrl = new URL(process.env.DATABASE_URL ?? 'postgresql://postgres:postg
 const adminUrl = new URL(baseUrl);
 adminUrl.pathname = '/postgres';
 const suffix = `${process.pid}_${randomUUID().replaceAll('-', '')}`;
-const databaseNames = { empty: `monarque_phase10a_empty_${suffix}`, upgrade: `monarque_phase10a_upgrade_${suffix}`, c1Upgrade: `monarque_c1_upgrade_${suffix}`, c4Upgrade: `monarque_c4_upgrade_${suffix}` };
+const costCategoryMigration = '20261207100000_economic_cost_categories';
+const sharedCostAllocationMigration = '20261207110000_economic_shared_cost_allocations';
+const connectTariffV2Migration = '20261207130000_publish_connect_tariff_v2';
+const connectQuotaActivationMigration = '20261207140000_activate_connect_resource_quotas';
+const connectQuotaSeedMigration = '20261207150000_seed_connect_resource_quota_versions';
+if (!migrationDirectories.includes(costCategoryMigration)) throw new Error('Economic cost category migration is missing');
+if (!migrationDirectories.includes(sharedCostAllocationMigration)) throw new Error('Economic shared cost allocation migration is missing');
+if (!migrationDirectories.includes(connectTariffV2Migration)) throw new Error('Connect tariff v2 migration is missing');
+if (!migrationDirectories.includes(connectQuotaActivationMigration) || !migrationDirectories.includes(connectQuotaSeedMigration)) throw new Error('Connect quota activation/publication migrations are missing');
+const preCostCategoryMigrationDirectories = migrationDirectories.filter((name) => name < costCategoryMigration);
+const preConnectTariffV2MigrationDirectories = migrationDirectories.filter((name) => name < connectTariffV2Migration);
+const preConnectQuotaSeedMigrationDirectories = migrationDirectories.filter((name) => name <= connectQuotaActivationMigration);
+const databaseNames = { empty: `monarque_phase10a_empty_${suffix}`, upgrade: `monarque_phase10a_upgrade_${suffix}`, c1Upgrade: `monarque_c1_upgrade_${suffix}`, c4Upgrade: `monarque_c4_upgrade_${suffix}`, costUpgrade: `monarque_cost_upgrade_${suffix}`, tariffUpgrade: `monarque_tariff_upgrade_${suffix}`, quotaBackfillUpgrade: `monarque_quota_backfill_${suffix}` };
 const databaseUrls = Object.fromEntries(Object.entries(databaseNames).map(([key, name]) => {
   const url = new URL(baseUrl);
   url.pathname = `/${name}`;
@@ -74,6 +86,19 @@ async function seed(databaseUrl) {
     [join(process.cwd(), 'prisma', 'seed.ts')], process.cwd(), databaseUrl);
 }
 
+async function addQuotaAddonSeedCompatibility(databaseUrl) {
+  // The pre-C4 upgrade fixture intentionally stops before the economic-policy
+  // migrations. The current seed still runs against it to preserve historical
+  // fixture behavior, so add only the additive columns/enum required by that seed.
+  // These compatibility additions are not recorded in _prisma_migrations.
+  const pool = new Pool({ connectionString: databaseUrl });
+  try {
+    await pool.query('ALTER TYPE "PriceComponentKind" ADD VALUE IF NOT EXISTS \'QUOTA_ADDON\'');
+    await pool.query('ALTER TABLE price_components ADD COLUMN IF NOT EXISTS quota_code VARCHAR(80)');
+    await pool.query('ALTER TABLE price_components ADD COLUMN IF NOT EXISTS quota_amount BIGINT');
+  } finally { await pool.end(); }
+}
+
 async function appliedNames(databaseUrl) {
   const pool = new Pool({ connectionString: databaseUrl });
   try {
@@ -89,6 +114,88 @@ async function sourceCounts(databaseUrl) {
     const result = {};
     for (const table of tables) result[table] = Number((await pool.query(`SELECT count(*) FROM "${table}"`)).rows[0].count);
     return result;
+  } finally { await pool.end(); }
+}
+
+async function readConnectLegacyPriceSnapshot(databaseUrl) {
+  const pool = new Pool({ connectionString: databaseUrl });
+  try {
+    const prices = await pool.query(`
+      SELECT id::text, product_code, plan_code, version, billing_period::text, currency, status::text,
+             base_amount_minor::text, welcome_amount_minor::text, annual_discount_amount_minor::text,
+             included_establishments, starts_at::text, published_at::text, retired_at::text
+      FROM price_versions
+      WHERE product_code = 'MONARQUE_CONNECT' AND version = 1
+      ORDER BY plan_code, billing_period
+    `);
+    const components = await pool.query(`
+      SELECT component.id::text, price.plan_code, price.billing_period::text, component.code,
+             component.kind::text, component.quota_code, component.quota_amount::text,
+             component.currency, component.amount_minor::text, component.capacity_units
+      FROM price_components component
+      JOIN price_versions price ON price.id = component.price_version_id
+      WHERE price.product_code = 'MONARQUE_CONNECT' AND price.version = 1
+      ORDER BY price.plan_code, price.billing_period, component.code
+    `);
+    return { prices: prices.rows, components: components.rows };
+  } finally { await pool.end(); }
+}
+
+async function verifyConnectTariffV2(databaseUrl) {
+  const pool = new Pool({ connectionString: databaseUrl });
+  const expectedPrices = [
+    ['BUSINESS', 'MONTHLY', '5500', 3], ['BUSINESS', 'YEARLY', '66000', 3],
+    ['CONNECT', 'MONTHLY', '0', 1], ['CONNECT', 'YEARLY', '0', 1],
+    ['ENTERPRISE', 'MONTHLY', '15000', 5], ['ENTERPRISE', 'YEARLY', '180000', 5],
+    ['OPERATIONS', 'MONTHLY', '2500', 1], ['OPERATIONS', 'YEARLY', '30000', 1],
+  ];
+  try {
+    const prices = await pool.query(`
+      SELECT plan_code, billing_period::text AS billing_period, currency, status::text AS status,
+             base_amount_minor::text AS base_amount_minor, welcome_amount_minor::text AS welcome_amount_minor,
+             annual_discount_amount_minor::text AS annual_discount_amount_minor, included_establishments,
+             starts_at, published_at, retired_at
+      FROM price_versions
+      WHERE product_code = 'MONARQUE_CONNECT' AND version = 2
+      ORDER BY plan_code, billing_period
+    `);
+    if (prices.rows.length !== expectedPrices.length) throw new Error(`Connect tariff v2 migration expected ${expectedPrices.length} price rows, found ${prices.rows.length}`);
+    for (const [planCode, period, amount, establishments] of expectedPrices) {
+      const row = prices.rows.find((item) => item.plan_code === planCode && item.billing_period === period);
+      if (!row || row.currency.trim() !== 'USD' || row.status !== 'ACTIVE'
+        || row.base_amount_minor !== amount || row.welcome_amount_minor !== amount
+        || row.annual_discount_amount_minor !== '0' || row.included_establishments !== establishments
+        || row.starts_at.toISOString() !== '2026-12-06T00:00:00.000Z'
+        || row.published_at?.toISOString() !== '2026-12-06T00:00:00.000Z' || row.retired_at !== null) {
+        throw new Error(`Connect tariff v2 migration produced an unexpected ${planCode}/${period} price row`);
+      }
+    }
+    const components = await pool.query(`
+      SELECT price.plan_code, price.billing_period::text AS billing_period, component.kind::text AS kind,
+             component.currency, component.amount_minor::text AS amount_minor, component.capacity_units
+      FROM price_components component
+      JOIN price_versions price ON price.id = component.price_version_id
+      WHERE price.product_code = 'MONARQUE_CONNECT' AND price.version = 2
+        AND component.code = 'ESTABLISHMENT'
+      ORDER BY price.plan_code, price.billing_period
+    `);
+    if (components.rows.length !== 6) throw new Error(`Connect tariff v2 migration expected six establishment add-ons, found ${components.rows.length}`);
+    for (const row of components.rows) {
+      const amount = row.billing_period === 'MONTHLY' ? '800' : '9600';
+      if (row.kind !== 'ESTABLISHMENT_ADDON' || row.currency.trim() !== 'USD' || row.amount_minor !== amount || row.capacity_units !== 1) {
+        throw new Error(`Connect tariff v2 migration produced an unexpected ${row.plan_code}/${row.billing_period} add-on`);
+      }
+    }
+  } finally { await pool.end(); }
+}
+
+async function removeV2TariffFixture(databaseUrl) {
+  const pool = new Pool({ connectionString: databaseUrl });
+  try {
+    await pool.query(`DELETE FROM price_components WHERE price_version_id IN (
+      SELECT id FROM price_versions WHERE product_code = 'MONARQUE_CONNECT' AND version = 2
+    )`);
+    await pool.query("DELETE FROM price_versions WHERE product_code = 'MONARQUE_CONNECT' AND version = 2");
   } finally { await pool.end(); }
 }
 
@@ -108,6 +215,78 @@ async function insertLegacyOutboxFixture(databaseUrl) {
   } finally {
     await pool.end();
   }
+}
+
+async function insertLegacyEconomicCostFixture(databaseUrl) {
+  const pool = new Pool({ connectionString: databaseUrl });
+  const client = await pool.connect();
+  const id = randomUUID();
+  const userId = randomUUID();
+  try {
+    await client.query('BEGIN');
+    await client.query(
+      `INSERT INTO users (id, email, normalized_email, password_hash, first_name, last_name, updated_at)
+       VALUES ($1, $2, $2, 'migration-proof-only', 'Cost', 'Fixture', now())`,
+      [userId, `cost-migration-${userId}@example.invalid`],
+    );
+    await client.query(
+      `INSERT INTO economic_cost_records
+        (id, provider_code, source_key_sha256, period_start, period_end, amount, currency,
+         allocation_scope, evidence_sha256, evidence_reference, idempotency_key, created_by_user_id)
+       VALUES ($1, 'MIGRATION_FIXTURE', $2, '2026-12-01T00:00:00Z', '2027-01-01T00:00:00Z',
+         12.500000, 'USD', 'PLATFORM_OVERHEAD', $3, 'synthetic/migration-cost-category',
+         $4, $5)`,
+      [id, randomUUID().replaceAll('-', '').padEnd(64, '0'), randomUUID().replaceAll('-', '').padEnd(64, '0'), `migration-fixture-${id}`, userId],
+    );
+    await client.query('COMMIT');
+    return id;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+    await pool.end();
+  }
+}
+
+async function verifyEconomicCostCategoryUpgrade(databaseUrl, id) {
+  const pool = new Pool({ connectionString: databaseUrl });
+  try {
+    const result = await pool.query(
+      'SELECT amount::text, currency, allocation_scope::text, cost_category::text, status::text FROM economic_cost_records WHERE id = $1',
+      [id],
+    );
+    const row = result.rows[0];
+    if (!row || row.amount !== '12.500000' || row.currency.trim() !== 'USD'
+      || row.allocation_scope !== 'PLATFORM_OVERHEAD' || row.cost_category !== 'UNSPECIFIED'
+      || row.status !== 'PENDING_REVIEW') {
+      throw new Error('Economic cost category migration changed or failed to classify a pre-existing cost record safely');
+    }
+  } finally { await pool.end(); }
+}
+
+async function verifyEconomicCostAllocationSchema(databaseUrl) {
+  const pool = new Pool({ connectionString: databaseUrl });
+  try {
+    const table = await pool.query("SELECT to_regclass('public.economic_cost_allocations') AS name");
+    const triggers = await pool.query(
+      `SELECT tgname FROM pg_trigger WHERE tgrelid = 'economic_cost_allocations'::regclass AND NOT tgisinternal ORDER BY tgname`,
+    );
+    const constraints = await pool.query(
+      `SELECT conname FROM pg_constraint WHERE conrelid = 'economic_cost_allocations'::regclass ORDER BY conname`,
+    );
+    const triggerNames = triggers.rows.map((row) => row.tgname);
+    const constraintNames = constraints.rows.map((row) => row.conname);
+    if (table.rows[0]?.name !== 'economic_cost_allocations'
+      || !triggerNames.includes('economic_cost_allocations_capacity')
+      || !triggerNames.includes('economic_cost_allocations_immutable')
+      || !constraintNames.includes('economic_cost_allocations_positive_amount_check')
+      || !constraintNames.includes('economic_cost_allocations_source_cost_record_id_fkey')
+      || !constraintNames.includes('economic_cost_allocations_organization_id_fkey')
+      || !constraintNames.includes('economic_cost_allocations_product_code_fkey')) {
+      throw new Error('Economic shared cost allocation migration is missing its table, safety triggers or tenant/product constraints');
+    }
+  } finally { await pool.end(); }
 }
 
 async function verifyLegacyOutboxProductScope(databaseUrl, eventId) {
@@ -134,6 +313,117 @@ async function verifyLegacyOutboxProductScope(databaseUrl, eventId) {
   } finally {
     await pool.end();
   }
+}
+
+async function verifyConnectCommercialResourceQuotas(databaseUrl) {
+  const pool = new Pool({ connectionString: databaseUrl });
+  try {
+    const rows = await pool.query(
+      `SELECT pv.plan_code, pv.version, pv.billing_period, pv.status, pv.published_at, q.quota_code, q.unit::text AS unit,
+              q.mode::text AS mode, q.period_basis::text AS period_basis, q.limit_value
+       FROM plan_versions pv
+       JOIN plan_version_quotas q ON q.plan_version_id = pv.id
+       WHERE pv.product_code = 'MONARQUE_CONNECT' AND pv.version IN (6, 7, 8, 9)
+       ORDER BY pv.plan_code, pv.version, q.quota_code`,
+    );
+    const expected = {
+      CONNECT: { members: 2, establishments: 1, catalog: 25, documents: 0, storage: 50000000, file: 2000000 },
+      OPERATIONS: { members: 3, establishments: 1, catalog: 1000, documents: 500, storage: 1000000000, file: 10000000 },
+      BUSINESS: { members: 8, establishments: 3, catalog: 10000, documents: 3000, storage: 5000000000, file: 20000000 },
+      ENTERPRISE: { members: 20, establishments: 5, catalog: 50000, documents: 15000, storage: 20000000000, file: 50000000 },
+    };
+    if (rows.rowCount !== 96) throw new Error(`Expected 96 Connect resource quota rows on plan versions 6-9, received ${rows.rowCount}`);
+    for (const row of rows.rows) {
+      const plan = expected[row.plan_code];
+      if (!plan) throw new Error(`Unexpected commercial resource quota plan ${row.plan_code}`);
+      const expectedStatus = row.version >= 8 ? 'ACTIVE' : 'DRAFT';
+      if (row.status !== expectedStatus) throw new Error(`Connect resource quota plan ${row.plan_code} v${row.version} has status ${row.status}; expected ${expectedStatus}`);
+      if ((row.version >= 8 && row.published_at?.toISOString() !== '2026-12-07T00:00:00.000Z') || (row.version < 8 && row.published_at !== null)) {
+        throw new Error(`Connect resource quota plan ${row.plan_code} v${row.version} has an unexpected publication timestamp`);
+      }
+      const isCatalog = row.quota_code === 'MAX_CATALOG_REFERENCES';
+      const isDocuments = row.quota_code === 'MAX_COMMERCIAL_DOCUMENTS_MONTHLY';
+      const isStorage = row.quota_code === 'MAX_STORAGE_BYTES';
+      const isFile = row.quota_code === 'MAX_DOCUMENT_FILE_BYTES';
+      const isMembers = row.quota_code === 'MAX_USERS';
+      const isEstablishments = row.quota_code === 'MAX_ESTABLISHMENTS';
+      if (!isCatalog && !isDocuments && !isStorage && !isFile && !isMembers && !isEstablishments) throw new Error(`Unexpected quota ${row.quota_code} on new Connect plan version`);
+      const expectedLimit = BigInt(isCatalog ? plan.catalog : isDocuments ? plan.documents : isStorage ? plan.storage : isFile ? plan.file : isMembers ? plan.members : plan.establishments);
+      if (BigInt(row.limit_value) !== expectedLimit) throw new Error(`Incorrect ${row.quota_code} limit on ${row.plan_code} v${row.version}`);
+      if ((isCatalog || isDocuments || isMembers || isEstablishments) && row.unit !== 'COUNT') throw new Error(`Incorrect unit for ${row.quota_code} on ${row.plan_code} v${row.version}`);
+      if ((isStorage || isFile) && row.unit !== 'BYTES') throw new Error(`Incorrect byte unit for ${row.quota_code} on ${row.plan_code} v${row.version}`);
+      if ((isCatalog || isMembers || isEstablishments) && row.mode !== 'CAPACITY') throw new Error(`Capacity quota ${row.quota_code} on ${row.plan_code} v${row.version} has the wrong mode`);
+      if (isDocuments && (row.mode !== 'PERIODIC' || row.period_basis !== 'UTC_CALENDAR_MONTH')) throw new Error(`Document quota on ${row.plan_code} v${row.version} is not a UTC calendar-month quota`);
+      // Capacity usage is keyed as CURRENT by QuotaService; the schema requires
+      // period_basis even though capacity counters do not reset by that basis.
+      if ((isStorage || isFile) && row.mode !== 'CAPACITY') throw new Error(`Storage quota on ${row.plan_code} v${row.version} is not a non-resetting capacity quota`);
+    }
+    const fullVersions = await pool.query(
+      `SELECT pv.plan_code, pv.version, pv.billing_period, pv.status, pv.published_at, q.quota_code
+       FROM plan_versions pv JOIN plan_version_quotas q ON q.plan_version_id = pv.id
+       WHERE pv.product_code = 'MONARQUE_CONNECT' AND pv.version IN (8, 9)`,
+    );
+    if (fullVersions.rowCount !== 48 || fullVersions.rows.some((row) => row.status !== 'ACTIVE' || row.published_at?.toISOString() !== '2026-12-07T00:00:00.000Z')) throw new Error('Complete Connect plan versions 8/9 must contain 6 published quotas per plan/period');
+  } finally { await pool.end(); }
+}
+
+async function removeConnectResourceQuotaVersionsFixture(databaseUrl) {
+  const pool = new Pool({ connectionString: databaseUrl });
+  try {
+    const referenced = await pool.query(
+      `SELECT COUNT(*)::int AS count FROM subscriptions s JOIN plan_versions p
+       ON p.id = s.plan_version_id AND p.product_code = s.product_code
+       WHERE p.product_code = 'MONARQUE_CONNECT' AND p.version IN (8, 9)`,
+    );
+    if (referenced.rows[0].count !== 0) throw new Error('Quota migration fixture unexpectedly has subscriptions pinned to v8/v9');
+    await pool.query('ALTER TABLE plan_version_modules DISABLE TRIGGER plan_version_modules_immutable_trigger');
+    await pool.query('ALTER TABLE plan_version_quotas DISABLE TRIGGER plan_version_quotas_immutable_trigger');
+    await pool.query('ALTER TABLE plan_versions DISABLE TRIGGER plan_versions_immutable_trigger');
+    await pool.query(
+      `DELETE FROM plan_versions WHERE product_code = 'MONARQUE_CONNECT'
+       AND ((version = 8 AND billing_period = 'MONTHLY') OR (version = 9 AND billing_period = 'YEARLY'))`,
+    );
+    await pool.query('ALTER TABLE plan_versions ENABLE TRIGGER plan_versions_immutable_trigger');
+    await pool.query('ALTER TABLE plan_version_quotas ENABLE TRIGGER plan_version_quotas_immutable_trigger');
+    await pool.query('ALTER TABLE plan_version_modules ENABLE TRIGGER plan_version_modules_immutable_trigger');
+    const remaining = await pool.query(
+      `SELECT COUNT(*)::int AS count FROM plan_versions WHERE product_code = 'MONARQUE_CONNECT' AND version IN (8, 9)`,
+    );
+    if (remaining.rows[0].count !== 0) throw new Error('Quota migration fixture did not remove all candidate versions');
+  } finally { await pool.end(); }
+}
+
+async function verifyDraftQuotaAddonCatalog(databaseUrl) {
+  const pool = new Pool({ connectionString: databaseUrl });
+  try {
+    const versions = await pool.query("SELECT plan_code, billing_period, status, base_amount_minor, welcome_amount_minor, annual_discount_amount_minor FROM price_versions WHERE version = 3");
+    if (versions.rowCount !== 8 || versions.rows.some((row) => row.status !== 'DRAFT' || row.base_amount_minor !== row.welcome_amount_minor || row.annual_discount_amount_minor !== '0')) {
+      throw new Error('Economic add-on catalog v3 must be complete, draft-only, and discount-free');
+    }
+    const components = await pool.query(
+      `SELECT pv.plan_code, pv.billing_period, pc.code, pc.kind::text AS kind, pc.quota_code, pc.quota_amount, pc.amount_minor
+       FROM price_versions pv JOIN price_components pc ON pc.price_version_id = pv.id
+       WHERE pv.version = 3 ORDER BY pv.plan_code, pv.billing_period, pc.code`,
+    );
+    if (components.rowCount !== 30) throw new Error(`Expected 30 quota-backed add-on draft rows, received ${components.rowCount}`);
+    const expected = new Map([
+      ['MEMBER', ['MAX_USERS', 1n, 300n]],
+      ['ESTABLISHMENT', ['MAX_ESTABLISHMENTS', 1n, 800n]],
+      ['STORAGE_5GB', ['MAX_STORAGE_BYTES', 5_000_000_000n, 500n]],
+      ['COMMERCIAL_DOCUMENTS_1000', ['MAX_COMMERCIAL_DOCUMENTS_MONTHLY', 1_000n, 300n]],
+      ['CATALOG_REFERENCES_10000', ['MAX_CATALOG_REFERENCES', 10_000n, 500n]],
+    ]);
+    for (const row of components.rows) {
+      const item = expected.get(row.code);
+      const factor = row.billing_period === 'YEARLY' ? 12n : 1n;
+      if (!item || row.plan_code === 'CONNECT' || row.kind !== 'QUOTA_ADDON' || row.quota_code !== item[0] || BigInt(row.quota_amount) !== item[1] || BigInt(row.amount_minor) !== item[2] * factor) {
+        throw new Error(`Invalid draft quota add-on mapping for ${row.plan_code}/${row.billing_period}/${row.code}`);
+      }
+    }
+    const columns = await pool.query("SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'price_components'");
+    const present = new Set(columns.rows.map((row) => row.column_name));
+    if (!present.has('quota_code') || !present.has('quota_amount')) throw new Error('Price component quota mapping columns are missing');
+  } finally { await pool.end(); }
 }
 
 async function insertLegacyLedgerFixture(databaseUrl) {
@@ -1030,12 +1320,18 @@ try {
   await createDatabase(adminPool, databaseNames.upgrade);
   await createDatabase(adminPool, databaseNames.c1Upgrade);
   await createDatabase(adminPool, databaseNames.c4Upgrade);
+  await createDatabase(adminPool, databaseNames.costUpgrade);
+  await createDatabase(adminPool, databaseNames.tariffUpgrade);
+  await createDatabase(adminPool, databaseNames.quotaBackfillUpgrade);
 
   await writeMigrationSet(migrationDirectories);
   await migrate(databaseUrls.empty);
   await structuralProof(databaseUrls.empty);
+  await verifyConnectTariffV2(databaseUrls.empty);
   await seed(databaseUrls.empty);
   await seed(databaseUrls.empty);
+  await verifyConnectCommercialResourceQuotas(databaseUrls.empty);
+  await verifyDraftQuotaAddonCatalog(databaseUrls.empty);
   const emptyApplied = await appliedNames(databaseUrls.empty);
   assertMigrationSet(emptyApplied, migrationDirectories, 'Phase 10A empty database');
 
@@ -1050,6 +1346,9 @@ try {
   await structuralProof(databaseUrls.upgrade);
   await seed(databaseUrls.upgrade);
   await seed(databaseUrls.upgrade);
+  await verifyConnectCommercialResourceQuotas(databaseUrls.upgrade);
+  await verifyDraftQuotaAddonCatalog(databaseUrls.upgrade);
+  await verifyConnectTariffV2(databaseUrls.upgrade);
   const upgradeAfter = await appliedNames(databaseUrls.upgrade);
   assertMigrationSet(upgradeAfter, migrationDirectories, 'Phase 10A upgrade');
   const afterCounts = await sourceCounts(databaseUrls.upgrade);
@@ -1066,6 +1365,8 @@ try {
   await structuralProof(databaseUrls.c1Upgrade);
   await seed(databaseUrls.c1Upgrade);
   await seed(databaseUrls.c1Upgrade);
+  await verifyConnectCommercialResourceQuotas(databaseUrls.c1Upgrade);
+  await verifyDraftQuotaAddonCatalog(databaseUrls.c1Upgrade);
   assertMigrationSet(await appliedNames(databaseUrls.c1Upgrade), migrationDirectories, 'C1 main upgrade');
   const c1AfterCounts = await sourceCounts(databaseUrls.c1Upgrade);
   if (JSON.stringify(c1BeforeCounts) !== JSON.stringify(c1AfterCounts)) throw new Error('C1 migration changed historical source-table row counts');
@@ -1073,6 +1374,7 @@ try {
   await writeMigrationSet(preC4MigrationDirectories);
   await migrate(databaseUrls.c4Upgrade);
   assertMigrationSet(await appliedNames(databaseUrls.c4Upgrade), preC4MigrationDirectories, 'C4 pre-migration main schema');
+  await addQuotaAddonSeedCompatibility(databaseUrls.c4Upgrade);
   await seed(databaseUrls.c4Upgrade);
   const legacyLedgerIds = await insertLegacyLedgerFixture(databaseUrls.c4Upgrade);
   const legacyOutboxEventId = await insertLegacyOutboxFixture(databaseUrls.c4Upgrade);
@@ -1082,6 +1384,8 @@ try {
   await structuralProof(databaseUrls.c4Upgrade);
   await seed(databaseUrls.c4Upgrade);
   await seed(databaseUrls.c4Upgrade);
+  await verifyConnectCommercialResourceQuotas(databaseUrls.c4Upgrade);
+  await verifyDraftQuotaAddonCatalog(databaseUrls.c4Upgrade);
   assertMigrationSet(await appliedNames(databaseUrls.c4Upgrade), migrationDirectories, 'C4 main upgrade');
   const c4AfterCounts = await sourceCounts(databaseUrls.c4Upgrade);
   if (JSON.stringify(c4BeforeCounts) !== JSON.stringify(c4AfterCounts)) throw new Error('C4 product provenance migration changed historical source-table row counts');
@@ -1089,12 +1393,68 @@ try {
   await verifyCashSessionSchema(databaseUrls.c4Upgrade, legacyLedgerIds);
   await verifyLegacyOutboxProductScope(databaseUrls.c4Upgrade, legacyOutboxEventId);
 
-  console.log(`Phase 10A.5 migration proof passed: empty database (${migrationDirectories.length} migrations), Phase 9.6 upgrade, C1 main upgrade, and pre-C4 main upgrade containing synthetic historical sales/invoice/payment/cash/inventory/Outbox rows; C4 product provenance/defaults and same-product PostgreSQL constraints; C4.2b POS terminal/session scopes, currency binding, closure checks, open-session concurrency constraints, CashMovement session linkage, and C4.2b.2 POS sale/line/tender constraints with valid and rejected cross-scope ledger links; C6 nullable Outbox product provenance preserving unclassified historical rows and product-catalog FK; product catalog/backfill, scoped entitlements, identity registry/challenges and immutability, exact C3 measure/currency registries, tenant-scoped catalog and pricing policy constraints/idempotency/immutability, audit enum values, projection constraints, idempotent seed, and historical source-row preservation verified.`);
+  await writeMigrationSet(preCostCategoryMigrationDirectories);
+  await migrate(databaseUrls.costUpgrade);
+  await seed(databaseUrls.costUpgrade);
+  const legacyEconomicCostId = await insertLegacyEconomicCostFixture(databaseUrls.costUpgrade);
+  await writeMigrationSet(migrationDirectories);
+  await migrate(databaseUrls.costUpgrade);
+  await assertMigrationSet(await appliedNames(databaseUrls.costUpgrade), migrationDirectories, 'Economic cost category upgrade');
+  await verifyEconomicCostCategoryUpgrade(databaseUrls.costUpgrade, legacyEconomicCostId);
+  await verifyEconomicCostAllocationSchema(databaseUrls.costUpgrade);
+
+  // Simulate an already-installed production database whose schema migrations
+  // are current but whose FairScale catalog still contains only v1. The seed
+  // is run only to establish the supported reference/catalog baseline; v2 is
+  // then removed from this disposable database before applying its delivery
+  // migration. Version 1 snapshots must remain byte-for-byte unchanged.
+  await writeMigrationSet(preConnectTariffV2MigrationDirectories);
+  await migrate(databaseUrls.tariffUpgrade);
+  await seed(databaseUrls.tariffUpgrade);
+  await removeV2TariffFixture(databaseUrls.tariffUpgrade);
+  const legacyPriceSnapshot = await readConnectLegacyPriceSnapshot(databaseUrls.tariffUpgrade);
+  if (legacyPriceSnapshot.prices.length !== 8) throw new Error(`Expected eight seeded legacy Connect price rows, found ${legacyPriceSnapshot.prices.length}`);
+  if (legacyPriceSnapshot.components.length !== 6) throw new Error(`Expected six seeded legacy Connect establishment add-ons, found ${legacyPriceSnapshot.components.length}`);
+  await writeMigrationSet(migrationDirectories);
+  await migrate(databaseUrls.tariffUpgrade);
+  const migratedLegacyPriceSnapshot = await readConnectLegacyPriceSnapshot(databaseUrls.tariffUpgrade);
+  if (JSON.stringify(migratedLegacyPriceSnapshot) !== JSON.stringify(legacyPriceSnapshot)) {
+    throw new Error('Connect tariff v2 migration changed an existing v1 price or add-on snapshot');
+  }
+  await verifyConnectTariffV2(databaseUrls.tariffUpgrade);
+  await seed(databaseUrls.tariffUpgrade);
+  await verifyConnectTariffV2(databaseUrls.tariffUpgrade);
+
+  // Simulate the current production deployment path: all migrations through
+  // quota activation have run, the broad seed created the published baseline,
+  // but the later v8/v9 rows were not present when the activation migration
+  // ran. Remove only these unreferenced versions in this disposable fixture,
+  // then prove the additive follow-up migration reconstructs them from v2/v3.
+  await writeMigrationSet(preConnectQuotaSeedMigrationDirectories);
+  await migrate(databaseUrls.quotaBackfillUpgrade);
+  await seed(databaseUrls.quotaBackfillUpgrade);
+  await removeConnectResourceQuotaVersionsFixture(databaseUrls.quotaBackfillUpgrade);
+  await writeMigrationSet(migrationDirectories);
+  await migrate(databaseUrls.quotaBackfillUpgrade);
+  await verifyConnectCommercialResourceQuotas(databaseUrls.quotaBackfillUpgrade);
+  const quotaPool = new Pool({ connectionString: databaseUrls.quotaBackfillUpgrade });
+  try {
+    const quotaVersions = await quotaPool.query(
+      `SELECT COUNT(*)::int AS count FROM plan_versions WHERE product_code = 'MONARQUE_CONNECT'
+       AND version IN (8, 9) AND status = 'ACTIVE' AND published_at = '2026-12-07T00:00:00Z'::timestamptz`,
+    );
+    if (quotaVersions.rows[0].count !== 8) throw new Error('Additive quota backfill did not publish all eight Connect v8/v9 versions');
+  } finally { await quotaPool.end(); }
+
+  console.log(`Phase 10A.5 migration proof passed: empty database (${migrationDirectories.length} migrations), Phase 9.6 upgrade, C1 main upgrade, pre-C4 main upgrade, current production-like quota baseline without seeded v8/v9 rows and additive quota backfill, and synthetic historical sales/invoice/payment/cash/inventory/Outbox rows; C4 product provenance/defaults and same-product PostgreSQL constraints; C4.2b POS terminal/session scopes, currency binding, closure checks, open-session concurrency constraints, CashMovement session linkage, and C4.2b.2 POS sale/line/tender constraints with valid and rejected cross-scope ledger links; C6 nullable Outbox product provenance preserving unclassified historical rows and product-catalog FK; product catalog/backfill, scoped entitlements, identity registry/challenges and immutability, exact C3 measure/currency registries, tenant-scoped catalog and pricing policy constraints/idempotency/immutability, audit enum values, projection constraints, economic cost-category and shared-allocation upgrade preserving historical cost data, append-only allocation triggers, Connect tariff v2 on empty/upgrade databases, exact no-discount price values and add-ons, unchanged legacy v1 price/add-on snapshots, idempotent seed, and historical source-row preservation verified.`);
 } finally {
   await dropDatabase(adminPool, databaseNames.empty);
   await dropDatabase(adminPool, databaseNames.upgrade);
   await dropDatabase(adminPool, databaseNames.c1Upgrade);
   await dropDatabase(adminPool, databaseNames.c4Upgrade);
+  await dropDatabase(adminPool, databaseNames.costUpgrade);
+  await dropDatabase(adminPool, databaseNames.tariffUpgrade);
+  await dropDatabase(adminPool, databaseNames.quotaBackfillUpgrade);
   await adminPool.end();
   await rm(tempRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 250 });
 }

@@ -156,7 +156,8 @@ describe('C4.3 POS terminal and cash-session HTTP E2E', () => {
     const opened = bodyOf<{ id: string; openingCount: string; status: string }>(openRequests.find((response) => response.status === 201)!);
     expect(opened).toMatchObject({ openingCount: '100.0000', status: 'OPEN' });
     const sessionId = opened.id;
-    await request(server()).get(`${sessionsPath}/${sessionId}`).set('Authorization', `Bearer ${token}`).expect(200);
+    const openedDetail = await request(server()).get(`${sessionsPath}/${sessionId}`).set('Authorization', `Bearer ${token}`).expect(200);
+    expect(bodyOf<{ status: string; openingCount: string; expectedAmount: string | null }>(openedDetail)).toMatchObject({ status: 'OPEN', openingCount: '100.0000', expectedAmount: '100.0000' });
     await request(server()).get(`/api/v1/organizations/${otherOrganizationId}/pos/sessions/${sessionId}`).set('Authorization', `Bearer ${otherToken}`).expect(404);
     await request(server()).get(sessionsPath).query({ productCode: 'MONARQUE_CONNECT', establishmentId: otherEstablishmentId }).set('Authorization', `Bearer ${token}`).expect(403);
 
@@ -319,6 +320,8 @@ describe('C4.3 POS terminal and cash-session HTTP E2E', () => {
     const cashMovement = await prisma.cashMovement.findUniqueOrThrow({ where: { id: sale.cashMovementId } });
     expect(cashMovement).toMatchObject({ direction: 'IN', cashAccountId, cashSessionId: session.id, posSaleId: sale.id, sourceType: 'PAYMENT_RECORD' });
     expect(cashMovement.amount.toFixed(4)).toBe('5900.0000');
+    const openSessionDetail = await request(server()).get(`/api/v1/organizations/${organizationId}/pos/sessions/${session.id}`).set('Authorization', `Bearer ${token}`).expect(200);
+    expect(bodyOf<{ status: string; expectedAmount: string | null }>(openSessionDetail)).toMatchObject({ status: 'OPEN', expectedAmount: '5900.0000' });
     const payment = await prisma.paymentRecord.findUniqueOrThrow({ where: { id: sale.paymentRecordId } });
     expect(payment).toMatchObject({ invoiceId: sale.invoiceId, methodCode: 'CASH', status: 'RECORDED' });
     expect(payment.amount.toFixed(4)).toBe('5900.0000');
@@ -331,6 +334,20 @@ describe('C4.3 POS terminal and cash-session HTTP E2E', () => {
       payments: await prisma.paymentRecord.count({ where: { organizationId } }), cash: await prisma.cashMovement.count({ where: { organizationId, cashSessionId: session.id } }),
       posSales: await prisma.posSale.count({ where: { organizationId } }), inventory: await prisma.inventoryMovement.count({ where: { organizationId } }),
     };
+    const ownerMembership = await prisma.membership.findFirstOrThrow({ where: { organizationId, role: 'OWNER', status: 'ACTIVE' }, select: { id: true } });
+    await prisma.membership.update({ where: { id: ownerMembership.id }, data: { role: 'VIEWER' } });
+    try {
+      // Idempotency replay must not reveal the prior sale after authorization is revoked.
+      await request(server()).post(route).set('Authorization', `Bearer ${token}`).set('Idempotency-Key', key).send(command).expect(403);
+      await expect(prisma.salesOrder.count({ where: { organizationId } })).resolves.toBe(countsAfterSale.salesOrders);
+      await expect(prisma.invoice.count({ where: { organizationId } })).resolves.toBe(countsAfterSale.invoices);
+      await expect(prisma.paymentRecord.count({ where: { organizationId } })).resolves.toBe(countsAfterSale.payments);
+      await expect(prisma.cashMovement.count({ where: { organizationId, cashSessionId: session.id } })).resolves.toBe(countsAfterSale.cash);
+      await expect(prisma.posSale.count({ where: { organizationId } })).resolves.toBe(countsAfterSale.posSales);
+      await expect(prisma.inventoryMovement.count({ where: { organizationId } })).resolves.toBe(countsAfterSale.inventory);
+    } finally {
+      await prisma.membership.update({ where: { id: ownerMembership.id }, data: { role: 'OWNER' } });
+    }
     const replay = await request(server()).post(route).set('Authorization', `Bearer ${token}`).set('Idempotency-Key', key).send(command).expect(200);
     expect(bodyOf<{ id: string }>(replay).id).toBe(sale.id);
     await request(server()).post(route).set('Authorization', `Bearer ${token}`).set('Idempotency-Key', key).send({ ...command, tender: { cashAccountId, amountTendered: '10001' } }).expect(409);
@@ -362,6 +379,24 @@ describe('C4.3 POS terminal and cash-session HTTP E2E', () => {
     } });
     expect(stockAfterConcurrentSale.quantity.toFixed(6)).toBe('0.750000');
 
+    // Distinct idempotency keys must still serialize against the same final stock.
+    const lastStockQuotes: Array<{ id: string }> = [];
+    for (const suffixPart of ['A', 'B']) {
+      lastStockQuotes.push(bodyOf<{ id: string }>(await request(server())
+        .post(`/api/v1/organizations/${organizationId}/pricing/quotes`).set('Authorization', `Bearer ${token}`)
+        .set('Idempotency-Key', `c4-pos-last-stock-quote-${suffixPart}-${suffix}`)
+        .send({ productCode: 'MONARQUE_CONNECT', offerId: offer.id, quantity: '500', unitCode: 'G', targetCurrency: 'CDF', establishmentId }).expect(201)));
+    }
+    const lastStockResponses = await Promise.all(lastStockQuotes.map((quote, index) => request(server()).post(route)
+      .set('Authorization', `Bearer ${token}`).set('Idempotency-Key', `c4-pos-last-stock-sale-${index}-${suffix}`)
+      .send({ ...command, lines: [{ pricingQuoteId: quote.id, warehouseId: warehouse.id }], tender: { cashAccountId, amountTendered: '30000' } })));
+    expect(lastStockResponses.map((response) => response.status).sort()).toEqual([201, 409]);
+    await expect(prisma.posSale.count({ where: { organizationId } })).resolves.toBe(countsAfterSale.posSales + 2);
+    const stockAfterDistinctKeyRace = await prisma.inventoryBalance.findUniqueOrThrow({ where: {
+      organizationId_warehouseId_itemId: { organizationId, warehouseId: warehouse.id, itemId: item.id },
+    } });
+    expect(stockAfterDistinctKeyRace.quantity.toFixed(6)).toBe('0.250000');
+
     const oversizedQuote = bodyOf<{ id: string }>(await request(server()).post(`/api/v1/organizations/${organizationId}/pricing/quotes`)
       .set('Authorization', `Bearer ${token}`).set('Idempotency-Key', `c4-pos-stock-shortage-quote-${suffix}`)
       .send({ productCode: 'MONARQUE_CONNECT', offerId: offer.id, quantity: '1', unitCode: 'KG', targetCurrency: 'CDF', establishmentId }).expect(201));
@@ -382,7 +417,7 @@ describe('C4.3 POS terminal and cash-session HTTP E2E', () => {
     // A return after the original register closes must use a new authorized session.
     await request(server()).post(`/api/v1/organizations/${organizationId}/pos/sessions/${session.id}/close`)
       .set('Authorization', `Bearer ${token}`).set('Idempotency-Key', `c4-pos-close-before-refund-${suffix}`)
-      .send({ countedAmount: '11800', reasonCode: 'BALANCED' }).expect(200);
+      .send({ countedAmount: '35400', reasonCode: 'BALANCED' }).expect(200);
     const emptyRefundSession = bodyOf<{ id: string }>(await request(server()).post(`/api/v1/organizations/${organizationId}/pos/sessions`)
       .set('Authorization', `Bearer ${token}`).set('Idempotency-Key', `c4-pos-empty-refund-session-${suffix}`)
       .send({ productCode: 'MONARQUE_CONNECT', establishmentId, terminalId, cashAccountId, openingCount: '0' }).expect(201));
@@ -417,8 +452,8 @@ describe('C4.3 POS terminal and cash-session HTTP E2E', () => {
     const refundCash = await prisma.cashMovement.findUniqueOrThrow({ where: { id: refund.cashMovementId } });
     expect(refundCash).toMatchObject({ direction: 'OUT', cashSessionId: refundSession.id, sourceType: 'PAYMENT_RECORD', sourceId: refund.reversalPaymentRecordId });
     expect(refundCash.amount.toFixed(4)).toBe('5900.0000');
-    // Only the original sale is refunded; the concurrent sale still consumes 0.125 kg.
-    expect((await prisma.inventoryBalance.findUniqueOrThrow({ where: { organizationId_warehouseId_itemId: { organizationId, warehouseId: warehouse.id, itemId: item.id } } })).quantity.toFixed(6)).toBe('0.875000');
+    // Only the original sale is refunded; the surviving distinct-key race consumes 0.5 kg.
+    expect((await prisma.inventoryBalance.findUniqueOrThrow({ where: { organizationId_warehouseId_itemId: { organizationId, warehouseId: warehouse.id, itemId: item.id } } })).quantity.toFixed(6)).toBe('0.375000');
     expect(await prisma.posRefund.count({ where: { organizationId, posSaleId: sale.id } })).toBe(1);
     expect(await prisma.posRefundLine.count({ where: { organizationId, posRefundId: refund.id } })).toBe(1);
     expect(await prisma.auditEvent.count({ where: { organizationId, targetType: 'PosSale', targetId: sale.id, action: 'POS_SALE_REFUNDED' } })).toBe(1);
