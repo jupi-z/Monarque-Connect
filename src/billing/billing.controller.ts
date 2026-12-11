@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Headers, HttpCode, Param, Post, Put, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Headers, HttpCode, Param, Post, Put, RawBodyRequest, Req, UseGuards } from '@nestjs/common';
+import type { Request } from 'express';
 import { AuthGuard } from '../auth/auth.guard.js';
 import { CurrentPrincipal } from '../auth/auth.decorators.js';
 import type { AuthPrincipal } from '../auth/auth.types.js';
@@ -25,6 +26,9 @@ export class BillingController {
   @Post('checkout-orders') createCheckoutOrder(@CurrentPrincipal() principal: AuthPrincipal, @Param('organizationId') organizationId: string, @Headers('idempotency-key') key: string | undefined, @Body() input: CreateBillingCheckoutOrderDto): Promise<unknown> { return this.billing.createCheckoutOrder(principal, organizationId, input, key); }
   @Get('checkout-orders/:checkoutOrderId') getCheckoutOrder(@CurrentPrincipal() principal: AuthPrincipal, @Param('organizationId') organizationId: string, @Param('checkoutOrderId') checkoutOrderId: string): Promise<unknown> { return this.billing.getCheckoutOrder(principal, organizationId, checkoutOrderId); }
   @Post('checkout-orders/:checkoutOrderId/payment-attempts') createPaymentAttempt(@CurrentPrincipal() principal: AuthPrincipal, @Param('organizationId') organizationId: string, @Param('checkoutOrderId') checkoutOrderId: string, @Headers('idempotency-key') key: string | undefined, @Body() input: CreateBillingPaymentAttemptDto): Promise<unknown> { return this.billing.createPaymentAttempt(principal, organizationId, checkoutOrderId, input, key); }
+  @Get('checkout-orders/:checkoutOrderId/payment-attempts/:attemptId') getCheckoutPaymentAttempt(@CurrentPrincipal() principal: AuthPrincipal, @Param('organizationId') organizationId: string, @Param('checkoutOrderId') checkoutOrderId: string, @Param('attemptId') attemptId: string): Promise<unknown> { return this.billing.getCheckoutPaymentAttempt(principal, organizationId, checkoutOrderId, attemptId); }
+  @Post('invoices/:invoiceId/payment-attempts') createInvoicePaymentAttempt(@CurrentPrincipal() principal: AuthPrincipal, @Param('organizationId') organizationId: string, @Param('invoiceId') invoiceId: string, @Headers('idempotency-key') key: string | undefined, @Body() input: CreateBillingPaymentAttemptDto): Promise<unknown> { return this.billing.createInvoicePaymentAttempt(principal, organizationId, invoiceId, input, key); }
+  @Get('invoices/:invoiceId/payment-attempts/:attemptId') getInvoicePaymentAttempt(@CurrentPrincipal() principal: AuthPrincipal, @Param('organizationId') organizationId: string, @Param('invoiceId') invoiceId: string, @Param('attemptId') attemptId: string): Promise<unknown> { return this.billing.getInvoicePaymentAttempt(principal, organizationId, invoiceId, attemptId); }
   @Get('subscription') getSubscription(@CurrentPrincipal() principal: AuthPrincipal, @Param('organizationId') organizationId: string): Promise<unknown> { return this.lifecycle.getSubscription(principal, organizationId); }
   @Get('invoices') listInvoices(@CurrentPrincipal() principal: AuthPrincipal, @Param('organizationId') organizationId: string): Promise<unknown> { return this.lifecycle.listInvoices(principal, organizationId); }
   @Get('invoices/:invoiceId') getInvoice(@CurrentPrincipal() principal: AuthPrincipal, @Param('organizationId') organizationId: string, @Param('invoiceId') invoiceId: string): Promise<unknown> { return this.lifecycle.getInvoice(principal, organizationId, invoiceId); }
@@ -90,7 +94,21 @@ export class BillingProviderController {
 
   @Post(':provider/webhook')
   @HttpCode(202)
-  receiveWebhook(@Param('provider') provider: string, @Headers('x-provider-event-id') eventId: string | undefined, @Headers('x-provider-signature') signature: string | undefined, @Body() payload: Record<string, unknown>): Promise<unknown> {
+  receiveWebhook(@Param('provider') provider: string, @Headers('x-provider-event-id') eventId: string | undefined, @Headers('x-provider-signature') signature: string | undefined, @Body() payload: Record<string, unknown>, @Req() request: RawBodyRequest<Request>): Promise<unknown> {
+    if (provider === 'PAWAPAY_SANDBOX') {
+      if (!request.rawBody) throw new BadRequestException('Raw request body is unavailable for PawaPay signature verification');
+      const header = (name: string): string | undefined => {
+        const value = request.headers[name];
+        return Array.isArray(value) ? value.join(', ') : value;
+      };
+      return this.provider.receivePawaPayWebhook(request.rawBody, {
+        'content-digest': header('content-digest'),
+        'signature-input': header('signature-input'),
+        signature: header('signature'),
+        'signature-date': header('signature-date'),
+        'content-type': header('content-type'),
+      });
+    }
     return this.provider.receiveWebhook(provider, eventId ?? '', signature ?? '', payload);
   }
 }

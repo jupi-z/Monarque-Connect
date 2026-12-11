@@ -8,22 +8,35 @@ import { createRequestContext, currentEventContext, type EventContext } from '..
 import type { VerifiedBillingProviderEvent } from './billing-provider.port.js';
 import { addBillingPeriod } from './billing-period.js';
 import { assertCommercialBillingEnabled } from './billing-mode.js';
+import { PawaPaySandboxProvider, type PawaPayCallbackHeaders } from './pawapay-sandbox.provider.js';
 
 const LEGACY_PRODUCT_CODE = 'MONARQUE_CONNECT' as const;
 
 @Injectable()
 export class BillingProviderService {
-  constructor(private readonly prisma: PrismaService, private readonly outbox: PrismaOutboxWriter) {}
+  constructor(private readonly prisma: PrismaService, private readonly outbox: PrismaOutboxWriter, private readonly pawapay: PawaPaySandboxProvider) {}
 
   async receiveWebhook(provider: string, eventId: string, signature: string, payload: Record<string, unknown>): Promise<{ accepted: true; duplicate: boolean }> {
     assertCommercialBillingEnabled();
     if (provider !== 'TEST' || process.env.NODE_ENV !== 'test') throw new UnauthorizedException('Billing provider is not enabled');
     const event = this.verifyTestWebhook(eventId, signature, payload);
+    return this.processVerifiedEvent(provider, event, payload);
+  }
+
+  async receivePawaPayWebhook(rawBody: Buffer, headers: PawaPayCallbackHeaders): Promise<{ accepted: true; duplicate: boolean }> {
+    assertCommercialBillingEnabled();
+    const callbackUrl = process.env.PAWAPAY_CALLBACK_URL?.trim() ?? '';
+    const event = await this.pawapay.verifyWebhook({ callbackUrl, rawBody, headers });
+    if (!event) return { accepted: true, duplicate: false };
+    return this.processVerifiedEvent('PAWAPAY_SANDBOX', event, event);
+  }
+
+  private async processVerifiedEvent(provider: string, event: VerifiedBillingProviderEvent, payload: Record<string, unknown> | Buffer): Promise<{ accepted: true; duplicate: boolean }> {
     const context = currentEventContext() ?? createRequestContext();
 
     return this.prisma.$transaction(async (tx) => {
       const existing = await tx.billingProviderEventInbox.findUnique({ where: { provider_providerEventId: { provider, providerEventId: event.providerEventId } } });
-      const payloadHash = this.hashPayload(payload);
+      const payloadHash = Buffer.isBuffer(payload) ? createHash('sha256').update(payload).digest('hex') : this.hashPayload(payload);
       if (existing) {
         if (existing.payloadHash !== payloadHash) throw new ConflictException('Provider event id was already used with a different payload');
         return { accepted: true, duplicate: true };

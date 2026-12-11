@@ -1630,6 +1630,7 @@ model BillingPaymentAttempt {
   checkoutOrderId    String?                     @map("checkout_order_id") @db.Uuid
   invoiceId          String?                     @map("invoice_id") @db.Uuid
   idempotencyKey     String                      @map("idempotency_key") @db.VarChar(200)
+  requestFingerprint String?                       @map("request_fingerprint") @db.Char(64)
   provider           String                      @db.VarChar(64)
   providerPaymentId  String?                     @map("provider_payment_id") @db.VarChar(200)
   status             BillingPaymentAttemptStatus

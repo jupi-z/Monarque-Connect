@@ -1,4 +1,4 @@
-import { randomUUID, createHash } from 'node:crypto';
+import { randomUUID, createHash, createHmac } from 'node:crypto';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, type BillingPeriod } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service.js';
@@ -10,6 +10,7 @@ import { createRequestContext, currentEventContext } from '../events/event-conte
 import { calculateFairScaleQuote, type FairScaleBillingPeriod, type FairScalePlanCode, type FairScalePromotion } from './fairscale-pricing.js';
 import type { CreateBillingCheckoutOrderDto, CreateBillingPaymentAttemptDto, CreateBillingQuoteDto, EstimateBillingCapacityDto } from './billing.dto.js';
 import { assertCommercialBillingEnabled } from './billing-mode.js';
+import { PawaPaySandboxProvider } from './pawapay-sandbox.provider.js';
 
 const planCodes = new Set<FairScalePlanCode>(['CONNECT', 'OPERATIONS', 'BUSINESS', 'ENTERPRISE']);
 const LEGACY_PRODUCT_CODE = 'MONARQUE_CONNECT' as const;
@@ -27,6 +28,7 @@ export class BillingService {
     private readonly prisma: PrismaService,
     private readonly authorization: AuthorizationService,
     private readonly outbox: PrismaOutboxWriter,
+    private readonly pawapay: PawaPaySandboxProvider,
   ) {}
 
   async catalog(): Promise<unknown> {
@@ -136,31 +138,107 @@ export class BillingService {
     return this.serializeCheckoutOrder(order);
   }
 
+  async getCheckoutPaymentAttempt(principal: AuthPrincipal, organizationId: string, checkoutOrderId: string, attemptId: string): Promise<unknown> {
+    const context = await this.authorization.requireMembership(principal, organizationId);
+    this.authorization.assertPermission(context, 'billing:read');
+    const attempt = await this.prisma.billingPaymentAttempt.findFirst({ where: { id: attemptId, organizationId, checkoutOrderId } });
+    if (!attempt) throw new NotFoundException('Billing payment attempt not found');
+    return this.serializePaymentAttempt(attempt);
+  }
+
+  async getInvoicePaymentAttempt(principal: AuthPrincipal, organizationId: string, invoiceId: string, attemptId: string): Promise<unknown> {
+    const context = await this.authorization.requireMembership(principal, organizationId);
+    this.authorization.assertPermission(context, 'billing:read');
+    const attempt = await this.prisma.billingPaymentAttempt.findFirst({ where: { id: attemptId, organizationId, invoiceId } });
+    if (!attempt) throw new NotFoundException('Billing payment attempt not found');
+    return this.serializePaymentAttempt(attempt);
+  }
+
   async createPaymentAttempt(principal: AuthPrincipal, organizationId: string, checkoutOrderId: string, input: CreateBillingPaymentAttemptDto, rawIdempotencyKey?: string): Promise<unknown> {
     assertCommercialBillingEnabled();
     const context = await this.authorization.requireMembership(principal, organizationId);
     this.authorization.assertPermission(context, 'billing:write');
     const idempotencyKey = this.requireIdempotencyKey(rawIdempotencyKey);
     if (!input.provider) throw new BadRequestException('provider is required');
+    if (input.provider === 'PAWAPAY_SANDBOX' && (!input.phoneNumber || !input.networkProvider)) throw new BadRequestException('PawaPay requires a DRC phone number and mobile-money provider');
+    const requestFingerprint = this.paymentAttemptFingerprint(input);
     const eventContext = currentEventContext() ?? createRequestContext();
-    return this.prisma.$transaction(async (tx) => {
+    const attempt = await this.prisma.$transaction(async (tx) => {
       const order = await tx.billingCheckoutOrder.findFirst({ where: { id: checkoutOrderId, organizationId } });
       if (!order) throw new NotFoundException('Billing checkout order not found');
       await tx.$queryRaw(Prisma.sql`SELECT id FROM billing_checkout_orders WHERE id = ${checkoutOrderId}::uuid FOR UPDATE`);
-      if (!['CREATED', 'PAYMENT_PENDING'].includes(order.status) || order.expiresAt <= new Date()) throw new ConflictException('Checkout order is not payable');
+      const lockedOrder = await tx.billingCheckoutOrder.findUniqueOrThrow({ where: { id: order.id } });
       const existing = await tx.billingPaymentAttempt.findUnique({ where: { organizationId_idempotencyKey: { organizationId, idempotencyKey } } });
       if (existing) {
         if (existing.checkoutOrderId !== checkoutOrderId || existing.provider !== input.provider) throw new ConflictException('Idempotency-Key was already used with a different payment attempt');
-        return this.serializePaymentAttempt(existing);
+        if (existing.requestFingerprint && existing.requestFingerprint !== requestFingerprint) throw new ConflictException('Idempotency-Key was already used with different payer details');
+        return existing;
       }
-      if (input.provider !== 'TEST' || process.env.NODE_ENV !== 'test') throw new ConflictException('No verified billing payment provider is enabled');
+      const activeAttempt = await tx.billingPaymentAttempt.findFirst({ where: { checkoutOrderId, status: { in: ['CREATED', 'REQUIRES_ACTION', 'PROCESSING'] } }, select: { id: true } });
+      if (activeAttempt) throw new ConflictException('A payment attempt is already in progress for this checkout order');
+      if (!['CREATED', 'PAYMENT_PENDING'].includes(lockedOrder.status) || lockedOrder.expiresAt <= new Date()) throw new ConflictException('Checkout order is not payable');
+      if (input.provider !== 'TEST' && input.provider !== 'PAWAPAY_SANDBOX') throw new ConflictException('No verified billing payment provider is enabled');
+      if (input.provider === 'TEST' && process.env.NODE_ENV !== 'test') throw new ConflictException('Test billing provider is only available in tests');
+      if (input.provider === 'PAWAPAY_SANDBOX' && !this.pawapay.isConfigured()) throw new ConflictException('PawaPay sandbox is not configured');
       const attemptId = randomUUID();
-      const attempt = await tx.billingPaymentAttempt.create({ data: { id: attemptId, billingCustomerId: order.billingCustomerId, organizationId, checkoutOrderId: order.id, idempotencyKey, provider: input.provider, providerPaymentId: `test_${attemptId}`, status: 'REQUIRES_ACTION', amountMinor: order.amountMinor, currency: order.currency } });
-      await tx.billingCheckoutOrder.update({ where: { id: order.id }, data: { status: 'PAYMENT_PENDING' } });
-      await tx.auditEvent.create({ data: { id: randomUUID(), action: 'BILLING_PAYMENT_ATTEMPT_CREATED', actorUserId: principal.userId, organizationId, targetType: 'BillingPaymentAttempt', targetId: attempt.id, requestId: eventContext.requestId ?? null, correlationId: eventContext.correlationId, metadataJson: { checkoutOrderId: order.id, provider: input.provider, amountMinor: order.amountMinor.toString(), currency: order.currency.trim() } } });
-      await this.outbox.enqueue(tx, createDomainEvent({ eventType: 'billing.payment_attempt.created', eventVersion: 1, occurredAt: new Date().toISOString(), actor: { type: 'USER', id: principal.userId }, aggregate: { type: 'BillingPaymentAttempt', id: attempt.id }, organizationId, correlationId: eventContext.correlationId, ...(eventContext.requestId ? { requestId: eventContext.requestId } : {}), dataClassification: 'CONFIDENTIAL', purpose: 'fairscale-billing-payment', payload: { checkoutOrderId: order.id, provider: input.provider, amountMinor: order.amountMinor.toString(), currency: order.currency.trim() } }));
-      return this.serializePaymentAttempt(attempt);
+      const createdAttempt = await tx.billingPaymentAttempt.create({ data: { id: attemptId, billingCustomerId: lockedOrder.billingCustomerId, organizationId, checkoutOrderId: lockedOrder.id, idempotencyKey, requestFingerprint, provider: input.provider, providerPaymentId: input.provider === 'TEST' ? `test_${attemptId}` : attemptId, status: 'REQUIRES_ACTION', amountMinor: lockedOrder.amountMinor, currency: lockedOrder.currency } });
+      await tx.billingCheckoutOrder.update({ where: { id: lockedOrder.id }, data: { status: 'PAYMENT_PENDING' } });
+      await tx.auditEvent.create({ data: { id: randomUUID(), action: 'BILLING_PAYMENT_ATTEMPT_CREATED', actorUserId: principal.userId, organizationId, targetType: 'BillingPaymentAttempt', targetId: createdAttempt.id, requestId: eventContext.requestId ?? null, correlationId: eventContext.correlationId, metadataJson: { checkoutOrderId: lockedOrder.id, provider: input.provider, amountMinor: lockedOrder.amountMinor.toString(), currency: lockedOrder.currency.trim() } } });
+      await this.outbox.enqueue(tx, createDomainEvent({ eventType: 'billing.payment_attempt.created', eventVersion: 1, occurredAt: new Date().toISOString(), actor: { type: 'USER', id: principal.userId }, aggregate: { type: 'BillingPaymentAttempt', id: createdAttempt.id }, organizationId, correlationId: eventContext.correlationId, ...(eventContext.requestId ? { requestId: eventContext.requestId } : {}), dataClassification: 'CONFIDENTIAL', purpose: 'fairscale-billing-payment', payload: { checkoutOrderId: lockedOrder.id, provider: input.provider, amountMinor: lockedOrder.amountMinor.toString(), currency: lockedOrder.currency.trim() } }));
+      return createdAttempt;
     });
+    if (input.provider === 'PAWAPAY_SANDBOX' && ['REQUIRES_ACTION', 'PROCESSING'].includes(attempt.status)) {
+      const intent = await this.pawapay.createPaymentIntent({ paymentAttemptId: attempt.providerPaymentId ?? attempt.id, amountMinor: attempt.amountMinor, currency: attempt.currency.trim(), details: { phoneNumber: input.phoneNumber!, networkProvider: input.networkProvider! } });
+      await this.prisma.billingPaymentAttempt.updateMany({
+        where: { id: attempt.id, status: { in: ['REQUIRES_ACTION', 'PROCESSING'] } },
+        data: intent.status === 'FAILED' ? { status: 'FAILED', failureCode: 'PROVIDER_REJECTED' } : { status: 'PROCESSING' },
+      });
+      const updated = await this.prisma.billingPaymentAttempt.findUniqueOrThrow({ where: { id: attempt.id } });
+      return this.serializePaymentAttempt(updated);
+    }
+    return this.serializePaymentAttempt(attempt);
+  }
+
+  async createInvoicePaymentAttempt(principal: AuthPrincipal, organizationId: string, invoiceId: string, input: CreateBillingPaymentAttemptDto, rawIdempotencyKey?: string): Promise<unknown> {
+    assertCommercialBillingEnabled();
+    const context = await this.authorization.requireMembership(principal, organizationId);
+    this.authorization.assertPermission(context, 'billing:write');
+    const idempotencyKey = this.requireIdempotencyKey(rawIdempotencyKey);
+    if (input.provider === 'PAWAPAY_SANDBOX' && (!input.phoneNumber || !input.networkProvider)) throw new BadRequestException('PawaPay requires a DRC phone number and mobile-money provider');
+    if (input.provider !== 'PAWAPAY_SANDBOX') throw new ConflictException('Invoice payment currently requires PAWAPAY_SANDBOX');
+    if (!this.pawapay.isConfigured()) throw new ConflictException('PawaPay sandbox is not configured');
+    const requestFingerprint = this.paymentAttemptFingerprint(input);
+    const eventContext = currentEventContext() ?? createRequestContext();
+    const attempt = await this.prisma.$transaction(async (tx) => {
+      const invoice = await tx.billingInvoice.findFirst({ where: { id: invoiceId, organizationId } });
+      if (!invoice) throw new NotFoundException('Billing invoice not found');
+      await tx.$queryRaw(Prisma.sql`SELECT id FROM billing_invoices WHERE id = ${invoiceId}::uuid FOR UPDATE`);
+      const lockedInvoice = await tx.billingInvoice.findUniqueOrThrow({ where: { id: invoiceId } });
+      const existing = await tx.billingPaymentAttempt.findUnique({ where: { organizationId_idempotencyKey: { organizationId, idempotencyKey } } });
+      if (existing) {
+        if (existing.invoiceId !== invoiceId || existing.provider !== input.provider) throw new ConflictException('Idempotency-Key was already used with a different payment attempt');
+        if (existing.requestFingerprint && existing.requestFingerprint !== requestFingerprint) throw new ConflictException('Idempotency-Key was already used with different payer details');
+        return existing;
+      }
+      const activeAttempt = await tx.billingPaymentAttempt.findFirst({ where: { invoiceId, status: { in: ['CREATED', 'REQUIRES_ACTION', 'PROCESSING'] } }, select: { id: true } });
+      if (activeAttempt) throw new ConflictException('A payment attempt is already in progress for this invoice');
+      if (lockedInvoice.status !== 'OPEN' || lockedInvoice.amountPaidMinor !== 0n || lockedInvoice.totalMinor <= 0n) throw new ConflictException('Billing invoice is not payable through this payment flow');
+      const id = randomUUID();
+      const created = await tx.billingPaymentAttempt.create({ data: { id, billingCustomerId: lockedInvoice.billingCustomerId, organizationId, subscriptionTermId: lockedInvoice.subscriptionTermId, invoiceId, idempotencyKey, requestFingerprint, provider: input.provider, providerPaymentId: id, status: 'REQUIRES_ACTION', amountMinor: lockedInvoice.totalMinor - lockedInvoice.amountPaidMinor, currency: lockedInvoice.currency } });
+      await tx.auditEvent.create({ data: { id: randomUUID(), action: 'BILLING_PAYMENT_ATTEMPT_CREATED', actorUserId: principal.userId, organizationId, targetType: 'BillingPaymentAttempt', targetId: created.id, requestId: eventContext.requestId ?? null, correlationId: eventContext.correlationId, metadataJson: { invoiceId, provider: input.provider, amountMinor: created.amountMinor.toString(), currency: created.currency.trim() } } });
+      await this.outbox.enqueue(tx, createDomainEvent({ eventType: 'billing.payment_attempt.created', eventVersion: 1, occurredAt: new Date().toISOString(), actor: { type: 'USER', id: principal.userId }, aggregate: { type: 'BillingPaymentAttempt', id: created.id }, organizationId, correlationId: eventContext.correlationId, ...(eventContext.requestId ? { requestId: eventContext.requestId } : {}), dataClassification: 'CONFIDENTIAL', purpose: 'fairscale-billing-payment', payload: { invoiceId, provider: input.provider, amountMinor: created.amountMinor.toString(), currency: created.currency.trim(), renewal: true } }));
+      return created;
+    });
+    if (['REQUIRES_ACTION', 'PROCESSING'].includes(attempt.status)) {
+      const intent = await this.pawapay.createPaymentIntent({ paymentAttemptId: attempt.providerPaymentId ?? attempt.id, amountMinor: attempt.amountMinor, currency: attempt.currency.trim(), details: { phoneNumber: input.phoneNumber!, networkProvider: input.networkProvider! } });
+      await this.prisma.billingPaymentAttempt.updateMany({
+        where: { id: attempt.id, status: { in: ['REQUIRES_ACTION', 'PROCESSING'] } },
+        data: intent.status === 'FAILED' ? { status: 'FAILED', failureCode: 'PROVIDER_REJECTED' } : { status: 'PROCESSING' },
+      });
+      const updated = await this.prisma.billingPaymentAttempt.findUniqueOrThrow({ where: { id: attempt.id } });
+      return this.serializePaymentAttempt(updated);
+    }
+    return this.serializePaymentAttempt(attempt);
   }
 
   async capacity(principal: AuthPrincipal, organizationId: string): Promise<unknown> {
@@ -270,4 +348,14 @@ export class BillingService {
   }
 
   private hash(value: unknown): string { return createHash('sha256').update(JSON.stringify(value)).digest('hex'); }
+
+  private paymentAttemptFingerprint(input: CreateBillingPaymentAttemptDto): string {
+    const canonical = JSON.stringify({ provider: input.provider, phoneNumber: input.phoneNumber ?? null, networkProvider: input.networkProvider ?? null });
+    if (input.provider === 'PAWAPAY_SANDBOX') {
+      const secret = process.env.PAWAPAY_IDEMPOTENCY_HMAC_SECRET?.trim();
+      if (!secret || secret.length < 32) throw new ConflictException('PawaPay idempotency protection is not configured');
+      return createHmac('sha256', secret).update(canonical).digest('hex');
+    }
+    return createHash('sha256').update(canonical).digest('hex');
+  }
 }

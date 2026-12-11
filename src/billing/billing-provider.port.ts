@@ -1,6 +1,6 @@
 export interface BillingPaymentIntent {
   readonly providerPaymentId: string;
-  readonly status: 'REQUIRES_ACTION' | 'PROCESSING';
+  readonly status: 'REQUIRES_ACTION' | 'PROCESSING' | 'FAILED';
 }
 
 export interface VerifiedBillingProviderEvent {
@@ -14,6 +14,6 @@ export interface VerifiedBillingProviderEvent {
 
 export interface BillingPaymentProviderPort {
   readonly name: string;
-  createPaymentIntent(input: { paymentAttemptId: string; amountMinor: bigint; currency: string; }): Promise<BillingPaymentIntent>;
-  verifyWebhook(input: { eventId: string; signature: string; payload: Record<string, unknown>; }): VerifiedBillingProviderEvent;
+  createPaymentIntent(input: { paymentAttemptId: string; amountMinor: bigint; currency: string; details: Readonly<Record<string, string>> }): Promise<BillingPaymentIntent>;
+  verifyWebhook(input: { callbackUrl: string; rawBody: Buffer; headers: Readonly<Record<string, string | undefined>> }): Promise<VerifiedBillingProviderEvent | null>;
 }

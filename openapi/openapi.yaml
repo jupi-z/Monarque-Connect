@@ -4815,6 +4815,24 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "409": { $ref: "#/components/responses/Conflict" }
 
+  /organizations/{organizationId}/billing/checkout-orders/{checkoutOrderId}/payment-attempts/{attemptId}:
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - { name: checkoutOrderId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: attemptId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Platform]
+      operationId: getBillingCheckoutPaymentAttempt
+      responses:
+        "200":
+          description: Current tenant-scoped payment attempt status; no payer details are returned
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BillingPaymentAttempt" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   /organizations/{organizationId}/billing/subscription:
     parameters:
       - $ref: "#/components/parameters/OrganizationId"
@@ -4858,6 +4876,50 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/BillingInvoice" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /organizations/{organizationId}/billing/invoices/{invoiceId}/payment-attempts:
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - { name: invoiceId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Platform]
+      operationId: createBillingInvoicePaymentAttempt
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateBillingPaymentAttemptRequest" }
+      responses:
+        "201":
+          description: Customer-initiated subscription renewal payment attempt; not an automatic recurring charge
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BillingPaymentAttempt" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /organizations/{organizationId}/billing/invoices/{invoiceId}/payment-attempts/{attemptId}:
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - { name: invoiceId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: attemptId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Platform]
+      operationId: getBillingInvoicePaymentAttempt
+      responses:
+        "200":
+          description: Current tenant-scoped renewal payment attempt status
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BillingPaymentAttempt" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -4912,9 +4974,14 @@ paths:
       security: []
       tags: [Platform]
       operationId: receiveBillingProviderWebhook
+      description: TEST uses the test HMAC headers. PAWAPAY_SANDBOX requires signed callback headers (Content-Digest, Signature, Signature-Input, Signature-Date, Content-Type); the server verifies raw bytes and confirms the final status through PawaPay before applying billing state.
       parameters:
-        - { name: X-Provider-Signature, in: header, required: true, schema: { type: string, minLength: 1 } }
-        - { name: X-Provider-Event-Id, in: header, required: true, schema: { type: string, minLength: 1, maxLength: 200 } }
+        - { name: X-Provider-Signature, in: header, required: false, schema: { type: string, minLength: 1 } }
+        - { name: X-Provider-Event-Id, in: header, required: false, schema: { type: string, minLength: 1, maxLength: 200 } }
+        - { name: Content-Digest, in: header, required: false, schema: { type: string } }
+        - { name: Signature, in: header, required: false, schema: { type: string } }
+        - { name: Signature-Input, in: header, required: false, schema: { type: string } }
+        - { name: Signature-Date, in: header, required: false, schema: { type: string } }
       requestBody:
         required: true
         content:
@@ -8170,7 +8237,22 @@ components:
       additionalProperties: false
       required: [provider]
       properties:
-        provider: { type: string, minLength: 1, maxLength: 64 }
+        provider: { type: string, enum: [TEST, PAWAPAY_SANDBOX] }
+        phoneNumber:
+          type: string
+          pattern: '^243[0-9]{9}$'
+          description: Required for PAWAPAY_SANDBOX; DRC number in international format without a plus sign. Not persisted.
+        networkProvider:
+          type: string
+          pattern: '^[A-Z][A-Z0-9_]{2,63}$'
+          description: Required for PAWAPAY_SANDBOX; must be an operational COD deposit rail in the PawaPay account configuration.
+      allOf:
+        - if:
+            properties:
+              provider: { const: PAWAPAY_SANDBOX }
+            required: [provider]
+          then:
+            required: [phoneNumber, networkProvider]
     BillingPaymentAttempt:
       type: object
       additionalProperties: false
