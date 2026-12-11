@@ -48,11 +48,11 @@ describe('product-scoped persistence constraints', () => {
     await expect(prisma.subscription.count({ where: { organizationId } })).resolves.toBe(3);
   });
 
-  it('registers only shared Core modules for ZAMUREK until commercial capabilities are approved', async () => {
+  it('registers shared Core modules plus only approved CATALOG for ZAMUREK', async () => {
     const zamurekModules = await prisma.productModule.findMany({ where: { productCode: 'ZAMUREK', module: { pillar: { not: 'ZAMUREK' } } }, select: { module: { select: { code: true, isCore: true } } } });
 
     expect(zamurekModules.length).toBeGreaterThan(0);
-    expect(zamurekModules.every(({ module }) => module.isCore)).toBe(true);
+    expect(zamurekModules.filter(({ module }) => !module.isCore).map(({ module }) => module.code).sort()).toEqual(['CATALOG']);
     expect(zamurekModules.map(({ module }) => module.code)).toContain('AUTH');
     expect(zamurekModules.map(({ module }) => module.code)).not.toContain('CRM');
     expect(zamurekModules.map(({ module }) => module.code)).not.toContain('SALES');

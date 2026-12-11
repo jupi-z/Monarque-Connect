@@ -286,7 +286,10 @@ async function seedReferenceDataOnce(prisma: Prisma.TransactionClient): Promise<
         update: {},
         create: { productCode: 'MONARQUE_CONNECT', moduleCode: module.code },
       });
-      if (module.isCore) {
+      // ZAMUREK receives only the Core modules plus the catalog capability
+      // needed by its merchant storefront. Commercial modules remain product
+      // scoped and are not implicitly granted by this mapping.
+      if (module.isCore || module.code === 'CATALOG') {
         await prisma.productModule.upsert({
           where: { productCode_moduleCode: { productCode: 'ZAMUREK', moduleCode: module.code } },
           update: {},
