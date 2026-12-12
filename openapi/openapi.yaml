@@ -4289,8 +4289,30 @@ paths:
     get:
       tags: [Platform]
       operationId: platformListOrganizations
+      description: Lists a minimal organization directory for configured platform administrators. Search and cursor pagination are bounded; no contacts, legal names, addresses, or financial data are returned.
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: Case-insensitive search in organization name or handle; at least two characters when supplied.
+          schema: { type: string, minLength: 2, maxLength: 80 }
+        - name: after
+          in: query
+          required: false
+          schema: { type: string, format: uuid }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
       responses:
-        "200": { description: Platform organizations }
+        "200":
+          description: Minimal platform organization directory
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlatformOrganizationDirectory" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
 
   /platform/users:
     get:
@@ -6789,6 +6811,25 @@ components:
         records:
           type: array
           items: { $ref: "#/components/schemas/EconomicCostRecord" }
+        limit: { type: integer, minimum: 1, maximum: 100 }
+        nextCursor: { type: [string, 'null'], format: uuid }
+    PlatformOrganizationDirectory:
+      type: object
+      additionalProperties: false
+      required: [organizations, limit, nextCursor]
+      properties:
+        organizations:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name, handle, status, createdAt]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              handle: { type: string }
+              status: { type: string, enum: [ACTIVE, SUSPENDED, ARCHIVED] }
+              createdAt: { type: string, format: date-time }
         limit: { type: integer, minimum: 1, maximum: 100 }
         nextCursor: { type: [string, 'null'], format: uuid }
     EconomicCostSummary:
