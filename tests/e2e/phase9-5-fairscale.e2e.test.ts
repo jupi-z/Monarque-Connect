@@ -45,7 +45,7 @@ describe('Phase 9.5 FairScale HTTP flow', () => {
     const catalog = bodyOf<{ plans: Array<{ planCode: string; catalogVersion: number; billingPeriod: string; baseAmountMinor: number; welcomeAmountMinor: number; annualDiscountAmountMinor: number }>; addons: Array<{ code: string; catalogVersion: number; billingPeriod: string; amountMinor: number; capacityUnits: number }>; currency: string }>(await request(server).get('/api/v1/billing/catalog').expect(200));
     expect(catalog).toMatchObject({ currency: 'USD' });
     expect(catalog.plans).toHaveLength(8);
-    expect(catalog.addons).toHaveLength(6);
+    expect(catalog.addons).toHaveLength(2);
     expect(catalog.plans.map(({ planCode, catalogVersion, billingPeriod, baseAmountMinor, welcomeAmountMinor, annualDiscountAmountMinor }) => ({ planCode, catalogVersion, billingPeriod, baseAmountMinor, welcomeAmountMinor, annualDiscountAmountMinor }))).toEqual([
       { planCode: 'BUSINESS', catalogVersion: 2, billingPeriod: 'MONTHLY', baseAmountMinor: 5500, welcomeAmountMinor: 5500, annualDiscountAmountMinor: 0 },
       { planCode: 'BUSINESS', catalogVersion: 2, billingPeriod: 'YEARLY', baseAmountMinor: 66000, welcomeAmountMinor: 66000, annualDiscountAmountMinor: 0 },
@@ -59,11 +59,16 @@ describe('Phase 9.5 FairScale HTTP flow', () => {
     expect(catalog.addons).toEqual([
       { code: 'ESTABLISHMENT', catalogVersion: 2, billingPeriod: 'MONTHLY', currency: 'USD', amountMinor: 800, capacityUnits: 1 },
       { code: 'ESTABLISHMENT', catalogVersion: 2, billingPeriod: 'YEARLY', currency: 'USD', amountMinor: 9600, capacityUnits: 1 },
-      { code: 'ESTABLISHMENT', catalogVersion: 2, billingPeriod: 'MONTHLY', currency: 'USD', amountMinor: 800, capacityUnits: 1 },
-      { code: 'ESTABLISHMENT', catalogVersion: 2, billingPeriod: 'YEARLY', currency: 'USD', amountMinor: 9600, capacityUnits: 1 },
-      { code: 'ESTABLISHMENT', catalogVersion: 2, billingPeriod: 'MONTHLY', currency: 'USD', amountMinor: 800, capacityUnits: 1 },
-      { code: 'ESTABLISHMENT', catalogVersion: 2, billingPeriod: 'YEARLY', currency: 'USD', amountMinor: 9600, capacityUnits: 1 },
     ]);
+    const operationsMonthlyPrice = await prisma.priceVersion.findFirstOrThrow({ where: { productCode: 'MONARQUE_CONNECT', planCode: 'OPERATIONS', version: 2, billingPeriod: 'MONTHLY' }, include: { components: true } });
+    const operationsMonthlyAddon = operationsMonthlyPrice.components.find(({ code }) => code === 'ESTABLISHMENT');
+    expect(operationsMonthlyAddon).toBeDefined();
+    try {
+      await prisma.priceComponent.update({ where: { id: operationsMonthlyAddon!.id }, data: { amountMinor: operationsMonthlyAddon!.amountMinor + 1n } });
+      await request(server).get('/api/v1/billing/catalog').expect(409);
+    } finally {
+      await prisma.priceComponent.update({ where: { id: operationsMonthlyAddon!.id }, data: { amountMinor: operationsMonthlyAddon!.amountMinor } });
+    }
 
     const first = bodyOf<{ id: string; totalAmountMinor: number; discountAmountMinor: number; promotionCode: string | null; addonEstablishments: number; catalogVersion: number }>(await request(server).post(`/api/v1/organizations/${organizationId}/billing/quotes`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', 'phase95-business-monthly-5').send({ planCode: 'BUSINESS', billingPeriod: 'MONTHLY', activeEstablishmentCount: 5 }).expect(201));
     quoteId = first.id;
