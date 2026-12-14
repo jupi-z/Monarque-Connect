@@ -75,6 +75,14 @@ enum MembershipStatus {
   REVOKED
 }
 
+enum OwnerTransferStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  CANCELED
+  EXPIRED
+}
+
 enum ScopeMode {
   ALL_ESTABLISHMENTS
   SELECTED_ESTABLISHMENTS
@@ -277,6 +285,11 @@ enum AuditAction {
   ESTABLISHMENT_UPDATED
   MEMBERSHIP_CREATED
   MEMBERSHIP_UPDATED
+  OWNER_TRANSFER_REQUESTED
+  OWNER_TRANSFER_ACCEPTED
+  OWNER_TRANSFER_REJECTED
+  OWNER_TRANSFER_CANCELED
+  OWNER_TRANSFER_EXPIRED
   INVITATION_CREATED
   INVITATION_ACCEPTED
   SUBSCRIPTION_CREATED
@@ -1303,6 +1316,7 @@ model Organization {
   businessType                      BusinessType                          @relation(fields: [businessTypeCode], references: [code])
   establishments                    Establishment[]
   memberships                       Membership[]
+  ownerTransfers                    OwnerTransfer[]
   invitations                       Invitation[]
   auditEvents                       AuditEvent[]
   subscriptions                     Subscription[]
@@ -3088,11 +3102,37 @@ model Membership {
   organization   Organization                   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   user           User                           @relation(fields: [userId], references: [id], onDelete: Cascade)
   scopeLinks     MembershipEstablishmentScope[]
+  ownerTransfersInitiated OwnerTransfer[] @relation("OwnerTransferSource")
+  ownerTransfersReceived OwnerTransfer[] @relation("OwnerTransferTarget")
 
   @@unique([organizationId, userId])
   @@unique([id, organizationId])
   @@index([userId, status])
   @@map("memberships")
+}
+
+model OwnerTransfer {
+  id                  String             @id @db.Uuid
+  organizationId      String             @map("organization_id") @db.Uuid
+  sourceMembershipId  String             @map("source_membership_id") @db.Uuid
+  targetMembershipId  String             @map("target_membership_id") @db.Uuid
+  status              OwnerTransferStatus @default(PENDING)
+  reason              String             @db.VarChar(500)
+  expiresAt           DateTime           @map("expires_at") @db.Timestamptz(6)
+  acceptedAt          DateTime?          @map("accepted_at") @db.Timestamptz(6)
+  rejectedAt          DateTime?          @map("rejected_at") @db.Timestamptz(6)
+  canceledAt          DateTime?          @map("canceled_at") @db.Timestamptz(6)
+  createdAt           DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organization        Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  sourceMembership    Membership         @relation("OwnerTransferSource", fields: [sourceMembershipId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  targetMembership    Membership         @relation("OwnerTransferTarget", fields: [targetMembershipId, organizationId], references: [id, organizationId], onDelete: Cascade)
+
+  @@unique([id, organizationId])
+  @@index([organizationId, status, expiresAt])
+  @@index([sourceMembershipId, status])
+  @@index([targetMembershipId, status])
+  @@map("owner_transfer_requests")
 }
 
 model MembershipEstablishmentScope {

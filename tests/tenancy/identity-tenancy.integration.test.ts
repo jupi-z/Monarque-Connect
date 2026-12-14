@@ -54,7 +54,7 @@ describe('Identity and tenancy integration', () => {
 
   beforeEach(async () => {
     const pool = createTestPool();
-    await pool.query('TRUNCATE TABLE audit_events, membership_establishment_scopes, invitations, memberships, establishments, organizations, business_types, refresh_sessions, users, event_consumer_receipts, outbox_events RESTART IDENTITY CASCADE');
+    await pool.query('TRUNCATE TABLE audit_events, owner_transfer_requests, membership_establishment_scopes, invitations, memberships, establishments, organizations, business_types, refresh_sessions, users, event_consumer_receipts, outbox_events RESTART IDENTITY CASCADE');
     await pool.end();
     await prisma.businessType.create({ data: { code: 'COMMERCE_DISTRIBUTION', name: 'Commerce & distribution', sortOrder: 10 } });
     await seedReferenceData(prisma);
@@ -140,6 +140,107 @@ describe('Identity and tenancy integration', () => {
     expect(outcomes.filter((outcome) => outcome.status === 'fulfilled')).toHaveLength(0);
     expect(outcomes.filter((outcome) => outcome.status === 'rejected')).toHaveLength(2);
     await expect(prisma.membership.count({ where: { organizationId: created.id, role: 'OWNER', status: 'ACTIVE' } })).resolves.toBe(2);
+  });
+
+  it('transfers ownership only after the selected active recipient accepts, atomically and idempotently', async () => {
+    const owner = await auth.register({ email: 'transfer-owner@example.com', password: 'correct horse battery staple', firstName: 'Current', lastName: 'Owner' });
+    const recipient = await auth.register({ email: 'transfer-recipient@example.com', password: 'correct horse battery staple', firstName: 'New', lastName: 'Owner' });
+    const outsider = await auth.register({ email: 'transfer-outsider@example.com', password: 'correct horse battery staple', firstName: 'Other', lastName: 'Member' });
+    const ownerPrincipal = { userId: owner.id, sessionId: '00000000-0000-0000-0000-000000000041' };
+    const recipientPrincipal = { userId: recipient.id, sessionId: '00000000-0000-0000-0000-000000000042' };
+    const outsiderPrincipal = { userId: outsider.id, sessionId: '00000000-0000-0000-0000-000000000043' };
+    const organization = await organizations.create(ownerPrincipal, {
+      businessTypeCode: 'COMMERCE_DISTRIBUTION', name: 'Owner transfer tenant', handle: 'owner-transfer-tenant', defaultCurrency: 'CDF', establishmentName: 'Head office',
+    }) as { id: string; establishment: { id: string } };
+    await prisma.organizationEntitlement.create({ data: {
+      id: crypto.randomUUID(), organizationId: organization.id, productCode: 'MONARQUE_CONNECT', moduleCode: 'ESTABLISHMENTS',
+      effect: 'LIMIT_OVERRIDE', startsAt: new Date(Date.now() - 1_000), reason: 'C2 owner-transfer scope test fixture',
+      limitsJson: { MAX_ESTABLISHMENTS: '2' }, createdByActor: 'PLATFORM:test',
+    } });
+    const secondEstablishment = await organizations.createEstablishment(ownerPrincipal, organization.id, { code: 'BRANCH', name: 'Branch', type: 'BRANCH' }) as { id: string };
+    const recipientMembership = await prisma.membership.create({ data: {
+      id: crypto.randomUUID(), organizationId: organization.id, userId: recipient.id, role: 'ADMIN', scopeMode: 'SELECTED_ESTABLISHMENTS', status: 'ACTIVE',
+    } });
+    const outsiderMembership = await prisma.membership.create({ data: {
+      id: crypto.randomUUID(), organizationId: organization.id, userId: outsider.id, role: 'VIEWER', scopeMode: 'ALL_ESTABLISHMENTS', status: 'ACTIVE',
+    } });
+    await prisma.membershipEstablishmentScope.create({ data: { membershipId: recipientMembership.id, organizationId: organization.id, establishmentId: organization.establishment.id } });
+
+    const foreignOwner = await auth.register({ email: 'foreign-transfer-owner@example.com', password: 'correct horse battery staple', firstName: 'Foreign', lastName: 'Owner' });
+    const foreignOrganization = await organizations.create({ userId: foreignOwner.id, sessionId: '00000000-0000-0000-0000-000000000044' }, {
+      businessTypeCode: 'COMMERCE_DISTRIBUTION', name: 'Foreign owner transfer tenant', handle: 'foreign-owner-transfer-tenant', defaultCurrency: 'CDF', establishmentName: 'Foreign office',
+    }) as { id: string };
+    const foreignMembership = await prisma.membership.findUniqueOrThrow({ where: { organizationId_userId: { organizationId: foreignOrganization.id, userId: foreignOwner.id } } });
+    const crossTenantSource = await prisma.membership.findUniqueOrThrow({ where: { organizationId_userId: { organizationId: organization.id, userId: owner.id } } });
+    await expect(prisma.ownerTransfer.create({ data: {
+      id: crypto.randomUUID(), organizationId: organization.id, sourceMembershipId: crossTenantSource.id,
+      targetMembershipId: foreignMembership.id, reason: 'Cross-tenant database constraint proof', expiresAt: new Date(Date.now() + 60_000),
+    } })).rejects.toThrow();
+
+    const transfer = await organizations.createOwnerTransfer(ownerPrincipal, organization.id, { targetMembershipId: recipientMembership.id, reason: 'Planned governance handover' }) as { id: string; status: string };
+    expect(transfer.status).toBe('PENDING');
+    await expect(organizations.createOwnerTransfer(ownerPrincipal, organization.id, { targetMembershipId: recipientMembership.id, reason: 'Planned governance handover' })).resolves.toMatchObject({ id: transfer.id });
+    await expect(organizations.getOwnerTransfer(recipientPrincipal, organization.id)).resolves.toMatchObject({ transfer: { id: transfer.id, targetMembershipId: recipientMembership.id } });
+    await expect(organizations.getOwnerTransfer(outsiderPrincipal, organization.id)).rejects.toThrow();
+    await expect(organizations.acceptOwnerTransfer(outsiderPrincipal, organization.id, transfer.id)).rejects.toThrow();
+    await expect(organizations.acceptOwnerTransfer(recipientPrincipal, crypto.randomUUID(), transfer.id)).rejects.toThrow();
+
+    const acceptances = await Promise.all([
+      organizations.acceptOwnerTransfer(recipientPrincipal, organization.id, transfer.id),
+      organizations.acceptOwnerTransfer(recipientPrincipal, organization.id, transfer.id),
+    ]);
+    expect(acceptances).toEqual(expect.arrayContaining([
+      expect.objectContaining({ status: 'ACCEPTED', transferId: transfer.id }),
+      expect.objectContaining({ status: 'ACCEPTED', transferId: transfer.id }),
+    ]));
+    await expect(prisma.membership.findUniqueOrThrow({ where: { id: recipientMembership.id }, include: { scopeLinks: true } })).resolves.toMatchObject({ role: 'OWNER', status: 'ACTIVE', scopeMode: 'ALL_ESTABLISHMENTS', scopeLinks: [] });
+    await expect(prisma.membership.findUniqueOrThrow({ where: { organizationId_userId: { organizationId: organization.id, userId: owner.id } } })).resolves.toMatchObject({ role: 'ADMIN', status: 'ACTIVE' });
+    await expect(prisma.membershipEstablishmentScope.count({ where: { membershipId: recipientMembership.id } })).resolves.toBe(0);
+    await expect(prisma.ownerTransfer.findUniqueOrThrow({ where: { id: transfer.id } })).resolves.toMatchObject({ status: 'ACCEPTED' });
+    await expect(prisma.auditEvent.count({ where: { organizationId: organization.id, action: 'OWNER_TRANSFER_ACCEPTED' } })).resolves.toBe(1);
+    await expect(prisma.outboxEvent.count({ where: { organizationId: organization.id, eventType: 'membership.owner_transfer.accepted' } })).resolves.toBe(1);
+    await expect(prisma.membership.count({ where: { organizationId: organization.id, role: 'OWNER', status: 'ACTIVE' } })).resolves.toBe(1);
+    expect(secondEstablishment.id).not.toBe(organization.establishment.id);
+    expect(outsiderMembership.organizationId).toBe(organization.id);
+  });
+
+  it('supports recipient rejection, initiator cancellation, expiry, and one pending transfer under concurrency', async () => {
+    const ownerA = await auth.register({ email: 'transfer-owner-a@example.com', password: 'correct horse battery staple', firstName: 'Owner', lastName: 'A' });
+    const ownerB = await auth.register({ email: 'transfer-owner-b@example.com', password: 'correct horse battery staple', firstName: 'Owner', lastName: 'B' });
+    const recipientA = await auth.register({ email: 'transfer-recipient-a@example.com', password: 'correct horse battery staple', firstName: 'Recipient', lastName: 'A' });
+    const recipientB = await auth.register({ email: 'transfer-recipient-b@example.com', password: 'correct horse battery staple', firstName: 'Recipient', lastName: 'B' });
+    const principalA = { userId: ownerA.id, sessionId: '00000000-0000-0000-0000-000000000051' };
+    const principalB = { userId: ownerB.id, sessionId: '00000000-0000-0000-0000-000000000052' };
+    const principalRecipientA = { userId: recipientA.id, sessionId: '00000000-0000-0000-0000-000000000053' };
+    const principalRecipientB = { userId: recipientB.id, sessionId: '00000000-0000-0000-0000-000000000054' };
+    const organization = await organizations.create(principalA, {
+      businessTypeCode: 'COMMERCE_DISTRIBUTION', name: 'Owner transfer lifecycle', handle: 'owner-transfer-lifecycle', defaultCurrency: 'CDF', establishmentName: 'Head office',
+    }) as { id: string };
+    await prisma.membership.create({ data: { id: crypto.randomUUID(), organizationId: organization.id, userId: ownerB.id, role: 'OWNER', scopeMode: 'ALL_ESTABLISHMENTS', status: 'ACTIVE' } });
+    const memberA = await prisma.membership.create({ data: { id: crypto.randomUUID(), organizationId: organization.id, userId: recipientA.id, role: 'SALES', scopeMode: 'ALL_ESTABLISHMENTS', status: 'ACTIVE' } });
+    const memberB = await prisma.membership.create({ data: { id: crypto.randomUUID(), organizationId: organization.id, userId: recipientB.id, role: 'VIEWER', scopeMode: 'ALL_ESTABLISHMENTS', status: 'ACTIVE' } });
+
+    const simultaneous = await Promise.allSettled([
+      organizations.createOwnerTransfer(principalA, organization.id, { targetMembershipId: memberA.id, reason: 'Transfer path one' }),
+      organizations.createOwnerTransfer(principalB, organization.id, { targetMembershipId: memberB.id, reason: 'Transfer path two' }),
+    ]);
+    expect(simultaneous.filter((entry) => entry.status === 'fulfilled')).toHaveLength(1);
+    expect(simultaneous.filter((entry) => entry.status === 'rejected')).toHaveLength(1);
+    const pending = await prisma.ownerTransfer.findFirstOrThrow({ where: { organizationId: organization.id, status: 'PENDING' } });
+    const recipientPrincipal = pending.targetMembershipId === memberA.id ? principalRecipientA : principalRecipientB;
+    const initiatorPrincipal = pending.sourceMembershipId === (await prisma.membership.findUniqueOrThrow({ where: { organizationId_userId: { organizationId: organization.id, userId: ownerA.id } } })).id ? principalA : principalB;
+
+    await organizations.rejectOwnerTransfer(recipientPrincipal, organization.id, pending.id);
+    await expect(prisma.ownerTransfer.findUniqueOrThrow({ where: { id: pending.id } })).resolves.toMatchObject({ status: 'REJECTED' });
+    const canceled = await organizations.createOwnerTransfer(initiatorPrincipal, organization.id, { targetMembershipId: pending.targetMembershipId, reason: 'Canceled follow-up request' }) as { id: string };
+    await organizations.cancelOwnerTransfer(initiatorPrincipal, organization.id, canceled.id);
+    await expect(prisma.ownerTransfer.findUniqueOrThrow({ where: { id: canceled.id } })).resolves.toMatchObject({ status: 'CANCELED' });
+    const expiring = await organizations.createOwnerTransfer(initiatorPrincipal, organization.id, { targetMembershipId: pending.targetMembershipId, reason: 'Expiring follow-up request' }) as { id: string };
+    const expiredAt = new Date(Date.now() - 1_000);
+    await prisma.ownerTransfer.update({ where: { id: expiring.id }, data: { createdAt: new Date(expiredAt.getTime() - 60_000), expiresAt: expiredAt } });
+    await expect(organizations.acceptOwnerTransfer(recipientPrincipal, organization.id, expiring.id)).rejects.toThrow();
+    await expect(prisma.ownerTransfer.findUniqueOrThrow({ where: { id: expiring.id } })).resolves.toMatchObject({ status: 'EXPIRED' });
+    await expect(prisma.auditEvent.count({ where: { organizationId: organization.id, action: { in: ['OWNER_TRANSFER_REJECTED', 'OWNER_TRANSFER_CANCELED', 'OWNER_TRANSFER_EXPIRED'] } } })).resolves.toBe(3);
   });
 
   it('accepts a hashed, single-use invitation with a selected establishment scope', async () => {

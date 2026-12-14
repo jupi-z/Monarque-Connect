@@ -1,14 +1,14 @@
 # C2 — Inventaire des routes et contrôles d’accès
 
-**État : `IN_PROGRESS — CONTRAT RÉCONCILIÉ; MUTATIONS GÉNÉRIQUES OWNER BLOQUÉES; TRANSFERT EXPLICITE ET MANIFESTE DE POLICIES EN COURS`**
+**État : `IN_PROGRESS — CONTRAT RÉCONCILIÉ; OWNER GUARD LIVRÉ; WORKFLOW DE TRANSFERT OWNER EN REVUE; MANIFESTE DE POLICIES RESTANT`**
 **Audit initial du code :** `main@4f4d384765711aba24f7141d5827b080b52f2daa`
-**Base de cette mise à jour :** `main@894b828241a1652866e6bb53c07c4a65872687fb`
+**Base de cette mise à jour :** `main@05045dbdabd87c692936d59cef903ab29255b6c5`
 **Date de l’inspection :** 14 décembre 2026
 **Portée :** inventaire de préparation C2/A1; aucun changement d’autorisation n’est activé par ce document.
 
 ## 1. Résultat vérifiable
 
-L’audit initial a extrait **244 routes** NestJS des contrôleurs `src/**/**.controller.ts`; l’OpenAPI déclarait **254 opérations**. Après normalisation des paramètres (`:id` / `{id}`), il y avait **12 opérations sans route runtime** et **2 routes présentes dans le code mais absentes d’OpenAPI**. La PR de réconciliation C2 ajoute les deux opérations runtime manquantes au contrat et marque les douze opérations sans implémentation `x-runtime-status: not-implemented`, sans les présenter comme disponibles. Le contrat contient alors **256 opérations** : 244 correspondent aux routes détectées et 12 sont explicitement non implémentées.
+L’audit initial a extrait **244 routes** NestJS des contrôleurs `src/**/**.controller.ts`; l’OpenAPI déclarait **254 opérations**. La PR #331 ajoute les deux opérations runtime manquantes au contrat et marque les douze opérations sans route `x-runtime-status: not-implemented`. La PR de transfert OWNER ajoute cinq routes documentées et contrôlées par le serveur. Le total attendu après validation de cette PR est **249 routes runtime et 261 opérations documentées**, dont 12 explicitement non implémentées.
 
 Le contrôle `scripts/validate-route-contract.mjs`, lancé par `npm run openapi:validate`, compare désormais les méthodes et chemins des décorateurs NestJS avec OpenAPI. Il échoue si une route runtime manque au contrat, si une opération sans route n’est pas explicitement marquée non implémentée, ou si une opération runtime est marquée non implémentée. Cette extraction statique ne certifie pas à elle seule les politiques indirectes dans les services.
 
@@ -91,7 +91,7 @@ Ces constats ne préjugent pas du futur resolver composable : le lot A3 devra d�
 |---|---|---|
 | Résolu dans la PR de réconciliation | 12 opérations OpenAPI sans route et 2 routes runtime absentes du contrat. | Douze opérations sont explicitement marquées `x-runtime-status: not-implemented`; les deux opérations plateforme existantes sont décrites dans OpenAPI; `openapi:validate` compare maintenant routes et opérations. Les opérations réservées ne sont pas implémentées dans cette tranche. |
 | Bloquant avant A2 | Aucun mapping exhaustif et généré route → permission/service policy → produit → établissement → ownership de ressource. | Compléter le manifeste par contrôleur/opération après réconciliation OpenAPI; prouver qu’aucune route privée ne dépend uniquement du frontend ou d’un identifiant client. |
-| Durci dans la PR OWNER guard; transfert toujours bloquant avant A2 | `PATCH /organizations/{organizationId}/members/{membershipId}` ne peut plus modifier le rôle ou le statut d’un membre `OWNER`, même lorsqu’un autre OWNER actif existe. | Une commande explicite de transfert/continuité OWNER, avec action explicite du propriétaire sortant et du membre destinataire, reste à définir et livrer. Le verrouillage organisationnel protège la concurrence, mais ne remplace pas le consentement au transfert. |
+| OWNER guard livré par PR #332; workflow de transfert en revue | `PATCH /organizations/{organizationId}/members/{membershipId}` refuse les changements génériques de rôle/statut d’un OWNER, même si plusieurs owners existent. | Le flux dédié demande l’accord du propriétaire actif puis une acceptation authentifiée du membre destinataire; sa revue CI et ses tests PostgreSQL sont en cours. |
 | À suivre | Le curseur public Network est encodé en Base64 sans MAC. | La manipulation du curseur ne change pas le filtre `isPublic` ni l’ownership; elle permet de choisir la position de pagination. Ajouter une signature comme durcissement d’intégrité si le contrat le permet, sans présenter le curseur comme un contrôle d’accès. |
 | À suivre | Aucun runtime OIDC, principal BUYER complet, runtime AGENT ou fournisseur PSP live n’est prouvé par cet inventaire. | Laisser ces capacités `PLANNED`, `NOT_CONFIGURED` ou `EXTERNAL_PENDING`; les exclure des accès réellement livrés. |
 
@@ -101,9 +101,9 @@ La réconciliation route/contrat est couverte par une PR C2 dédiée. La modific
 
 Les prochaines PR doivent séparer :
 
-1. la réconciliation OpenAPI/runtime avec un test d’alignement reproductible (fusionnée dans `main@2ee5f2557aa8a6940a39ce02448f8bc3e341964b`);
-2. le refus des mutations génériques de rôle/statut OWNER avec test PostgreSQL concurrent (en cours dans la PR dédiée);
-3. la commande et les contrôles de continuité/transfert OWNER avec tests PostgreSQL concurrents;
+1. la réconciliation OpenAPI/runtime avec contrôle reproductible (PR #331 fusionnée dans `main@2ee5f2557aa8a6940a39ce02448f8bc3e341964b`, CI post-fusion #49348361584 verte);
+2. le refus des mutations génériques OWNER (PR #332 fusionnée dans `main@05045dbdabd87c692936d59cef903ab29255b6c5`, CI post-fusion #49352639203 verte);
+3. le workflow explicite de transfert OWNER avec persistance additive et tests PostgreSQL concurrents (PR dédiée en cours);
 4. le manifeste complet des politiques d’accès et la validation des routes publiques;
 5. le schéma additif des profils seulement après acceptation de ces preuves.
 

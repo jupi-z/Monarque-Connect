@@ -325,6 +325,92 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "409": { $ref: "#/components/responses/Conflict" }
 
+  /organizations/{organizationId}/owner-transfer:
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+    get:
+      tags: [Memberships]
+      operationId: getPendingOwnerTransfer
+      description: Returns a pending, unexpired transfer to an active owner or the intended recipient only; returns null when no unexpired transfer exists.
+      responses:
+        "200":
+          description: Pending transfer, or null inside the response envelope
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OwnerTransferLookup"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [Memberships]
+      operationId: requestOwnerTransfer
+      description: Requires the active OWNER membership. Creates one organization-scoped pending transfer; the named active non-owner member must accept it while authenticated.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateOwnerTransferRequest" }
+      responses:
+        "201":
+          description: Pending transfer created or idempotently returned
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OwnerTransfer" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /organizations/{organizationId}/owner-transfer/{transferId}/accept:
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - { name: transferId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Memberships]
+      operationId: acceptOwnerTransfer
+      description: Only the authenticated active membership selected as recipient can accept. Acceptance atomically promotes the recipient to OWNER with all-establishment scope and demotes the initiating owner to ADMIN.
+      responses:
+        "200":
+          description: Transfer accepted or idempotent replay
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OwnerTransferActionResult" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /organizations/{organizationId}/owner-transfer/{transferId}/reject:
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - { name: transferId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Memberships]
+      operationId: rejectOwnerTransfer
+      description: Only the authenticated active membership selected as recipient can reject the pending transfer.
+      responses:
+        "200": { description: Transfer rejected or idempotent replay, content: { application/json: { schema: { $ref: "#/components/schemas/OwnerTransferActionResult" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /organizations/{organizationId}/owner-transfer/{transferId}/cancel:
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - { name: transferId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Memberships]
+      operationId: cancelOwnerTransfer
+      description: Only the active initiating OWNER membership can cancel its pending transfer.
+      responses:
+        "200": { description: Transfer canceled or idempotent replay, content: { application/json: { schema: { $ref: "#/components/schemas/OwnerTransferActionResult" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
   /organizations/{organizationId}/invitations:
     parameters:
       - $ref: "#/components/parameters/OrganizationId"
@@ -6558,6 +6644,43 @@ components:
           type: array
           uniqueItems: true
           items: { type: string, format: uuid }
+    CreateOwnerTransferRequest:
+      type: object
+      additionalProperties: false
+      required: [targetMembershipId, reason]
+      properties:
+        targetMembershipId: { type: string, format: uuid }
+        reason: { type: string, minLength: 3, maxLength: 500 }
+    OwnerTransfer:
+      type: object
+      additionalProperties: false
+      required: [id, status, sourceMembershipId, targetMembershipId, reason, expiresAt, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [PENDING] }
+        sourceMembershipId: { type: string, format: uuid }
+        targetMembershipId: { type: string, format: uuid }
+        reason: { type: string }
+        expiresAt: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+    OwnerTransferLookup:
+      type: object
+      additionalProperties: false
+      required: [transfer]
+      properties:
+        transfer:
+          anyOf:
+            - $ref: "#/components/schemas/OwnerTransfer"
+            - type: "null"
+    OwnerTransferActionResult:
+      type: object
+      additionalProperties: false
+      required: [status, transferId]
+      properties:
+        status: { type: string, enum: [ACCEPTED, REJECTED, CANCELED] }
+        transferId: { type: string, format: uuid }
+        sourceMembershipId: { type: string, format: uuid }
+        targetMembershipId: { type: string, format: uuid }
     UpdateMembershipRequest:
       type: object
       additionalProperties: false
