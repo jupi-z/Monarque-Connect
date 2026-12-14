@@ -255,7 +255,14 @@ describe('Identity and tenancy integration', () => {
     const secondEstablishment = { id: crypto.randomUUID() };
     const invitation = await invitations.create({ userId: owner.id, sessionId: '00000000-0000-0000-0000-000000000003' }, created.id, { email: 'member@example.com', role: 'VIEWER', scopeMode: 'SELECTED_ESTABLISHMENTS', establishmentIds: [created.establishment.id] }) as { id: string; token: string };
     const acceptKey = crypto.randomUUID();
-    const accepted = await invitations.accept({ userId: invited.id, sessionId: '00000000-0000-0000-0000-000000000004' }, invitation.token, acceptKey) as { membershipId: string };
+    const invitedPrincipal = { userId: invited.id, sessionId: '00000000-0000-0000-0000-000000000004' };
+    const concurrentAcceptances = await Promise.all([
+      invitations.accept(invitedPrincipal, invitation.token, acceptKey) as Promise<{ membershipId: string }>,
+      invitations.accept(invitedPrincipal, invitation.token, acceptKey) as Promise<{ membershipId: string }>,
+    ]);
+    const accepted = concurrentAcceptances[0];
+    if (!accepted) throw new Error('Expected an invitation acceptance result');
+    expect(concurrentAcceptances.map(({ membershipId }) => membershipId)).toEqual([accepted.membershipId, accepted.membershipId]);
     expect(accepted.membershipId).toMatch(/^[0-9a-f-]{36}$/);
     await expect(invitations.accept({ userId: invited.id, sessionId: '00000000-0000-0000-0000-000000000004' }, invitation.token, acceptKey)).resolves.toMatchObject({ membershipId: accepted.membershipId });
     await expect(invitations.accept({ userId: invited.id, sessionId: '00000000-0000-0000-0000-000000000004' }, invitation.token, crypto.randomUUID())).rejects.toThrow();

@@ -50,6 +50,14 @@ export class InvitationService {
     const eventContext = currentEventContext() ?? createRequestContext();
     try {
       return await this.prisma.$transaction(async (tx) => {
+        // Serialize acceptance attempts before checking replay or capacity. Without
+        // the row lock, a concurrent retry can observe PENDING, wait on the
+        // organization quota lock, then fail capacity after the first request has
+        // already created the membership instead of returning its idempotent result.
+        const locked = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+          SELECT id FROM invitations WHERE token_hash = ${tokenHash} FOR UPDATE
+        `);
+        if (locked.length === 0) throw new NotFoundException('Invitation not found');
         const invitation = await tx.invitation.findUnique({ where: { tokenHash }, include: { scopeLinks: true } });
         if (!invitation) throw new NotFoundException('Invitation not found');
         const replay = await this.findCommand(tx, invitation.organizationId, principal.userId, key, payloadHash);

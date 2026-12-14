@@ -193,6 +193,12 @@ describe('Identity, tenancy and Phase 2 HTTP flows', () => {
     const outsiderLogin = await request(server).post('/api/v1/auth/login')
       .send({ identifier: bodyOf<{ email: string }>(outsiderRegistration).email, password: 'correct horse battery staple' }).expect(200);
     const outsiderToken = bodyOf<{ accessToken: string }>(outsiderLogin).accessToken;
+    const outsiderInvite = await request(server).post(`/api/v1/organizations/${transferOrganizationId}/invitations`)
+      .set('Authorization', `Bearer ${outsiderToken}`)
+      .send({ email: `owner-transfer-outsider-invite-${suffix}@example.com`, role: 'VIEWER', scopeMode: 'ALL_ESTABLISHMENTS' })
+      .expect(403);
+    expect(outsiderInvite.body).toHaveProperty('type');
+    expect(await prisma.invitation.count({ where: { organizationId: transferOrganizationId, normalizedEmail: `owner-transfer-outsider-invite-${suffix}@example.com` } })).toBe(0);
     await request(server).post(`${transferPath}/${transfer.id}/accept`).set('Authorization', `Bearer ${outsiderToken}`).expect(403);
     await request(server).post(`${transferPath}/${transfer.id}/accept`).set('Authorization', `Bearer ${transferOwnerToken}`).expect(404);
     const currentOwnerMembership = await prisma.membership.findFirstOrThrow({ where: { organizationId: transferOrganizationId, role: 'OWNER', status: 'ACTIVE' } });
