@@ -123,5 +123,5 @@ if (contractOnlyRoutes.size || runtimeOnlyRoutes.length) {
   throw new Error(lines.join('\n'));
 }
 
-console.log(`Route contract aligned: ${runtimeRoutes.size} runtime routes; ${documentedRoutes.size} documented operations; ${[...spec.paths].length} paths.`);
+console.log(`Route contract aligned: ${runtimeRoutes.size} runtime routes; ${documentedRoutes.size} documented operations; ${Object.keys(spec.paths).length} paths.`);
 console.log('Contract-only operations are explicitly marked x-runtime-status: not-implemented.');
