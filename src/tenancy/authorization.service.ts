@@ -30,6 +30,56 @@ export class AuthorizationService {
     };
   }
 
+  async requireMembershipInTransaction(
+    tx: Prisma.TransactionClient,
+    principal: AuthPrincipal,
+    organizationId: string,
+  ): Promise<AuthorizationContext> {
+    const candidate = await tx.membership.findUnique({
+      where: { organizationId_userId: { organizationId, userId: principal.userId } },
+      select: { id: true },
+    });
+    if (!candidate) {
+      this.logTestDenial({ branch: 'transaction-membership-missing' });
+      throw new ForbiddenException('Organization access denied');
+    }
+
+    const locked = await tx.$queryRaw<Array<{ id: string }>>(
+      Prisma.sql`SELECT id FROM "memberships" WHERE id = ${candidate.id}::uuid FOR UPDATE`,
+    );
+    if (locked.length !== 1) {
+      this.logTestDenial({ branch: 'transaction-membership-lock-missing' });
+      throw new ForbiddenException('Organization access denied');
+    }
+
+    const membership = await tx.membership.findUnique({
+      where: { id: candidate.id },
+      include: {
+        scopeLinks: { select: { establishmentId: true } },
+        user: { select: { status: true } },
+        organization: { select: { status: true } },
+      },
+    });
+    if (!membership || membership.status !== 'ACTIVE' || membership.user.status !== 'ACTIVE' || membership.organization.status !== 'ACTIVE') {
+      this.logTestDenial({
+        branch: 'transaction-membership-inactive', role: membership?.role ?? null,
+        membershipStatus: membership?.status ?? null, userStatus: membership?.user.status ?? null,
+        organizationStatus: membership?.organization.status ?? null,
+      });
+      throw new ForbiddenException('Organization access denied');
+    }
+
+    return {
+      userId: principal.userId,
+      sessionId: principal.sessionId,
+      organizationId,
+      membershipId: membership.id,
+      role: membership.role,
+      scopeMode: membership.scopeMode,
+      establishmentIds: membership.scopeLinks.map((scope) => scope.establishmentId),
+    };
+  }
+
   can(context: AuthorizationContext, permission: Permission): boolean {
     return rolePermissions[context.role].includes(permission);
   }
@@ -106,30 +156,11 @@ export class AuthorizationService {
     permission: Permission,
   ): Promise<ProductAuthorizationContext> {
     if (!isProductCode(productCode)) throw new BadRequestException('Product code is invalid');
-    const candidate = await tx.membership.findUnique({
-      where: { organizationId_userId: { organizationId, userId: principal.userId } },
-      select: { id: true },
-    });
-    if (!candidate) throw new ForbiddenException('Organization access denied');
-    const locked = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`SELECT id FROM "memberships" WHERE id = ${candidate.id}::uuid FOR UPDATE`);
-    if (locked.length !== 1) throw new ForbiddenException('Organization access denied');
-    const membership = await tx.membership.findUnique({
-      where: { id: candidate.id },
-      include: { scopeLinks: { select: { establishmentId: true } }, user: { select: { status: true } }, organization: { select: { status: true } } },
-    });
-    if (!membership || membership.status !== 'ACTIVE' || membership.user.status !== 'ACTIVE' || membership.organization.status !== 'ACTIVE') {
-      throw new ForbiddenException('Organization access denied');
-    }
+    const membershipContext = await this.requireMembershipInTransaction(tx, principal, organizationId);
     const context: StaffAuthorizationContext = {
-      userId: principal.userId,
-      sessionId: principal.sessionId,
-      organizationId,
-      membershipId: membership.id,
-      role: membership.role,
-      scopeMode: membership.scopeMode,
-      establishmentIds: membership.scopeLinks.map((scope) => scope.establishmentId),
+      ...membershipContext,
       actorType: 'STAFF',
-      authorizationProvenance: { kind: 'ACTIVE_TENANT_MEMBERSHIP', membershipId: membership.id },
+      authorizationProvenance: { kind: 'ACTIVE_TENANT_MEMBERSHIP', membershipId: membershipContext.membershipId },
     };
     this.assertPermission(context, permission);
     const projection = await this.entitlements.resolveForProduct(organizationId, productCode, new Date(), tx);
@@ -142,37 +173,7 @@ export class AuthorizationService {
   }
 
   async requireModuleInTransaction(tx: Prisma.TransactionClient, principal: AuthPrincipal, organizationId: string, moduleCode: string, permission: Permission): Promise<AuthorizationContext> {
-    const candidate = await tx.membership.findUnique({ where: { organizationId_userId: { organizationId, userId: principal.userId } }, select: { id: true } });
-    if (!candidate) {
-      this.logTestDenial({ branch: 'transaction-membership-missing' });
-      throw new ForbiddenException('Organization access denied');
-    }
-    const locked = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`SELECT id FROM "memberships" WHERE id = ${candidate.id}::uuid FOR UPDATE`);
-    if (locked.length !== 1) {
-      this.logTestDenial({ branch: 'transaction-membership-lock-missing' });
-      throw new ForbiddenException('Organization access denied');
-    }
-    const membership = await tx.membership.findUnique({
-      where: { id: candidate.id },
-      include: { scopeLinks: { select: { establishmentId: true } }, user: { select: { status: true } }, organization: { select: { status: true } } },
-    });
-    if (!membership || membership.status !== 'ACTIVE' || membership.user.status !== 'ACTIVE' || membership.organization.status !== 'ACTIVE') {
-      this.logTestDenial({
-        branch: 'transaction-membership-inactive', role: membership?.role ?? null,
-        membershipStatus: membership?.status ?? null, userStatus: membership?.user.status ?? null,
-        organizationStatus: membership?.organization.status ?? null,
-      });
-      throw new ForbiddenException('Organization access denied');
-    }
-    const context: AuthorizationContext = {
-      userId: principal.userId,
-      sessionId: principal.sessionId,
-      organizationId,
-      membershipId: membership.id,
-      role: membership.role,
-      scopeMode: membership.scopeMode,
-      establishmentIds: membership.scopeLinks.map((scope) => scope.establishmentId),
-    };
+    const context = await this.requireMembershipInTransaction(tx, principal, organizationId);
     this.assertPermission(context, permission);
     const projection = await this.entitlements.resolve(organizationId, new Date(), tx);
     const module = projection.modules.find((candidateModule) => candidateModule.code === moduleCode);
