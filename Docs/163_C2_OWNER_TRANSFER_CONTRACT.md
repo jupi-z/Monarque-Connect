@@ -16,7 +16,7 @@ Toutes les routes sont sous `/api/v1/organizations/{organizationId}` et nécessi
 | Opération | Autorisation vérifiée côté serveur | Résultat |
 |---|---|---|
 | `POST /owner-transfer` | Membership actif `OWNER`; destinataire membership actif non-OWNER du même tenant, autre utilisateur | Crée ou retourne la même demande en attente; une seule demande en attente par organisation; expiration à 7 jours |
-| `GET /owner-transfer` | `OWNER` actif ou compte destinataire | Demande en attente non expirée, sinon `null` |
+| `GET /owner-transfer` | `OWNER` actif ou compte destinataire | Enveloppe `{ transfer: ... }`; la propriété `transfer` vaut `null` si aucune demande en attente non expirée |
 | `POST /owner-transfer/{transferId}/accept` | Seul le compte du membership destinataire | Promotion/rétrogradation atomique, idempotente au rejeu du destinataire |
 | `POST /owner-transfer/{transferId}/reject` | Seul le compte destinataire | Refus durable et audité |
 | `POST /owner-transfer/{transferId}/cancel` | Seul le membership `OWNER` initiateur encore actif | Annulation durable et auditée |

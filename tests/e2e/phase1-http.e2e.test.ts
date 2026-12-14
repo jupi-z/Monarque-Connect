@@ -155,12 +155,12 @@ describe('Identity, tenancy and Phase 2 HTTP flows', () => {
     const transferPath = `/api/v1/organizations/${transferOrganizationId}/owner-transfer`;
 
     await request(server).get(transferPath).expect(401);
-    await request(server).get(transferPath).set('Authorization', `Bearer ${transferOwnerToken}`).expect(200).expect((response) => expect(response.body).toBeNull());
+    await request(server).get(transferPath).set('Authorization', `Bearer ${transferOwnerToken}`).expect(200).expect((response) => expect(bodyOf<{ transfer: unknown }>(response).transfer).toBeNull());
     const transferResponse = await request(server).post(transferPath).set('Authorization', `Bearer ${transferOwnerToken}`)
       .send({ targetMembershipId: recipientMembershipId, reason: 'Owner handover HTTP E2E' }).expect(201);
     const transfer = bodyOf<{ id: string; status: string; targetMembershipId: string }>(transferResponse);
     expect(transfer).toMatchObject({ status: 'PENDING', targetMembershipId: recipientMembershipId });
-    await request(server).get(transferPath).set('Authorization', `Bearer ${recipientToken}`).expect(200).expect((response) => expect(bodyOf<{ id: string }>(response).id).toBe(transfer.id));
+    await request(server).get(transferPath).set('Authorization', `Bearer ${recipientToken}`).expect(200).expect((response) => expect(bodyOf<{ transfer: { id: string } }>(response).transfer.id).toBe(transfer.id));
 
     const outsiderRegistration = await request(server).post('/api/v1/auth/register')
       .send({ email: `owner-transfer-outsider-${suffix}@example.com`, password: 'correct horse battery staple', firstName: 'Outside', lastName: 'User' }).expect(201);
@@ -175,7 +175,7 @@ describe('Identity, tenancy and Phase 2 HTTP flows', () => {
 
     await request(server).post(`${transferPath}/${transfer.id}/accept`).set('Authorization', `Bearer ${recipientToken}`).expect(200).expect((response) => expect(bodyOf<{ status: string }>(response).status).toBe('ACCEPTED'));
     await request(server).post(`${transferPath}/${transfer.id}/accept`).set('Authorization', `Bearer ${recipientToken}`).expect(200).expect((response) => expect(bodyOf<{ status: string }>(response).status).toBe('ACCEPTED'));
-    await request(server).get(transferPath).set('Authorization', `Bearer ${transferOwnerToken}`).expect(200).expect((response) => expect(response.body).toBeNull());
+    await request(server).get(transferPath).set('Authorization', `Bearer ${transferOwnerToken}`).expect(200).expect((response) => expect(bodyOf<{ transfer: unknown }>(response).transfer).toBeNull());
     const memberships = await request(server).get(`/api/v1/organizations/${transferOrganizationId}/members`).set('Authorization', `Bearer ${recipientToken}`).expect(200);
     const membershipRows = bodyOf<Array<{ id: string; role: string; user: { email: string } }>>(memberships);
     expect(membershipRows.find((member) => member.id === recipientMembershipId)?.role).toBe('OWNER');

@@ -334,13 +334,11 @@ paths:
       description: Returns a pending, unexpired transfer to an active owner or the intended recipient only; returns null when no unexpired transfer exists.
       responses:
         "200":
-          description: Pending transfer or null
+          description: Pending transfer, or null inside the response envelope
           content:
             application/json:
               schema:
-                anyOf:
-                  - $ref: "#/components/schemas/OwnerTransfer"
-                  - type: "null"
+                $ref: "#/components/schemas/OwnerTransferLookup"
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
     post:
@@ -6665,6 +6663,15 @@ components:
         reason: { type: string }
         expiresAt: { type: string, format: date-time }
         createdAt: { type: string, format: date-time }
+    OwnerTransferLookup:
+      type: object
+      additionalProperties: false
+      required: [transfer]
+      properties:
+        transfer:
+          anyOf:
+            - $ref: "#/components/schemas/OwnerTransfer"
+            - type: "null"
     OwnerTransferActionResult:
       type: object
       additionalProperties: false

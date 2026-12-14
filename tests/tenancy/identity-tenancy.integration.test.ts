@@ -180,7 +180,7 @@ describe('Identity and tenancy integration', () => {
     const transfer = await organizations.createOwnerTransfer(ownerPrincipal, organization.id, { targetMembershipId: recipientMembership.id, reason: 'Planned governance handover' }) as { id: string; status: string };
     expect(transfer.status).toBe('PENDING');
     await expect(organizations.createOwnerTransfer(ownerPrincipal, organization.id, { targetMembershipId: recipientMembership.id, reason: 'Planned governance handover' })).resolves.toMatchObject({ id: transfer.id });
-    await expect(organizations.getOwnerTransfer(recipientPrincipal, organization.id)).resolves.toMatchObject({ id: transfer.id, targetMembershipId: recipientMembership.id });
+    await expect(organizations.getOwnerTransfer(recipientPrincipal, organization.id)).resolves.toMatchObject({ transfer: { id: transfer.id, targetMembershipId: recipientMembership.id } });
     await expect(organizations.getOwnerTransfer(outsiderPrincipal, organization.id)).rejects.toThrow();
     await expect(organizations.acceptOwnerTransfer(outsiderPrincipal, organization.id, transfer.id)).rejects.toThrow();
     await expect(organizations.acceptOwnerTransfer(recipientPrincipal, crypto.randomUUID(), transfer.id)).rejects.toThrow();

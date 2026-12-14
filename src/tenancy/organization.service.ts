@@ -225,9 +225,9 @@ export class OrganizationService {
       where: { organizationId, status: 'PENDING', expiresAt: { gt: new Date() } },
       select: { id: true, status: true, sourceMembershipId: true, targetMembershipId: true, reason: true, expiresAt: true, createdAt: true, targetMembership: { select: { userId: true } } },
     });
-    if (!transfer) return null;
+    if (!transfer) return { transfer: null };
     if (actor.role !== 'OWNER' && transfer.targetMembership.userId !== principal.userId) throw new ForbiddenException('Owner transfer access denied');
-    return this.serializeOwnerTransfer(transfer);
+    return { transfer: this.serializeOwnerTransfer(transfer) };
   }
 
   async createOwnerTransfer(principal: AuthPrincipal, organizationId: string, input: CreateOwnerTransferDto): Promise<unknown> {
