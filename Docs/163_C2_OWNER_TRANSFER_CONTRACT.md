@@ -1,6 +1,9 @@
 # C2 — Contrat de transfert du propriétaire d’organisation
 
-**État :** `IN_REVIEW — CODE ET MIGRATION ADDITIFS; CI POSTGRESQL EN COURS`
+**État :** `IMPLEMENTED — PR #333 fusionnée; preuves CI PR et post-fusion réussies`
+**SHA PR :** `1d2053160fdcfb35ef34f628d5f0c50963d75063`
+**SHA de fusion / main :** `8c1ac67481a74c2d25a08a09061bbc341ec57a53`
+**Preuves CI :** PR run `49363181329` réussie sur le SHA PR; main run `49365855322` réussie sur le SHA de fusion.
 **Périmètre :** transfert du rôle `OWNER` entre deux memberships existants et actifs d’une même organisation.
 
 ## 1. Règle de gouvernance
