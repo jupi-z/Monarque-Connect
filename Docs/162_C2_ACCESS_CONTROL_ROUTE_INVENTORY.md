@@ -2,7 +2,7 @@
 
 **État : `IN_PROGRESS — CONTRAT RÉCONCILIÉ; OWNER GUARD ET TRANSFERT LIVRÉS; INVENTAIRE ROUTE/HANDLER AUTOMATISÉ; REVUE SÉMANTIQUE DES POLICIES RESTANTE`**
 **Audit initial du code :** `main@4f4d384765711aba24f7141d5827b080b52f2daa`
-**Base de cette mise à jour :** `main@67ac3b30838c92d055397617406e9efa0d550ed8`
+**Base de cette mise à jour :** `main@18fd26bfdc8189af8a769c872f6ab43960421168`
 **Date de l’inspection :** 14 décembre 2026
 **Portée :** inventaire de préparation C2/A1; aucun changement d’autorisation n’est activé par ce document.
 
@@ -119,3 +119,9 @@ Les prochaines PR doivent séparer :
 - `src/network/profile.controller.ts`, `profile.service.ts`, `discovery.service.ts`, `trust.service.ts`, `messaging-policy.service.ts`
 - `src/referentials/public-catalog.controller.ts` et `public-catalog.service.ts`
 - `openapi/openapi.yaml`
+
+## 7. Première preuve sémantique ajoutée après l’inventaire
+
+La suite HTTP E2E `tests/e2e/phase1-http.e2e.test.ts` renforce le cas de l’index des organisations et de leur création : une requête anonyme ne peut ni créer ni lister des organisations; un utilisateur authentifié ne peut pas fournir `ownerUserId`; la création valide rattache le rôle `OWNER` actif et la portée `ALL_ESTABLISHMENTS` au `User.id` du principal authentifié; un utilisateur extérieur ne voit aucune organisation dans l’index et reçoit `403` en consultant une organisation étrangère. Les assertions portent aussi sur l’absence de création après les requêtes anonymes et falsifiées.
+
+Cette preuve couvre ces scénarios précis dans l’E2E HTTP exécuté par CI. Elle ne clôt pas la revue sémantique des 249 routes ni les tests d’isolation des autres domaines; l’état C2 demeure `IN_PROGRESS`.

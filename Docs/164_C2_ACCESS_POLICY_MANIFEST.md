@@ -5,6 +5,8 @@
 **Artefact généré :** `Docs/164_C2_ACCESS_POLICY_MANIFEST.json`
 **Base auditée :** `main@67ac3b30838c92d055397617406e9efa0d550ed8`
 
+**Complément de preuve en cours :** une tranche E2E HTTP dédiée aux organisations est ajoutée dans `tests/e2e/phase1-http.e2e.test.ts` sur une branche basée sur `main@18fd26bfdc8189af8a769c872f6ab43960421168`. Elle vérifie l’accès anonyme refusé, l’index vide pour un utilisateur sans membership, l’impossibilité de choisir le propriétaire depuis le DTO et l’attribution du membership OWNER au principal authentifié. La preuve reste `NOT_RUN` jusqu’au résultat CI du SHA de PR; elle ne reclassifie pas les autres routes.
+
 ## Objet
 
 Ce manifeste est un index auditable des routes HTTP découvertes dans les contrôleurs NestJS. Il relie une route à son `operationId` OpenAPI, au fichier/classe/handler, aux gardes Nest locales, à la présence d’un paramètre `CurrentPrincipal`, aux délégations vers les services injectés et aux appels d’autorisation directement traçables dans ces services.
