@@ -80,6 +80,13 @@ export class AuthService {
     const tokenHash = this.hashOpaqueToken(input.refreshToken);
     const context = this.context();
     const result = await this.prisma.$transaction(async (tx) => {
+      // Serialize uses of a refresh token before checking its state. Otherwise
+      // concurrent requests can both read the same active row and each mint a
+      // replacement before either update becomes visible to the other.
+      const locked = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+        SELECT id FROM refresh_sessions WHERE token_hash = ${tokenHash} FOR UPDATE
+      `);
+      if (locked.length === 0) throw new UnauthorizedException('Invalid refresh token');
       const session = await tx.refreshSession.findUnique({ where: { tokenHash }, include: { user: true } });
       if (!session) throw new UnauthorizedException('Invalid refresh token');
       const now = new Date();

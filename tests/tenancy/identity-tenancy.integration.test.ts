@@ -99,6 +99,26 @@ describe('Identity and tenancy integration', () => {
     await expect(prisma.auditEvent.count({ where: { actorUserId: ownerId, action: 'SESSION_REPLAY_REVOKED' } })).resolves.toBe(1);
   });
 
+  it('serializes concurrent reuse of the same refresh token and revokes its family', async () => {
+    const registered = await auth.register({ email: 'refresh-race@example.com', password: 'correct horse battery staple', firstName: 'Refresh', lastName: 'Race' });
+    ownerId = registered.id;
+    const tokens = await auth.login({ identifier: 'refresh-race@example.com', password: 'correct horse battery staple' });
+
+    const attempts = await Promise.allSettled([
+      auth.refresh({ refreshToken: tokens.refreshToken }),
+      auth.refresh({ refreshToken: tokens.refreshToken }),
+    ]);
+    expect(attempts.filter((attempt) => attempt.status === 'fulfilled')).toHaveLength(1);
+    expect(attempts.filter((attempt) => attempt.status === 'rejected')).toHaveLength(1);
+
+    const sessions = await prisma.refreshSession.findMany({ where: { userId: ownerId }, orderBy: { createdAt: 'asc' } });
+    expect(sessions).toHaveLength(2);
+    expect(sessions.every(({ revokedAt }) => revokedAt instanceof Date)).toBe(true);
+    expect(sessions.filter(({ replacedById }) => replacedById !== null)).toHaveLength(1);
+    await expect(prisma.auditEvent.count({ where: { actorUserId: ownerId, action: 'SESSION_REFRESHED' } })).resolves.toBe(1);
+    await expect(prisma.auditEvent.count({ where: { actorUserId: ownerId, action: 'SESSION_REPLAY_REVOKED' } })).resolves.toBe(1);
+  });
+
   it('creates the primary establishment atomically and denies another tenant', async () => {
     const owner = await auth.register({ email: 'owner2@example.com', password: 'correct horse battery staple', firstName: 'Owner', lastName: 'Two' });
     const second = await auth.register({ email: 'other@example.com', password: 'correct horse battery staple', firstName: 'Other', lastName: 'User' });
