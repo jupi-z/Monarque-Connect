@@ -174,21 +174,33 @@ export class OrganizationService {
   async updateMember(principal: AuthPrincipal, organizationId: string, membershipId: string, input: UpdateMembershipDto): Promise<unknown> {
     const actor = await this.authorization.requireMembership(principal, organizationId);
     this.authorization.assertPermission(actor, 'memberships:write');
-    const target = await this.prisma.membership.findFirst({ where: { id: membershipId, organizationId }, include: { scopeLinks: { select: { establishmentId: true } } } });
-    if (!target) throw new NotFoundException();
-    const nextRole = input.role ?? target.role;
-    const nextStatus = input.status ?? target.status;
-    const nextScopeMode = input.scopeMode ?? target.scopeMode;
-    if (target.role === 'OWNER' && (nextRole !== 'OWNER' || nextStatus !== 'ACTIVE')) {
-      const ownerCount = await this.prisma.membership.count({ where: { organizationId, role: 'OWNER', status: 'ACTIVE' } });
-      if (ownerCount <= 1) throw new ConflictException('The last active owner cannot be removed');
-    }
-    const establishmentIds = nextScopeMode === 'SELECTED_ESTABLISHMENTS'
-      ? Array.from(new Set(input.establishmentIds ?? target.scopeLinks.map((scope) => scope.establishmentId)))
-      : [];
-    if (nextScopeMode === 'SELECTED_ESTABLISHMENTS' && establishmentIds.length === 0) throw new ConflictException('Selected scope requires at least one establishment');
     const eventContext = currentEventContext() ?? createRequestContext();
     return this.prisma.$transaction(async (tx) => {
+      const lockedOrganization = await tx.$queryRaw<Array<{ id: string }>>(
+        Prisma.sql`SELECT id FROM "organizations" WHERE id = ${organizationId}::uuid FOR UPDATE`,
+      );
+      if (lockedOrganization.length !== 1) throw new NotFoundException();
+
+      const currentActor = await this.authorization.requireMembershipInTransaction(tx, principal, organizationId);
+      this.authorization.assertPermission(currentActor, 'memberships:write');
+
+      const target = await tx.membership.findFirst({
+        where: { id: membershipId, organizationId },
+        include: { scopeLinks: { select: { establishmentId: true } } },
+      });
+      if (!target) throw new NotFoundException();
+
+      const nextRole = input.role ?? target.role;
+      const nextStatus = input.status ?? target.status;
+      const nextScopeMode = input.scopeMode ?? target.scopeMode;
+      if (target.role === 'OWNER' && (nextRole !== 'OWNER' || nextStatus !== 'ACTIVE')) {
+        const ownerCount = await tx.membership.count({ where: { organizationId, role: 'OWNER', status: 'ACTIVE' } });
+        if (ownerCount <= 1) throw new ConflictException('The last active owner cannot be removed');
+      }
+      const establishmentIds = nextScopeMode === 'SELECTED_ESTABLISHMENTS'
+        ? Array.from(new Set(input.establishmentIds ?? target.scopeLinks.map((scope) => scope.establishmentId)))
+        : [];
+      if (nextScopeMode === 'SELECTED_ESTABLISHMENTS' && establishmentIds.length === 0) throw new ConflictException('Selected scope requires at least one establishment');
       if (establishmentIds.length > 0) {
         const count = await tx.establishment.count({ where: { organizationId, status: 'ACTIVE', id: { in: establishmentIds } } });
         if (count !== establishmentIds.length) throw new ForbiddenException('Establishment scope is invalid');

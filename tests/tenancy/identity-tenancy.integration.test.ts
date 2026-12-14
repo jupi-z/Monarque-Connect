@@ -119,6 +119,29 @@ describe('Identity and tenancy integration', () => {
     await expect(prisma.establishment.count({ where: { organizationId: created.id, isPrimary: true } })).resolves.toBe(1);
   });
 
+  it('preserves one active owner when two owners concurrently attempt to demote each other', async () => {
+    const ownerA = await auth.register({ email: 'owner-a-concurrency@example.com', password: 'correct horse battery staple', firstName: 'Owner', lastName: 'A' });
+    const ownerB = await auth.register({ email: 'owner-b-concurrency@example.com', password: 'correct horse battery staple', firstName: 'Owner', lastName: 'B' });
+    const sessionA = '00000000-0000-0000-0000-000000000031';
+    const sessionB = '00000000-0000-0000-0000-000000000032';
+    const created = await organizations.create({ userId: ownerA.id, sessionId: sessionA }, {
+      businessTypeCode: 'COMMERCE_DISTRIBUTION', name: 'Owner concurrency tenant', handle: 'owner-concurrency-tenant', defaultCurrency: 'EUR', establishmentName: 'Head office',
+    }) as { id: string };
+    const membershipA = await prisma.membership.findUniqueOrThrow({ where: { organizationId_userId: { organizationId: created.id, userId: ownerA.id } } });
+    const membershipB = await prisma.membership.create({ data: {
+      id: crypto.randomUUID(), organizationId: created.id, userId: ownerB.id, role: 'OWNER', scopeMode: 'ALL_ESTABLISHMENTS', status: 'ACTIVE',
+    } });
+
+    const outcomes = await Promise.allSettled([
+      organizations.updateMember({ userId: ownerA.id, sessionId: sessionA }, created.id, membershipB.id, { role: 'SALES' }),
+      organizations.updateMember({ userId: ownerB.id, sessionId: sessionB }, created.id, membershipA.id, { role: 'SALES' }),
+    ]);
+
+    expect(outcomes.filter((outcome) => outcome.status === 'fulfilled')).toHaveLength(1);
+    expect(outcomes.filter((outcome) => outcome.status === 'rejected')).toHaveLength(1);
+    await expect(prisma.membership.count({ where: { organizationId: created.id, role: 'OWNER', status: 'ACTIVE' } })).resolves.toBe(1);
+  });
+
   it('accepts a hashed, single-use invitation with a selected establishment scope', async () => {
     const owner = await auth.register({ email: 'owner3@example.com', password: 'correct horse battery staple', firstName: 'Owner', lastName: 'Three' });
     const invited = await auth.register({ email: 'member@example.com', password: 'correct horse battery staple', firstName: 'Member', lastName: 'User' });
