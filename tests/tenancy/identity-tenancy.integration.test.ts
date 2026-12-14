@@ -211,7 +211,7 @@ describe('Identity and tenancy integration', () => {
     const organization = await organizations.create(principalA, {
       businessTypeCode: 'COMMERCE_DISTRIBUTION', name: 'Owner transfer lifecycle', handle: 'owner-transfer-lifecycle', defaultCurrency: 'CDF', establishmentName: 'Head office',
     }) as { id: string };
-    const membershipB = await prisma.membership.create({ data: { id: crypto.randomUUID(), organizationId: organization.id, userId: ownerB.id, role: 'OWNER', scopeMode: 'ALL_ESTABLISHMENTS', status: 'ACTIVE' } });
+    await prisma.membership.create({ data: { id: crypto.randomUUID(), organizationId: organization.id, userId: ownerB.id, role: 'OWNER', scopeMode: 'ALL_ESTABLISHMENTS', status: 'ACTIVE' } });
     const memberA = await prisma.membership.create({ data: { id: crypto.randomUUID(), organizationId: organization.id, userId: recipientA.id, role: 'SALES', scopeMode: 'ALL_ESTABLISHMENTS', status: 'ACTIVE' } });
     const memberB = await prisma.membership.create({ data: { id: crypto.randomUUID(), organizationId: organization.id, userId: recipientB.id, role: 'VIEWER', scopeMode: 'ALL_ESTABLISHMENTS', status: 'ACTIVE' } });
 

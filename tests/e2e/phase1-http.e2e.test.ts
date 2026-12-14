@@ -160,7 +160,7 @@ describe('Identity, tenancy and Phase 2 HTTP flows', () => {
       .send({ targetMembershipId: recipientMembershipId, reason: 'Owner handover HTTP E2E' }).expect(201);
     const transfer = bodyOf<{ id: string; status: string; targetMembershipId: string }>(transferResponse);
     expect(transfer).toMatchObject({ status: 'PENDING', targetMembershipId: recipientMembershipId });
-    await request(server).get(transferPath).set('Authorization', `Bearer ${recipientToken}`).expect(200).expect((response) => expect(response.body.id).toBe(transfer.id));
+    await request(server).get(transferPath).set('Authorization', `Bearer ${recipientToken}`).expect(200).expect((response) => expect(bodyOf<{ id: string }>(response).id).toBe(transfer.id));
 
     const outsiderRegistration = await request(server).post('/api/v1/auth/register')
       .send({ email: `owner-transfer-outsider-${suffix}@example.com`, password: 'correct horse battery staple', firstName: 'Outside', lastName: 'User' }).expect(201);
@@ -173,12 +173,13 @@ describe('Identity, tenancy and Phase 2 HTTP flows', () => {
     await request(server).patch(`/api/v1/organizations/${transferOrganizationId}/members/${currentOwnerMembership.id}`)
       .set('Authorization', `Bearer ${transferOwnerToken}`).send({ role: 'ADMIN' }).expect(409);
 
-    await request(server).post(`${transferPath}/${transfer.id}/accept`).set('Authorization', `Bearer ${recipientToken}`).expect(200).expect((response) => expect(response.body.status).toBe('ACCEPTED'));
-    await request(server).post(`${transferPath}/${transfer.id}/accept`).set('Authorization', `Bearer ${recipientToken}`).expect(200).expect((response) => expect(response.body.status).toBe('ACCEPTED'));
+    await request(server).post(`${transferPath}/${transfer.id}/accept`).set('Authorization', `Bearer ${recipientToken}`).expect(200).expect((response) => expect(bodyOf<{ status: string }>(response).status).toBe('ACCEPTED'));
+    await request(server).post(`${transferPath}/${transfer.id}/accept`).set('Authorization', `Bearer ${recipientToken}`).expect(200).expect((response) => expect(bodyOf<{ status: string }>(response).status).toBe('ACCEPTED'));
     await request(server).get(transferPath).set('Authorization', `Bearer ${transferOwnerToken}`).expect(200).expect((response) => expect(response.body).toBeNull());
     const memberships = await request(server).get(`/api/v1/organizations/${transferOrganizationId}/members`).set('Authorization', `Bearer ${recipientToken}`).expect(200);
-    expect(memberships.body.find((member: { id: string }) => member.id === recipientMembershipId).role).toBe('OWNER');
-    expect(memberships.body.find((member: { role: string; user: { email: string } }) => member.user.email === recipientEmail).role).toBe('OWNER');
+    const membershipRows = bodyOf<Array<{ id: string; role: string; user: { email: string } }>>(memberships);
+    expect(membershipRows.find((member) => member.id === recipientMembershipId)?.role).toBe('OWNER');
+    expect(membershipRows.find((member) => member.user.email === recipientEmail)?.role).toBe('OWNER');
   });
 
   it('rate-limits repeated failed login attempts without revealing account existence', async () => {
