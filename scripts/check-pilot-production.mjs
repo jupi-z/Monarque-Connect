@@ -39,10 +39,10 @@ for (const [planCode, amount] of expectedMonthly) {
   assert.equal(annual.annualDiscountAmountMinor, 0, `annual ${planCode} must not advertise a discount`);
 }
 
-assert.equal(catalog.addons.length, 6, 'only v2 establishment add-ons should be returned');
-assert.ok(catalog.addons.every((addon) => addon.catalogVersion === 2), 'historical add-on prices must not appear in the active catalog');
-assert.ok(catalog.addons.every((addon) => addon.code === 'ESTABLISHMENT' && addon.capacityUnits === 1), 'only one-establishment add-ons should be returned');
-assert.ok(catalog.addons.every((addon) => addon.amountMinor === (addon.billingPeriod === 'MONTHLY' ? 800 : 9600)), 'establishment add-on must be USD 8/month or USD 96/year');
+assert.deepEqual(catalog.addons, [
+  { code: 'ESTABLISHMENT', catalogVersion: 2, billingPeriod: 'MONTHLY', currency: 'USD', amountMinor: 800, capacityUnits: 1 },
+  { code: 'ESTABLISHMENT', catalogVersion: 2, billingPeriod: 'YEARLY', currency: 'USD', amountMinor: 9600, capacityUnits: 1 },
+], 'the active catalog must expose exactly one v2 establishment add-on per billing period');
 
 const protectedResponse = await get('/api/v1/organizations');
 assert.equal(protectedResponse.status, 401, 'organization API must reject unauthenticated access');
