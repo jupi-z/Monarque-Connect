@@ -54,7 +54,8 @@ function joinPaths(controllerPath, methodPath) {
 }
 
 async function filesUnder(directory, predicate) {
-  const entries = await fs.readdir(directory, { withFileTypes: true });
+  const entries = (await fs.readdir(directory, { withFileTypes: true }))
+    .sort((left, right) => left.name < right.name ? -1 : left.name > right.name ? 1 : 0);
   const files = [];
   for (const entry of entries) {
     const entryPath = path.join(directory, entry.name);
@@ -348,6 +349,15 @@ if (write) {
   } catch {
     throw new Error('Access policy manifest is missing; run npm run access-policy:generate.');
   }
-  if (current.replaceAll('\r\n', '\n') !== serialized) throw new Error('Access policy manifest is stale; run npm run access-policy:generate and review the diff.');
+  const normalizedCurrent = current.replaceAll('\r\n', '\n');
+  if (normalizedCurrent !== serialized) {
+    const currentLines = normalizedCurrent.split('\n');
+    const expectedLines = serialized.split('\n');
+    const firstDifference = expectedLines.findIndex((line, index) => currentLines[index] !== line);
+    const lineNumber = firstDifference + 1;
+    const actual = currentLines[firstDifference] ?? '<missing>';
+    const expected = expectedLines[firstDifference] ?? '<missing>';
+    throw new Error(`Access policy manifest is stale at line ${lineNumber}; expected ${expected.slice(0, 240)}, found ${actual.slice(0, 240)}. Run npm run access-policy:generate and review the diff.`);
+  }
   console.log(`Access route manifest aligned: ${routes.length} runtime routes; ${manifest.counts.contractOnly} contract-only operations.`);
 }
