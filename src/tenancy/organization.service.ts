@@ -235,7 +235,7 @@ export class OrganizationService {
     if (actor.role !== 'OWNER') throw new ForbiddenException('Only an active owner can initiate an owner transfer');
     const reason = input.reason.trim();
     if (reason.length < 3) throw new BadRequestException('A transfer reason is required');
-    const eventContext = currentEventContext() ?? createRequestContext();
+    const eventContext = this.ownerTransferEventContext();
     return this.prisma.$transaction(async (tx) => {
       const lockedOrganization = await tx.$queryRaw<Array<{ id: string }>>(
         Prisma.sql`SELECT id FROM "organizations" WHERE id = ${organizationId}::uuid FOR UPDATE`,
@@ -280,7 +280,7 @@ export class OrganizationService {
 
   async acceptOwnerTransfer(principal: AuthPrincipal, organizationId: string, transferId: string): Promise<unknown> {
     await this.authorization.requireMembership(principal, organizationId);
-    const eventContext = currentEventContext() ?? createRequestContext();
+    const eventContext = this.ownerTransferEventContext();
     const result = await this.prisma.$transaction(async (tx) => {
       const lockedOrganization = await tx.$queryRaw<Array<{ id: string }>>(
         Prisma.sql`SELECT id FROM "organizations" WHERE id = ${organizationId}::uuid FOR UPDATE`,
@@ -317,7 +317,7 @@ export class OrganizationService {
 
   async rejectOwnerTransfer(principal: AuthPrincipal, organizationId: string, transferId: string): Promise<unknown> {
     await this.authorization.requireMembership(principal, organizationId);
-    const eventContext = currentEventContext() ?? createRequestContext();
+    const eventContext = this.ownerTransferEventContext();
     const result = await this.prisma.$transaction(async (tx) => {
       const lockedOrganization = await tx.$queryRaw<Array<{ id: string }>>(
         Prisma.sql`SELECT id FROM "organizations" WHERE id = ${organizationId}::uuid FOR UPDATE`,
@@ -348,7 +348,7 @@ export class OrganizationService {
 
   async cancelOwnerTransfer(principal: AuthPrincipal, organizationId: string, transferId: string): Promise<unknown> {
     await this.authorization.requireMembership(principal, organizationId);
-    const eventContext = currentEventContext() ?? createRequestContext();
+    const eventContext = this.ownerTransferEventContext();
     const result = await this.prisma.$transaction(async (tx) => {
       const lockedOrganization = await tx.$queryRaw<Array<{ id: string }>>(
         Prisma.sql`SELECT id FROM "organizations" WHERE id = ${organizationId}::uuid FOR UPDATE`,
@@ -390,6 +390,11 @@ export class OrganizationService {
 
   private serializeOwnerTransfer(transfer: { id: string; status: string; sourceMembershipId: string; targetMembershipId: string; reason: string; expiresAt: Date; createdAt: Date }): Record<string, unknown> {
     return { id: transfer.id, status: transfer.status, sourceMembershipId: transfer.sourceMembershipId, targetMembershipId: transfer.targetMembershipId, reason: transfer.reason, expiresAt: transfer.expiresAt.toISOString(), createdAt: transfer.createdAt.toISOString() };
+  }
+
+  private ownerTransferEventContext(): ReturnType<typeof createRequestContext> {
+    const context = currentEventContext();
+    return context?.requestId ? { requestId: context.requestId, correlationId: context.correlationId } : createRequestContext();
   }
 
   private async recordOwnerTransferEvent(
