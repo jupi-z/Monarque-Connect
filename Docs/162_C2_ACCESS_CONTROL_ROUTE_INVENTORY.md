@@ -70,7 +70,7 @@ Les contrôles métier sont majoritairement exécutés dans les services, après
 | Billing tenant | Membership et `billing:read` / `billing:write`; le produit concerne la souscription SaaS et ne confère aucun accès aux modules métier. |
 | Control Plane et économie plateforme | `AuthGuard` plus `PlatformAuthorizationService.assertPlatformAdmin`, fondé sur `PLATFORM_ADMIN_USER_IDS`; ce n’est pas une permission de tenant. |
 
-Le registre typé livré avec cet inventaire associe chaque code `Permission` historique à un module, une portée cible (`ORGANIZATION` ou `PRODUCT`), un risque et une sensibilité. Il ne change pas le resolver, les rôles, les réponses API, les entitlements ni les autorisations à l’exécution. Les endpoints plateforme demeurent dans une frontière distincte et ne sont pas convertis en permissions tenant.
+Le registre typé livré avec cet inventaire associe chaque code `Permission` historique à son code `ProductModule` lorsqu’il s’agit d’un droit métier produit, à une portée cible (`ORGANIZATION` ou `PRODUCT`), à un risque et à une sensibilité. Les permissions de gouvernance organisationnelle et de facturation SaaS n’ont pas de `ProductModule` dédié et portent donc `moduleCode: null`; elles ne sont pas artificiellement ajoutées au catalogue des modules. Le registre ne change pas le resolver, les rôles, les réponses API, les entitlements ni les autorisations à l’exécution. Les endpoints plateforme demeurent dans une frontière distincte et ne sont pas convertis en permissions tenant.
 
 ### Sémantique multi-produit actuelle
 

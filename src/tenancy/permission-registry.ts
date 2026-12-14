@@ -5,8 +5,8 @@ export type PermissionRisk = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
 export type PermissionSensitivity = 'INTERNAL' | 'PERSONAL' | 'CONFIDENTIAL' | 'FINANCIAL';
 
 export type PermissionDefinition = {
-  /** Canonical Core module responsible for the operation. */
-  moduleCode: string;
+  /** Canonical ProductModule code, or null for organization governance and SaaS billing controls. */
+  moduleCode: string | null;
   /** Target scope for future access assignments; legacy APIs keep their existing resolver behavior. */
   scope: PermissionScope;
   risk: PermissionRisk;
@@ -14,12 +14,12 @@ export type PermissionDefinition = {
 };
 
 const organizationPermissions = {
-  'organization:read': { moduleCode: 'ORGANIZATION', scope: 'ORGANIZATION', risk: 'LOW', sensitivity: 'INTERNAL' },
-  'organization:write': { moduleCode: 'ORGANIZATION', scope: 'ORGANIZATION', risk: 'HIGH', sensitivity: 'CONFIDENTIAL' },
-  'establishments:read': { moduleCode: 'ORGANIZATION', scope: 'ORGANIZATION', risk: 'LOW', sensitivity: 'INTERNAL' },
-  'establishments:write': { moduleCode: 'ORGANIZATION', scope: 'ORGANIZATION', risk: 'HIGH', sensitivity: 'CONFIDENTIAL' },
-  'memberships:write': { moduleCode: 'ACCESS_CONTROL', scope: 'ORGANIZATION', risk: 'CRITICAL', sensitivity: 'CONFIDENTIAL' },
-  'capabilities:read': { moduleCode: 'ORGANIZATION', scope: 'ORGANIZATION', risk: 'LOW', sensitivity: 'INTERNAL' },
+  'organization:read': { moduleCode: null, scope: 'ORGANIZATION', risk: 'LOW', sensitivity: 'INTERNAL' },
+  'organization:write': { moduleCode: null, scope: 'ORGANIZATION', risk: 'HIGH', sensitivity: 'CONFIDENTIAL' },
+  'establishments:read': { moduleCode: null, scope: 'ORGANIZATION', risk: 'LOW', sensitivity: 'INTERNAL' },
+  'establishments:write': { moduleCode: null, scope: 'ORGANIZATION', risk: 'HIGH', sensitivity: 'CONFIDENTIAL' },
+  'memberships:write': { moduleCode: null, scope: 'ORGANIZATION', risk: 'CRITICAL', sensitivity: 'CONFIDENTIAL' },
+  'capabilities:read': { moduleCode: null, scope: 'ORGANIZATION', risk: 'LOW', sensitivity: 'INTERNAL' },
 } satisfies Record<Extract<Permission, `${'organization' | 'establishments' | 'memberships' | 'capabilities'}:${string}`>, PermissionDefinition>;
 
 const productPermissions = {
@@ -58,7 +58,7 @@ const productPermissions = {
   'network:inquiries:write': { moduleCode: 'NETWORK_INQUIRIES', scope: 'PRODUCT', risk: 'HIGH', sensitivity: 'PERSONAL' },
   'network:profile:read': { moduleCode: 'NETWORK_PROFILE', scope: 'PRODUCT', risk: 'MEDIUM', sensitivity: 'PERSONAL' },
   'network:profile:write': { moduleCode: 'NETWORK_PROFILE', scope: 'PRODUCT', risk: 'HIGH', sensitivity: 'PERSONAL' },
-  'network:trust:read': { moduleCode: 'NETWORK_PROFILE', scope: 'PRODUCT', risk: 'MEDIUM', sensitivity: 'CONFIDENTIAL' },
+  'network:trust:read': { moduleCode: 'NETWORK_TRUST', scope: 'PRODUCT', risk: 'MEDIUM', sensitivity: 'CONFIDENTIAL' },
   'sales:quotes:read': { moduleCode: 'SALES', scope: 'PRODUCT', risk: 'MEDIUM', sensitivity: 'FINANCIAL' },
   'sales:quotes:write': { moduleCode: 'SALES', scope: 'PRODUCT', risk: 'HIGH', sensitivity: 'FINANCIAL' },
   'sales:orders:read': { moduleCode: 'SALES', scope: 'PRODUCT', risk: 'MEDIUM', sensitivity: 'FINANCIAL' },
@@ -77,9 +77,9 @@ const productPermissions = {
   'projects:write': { moduleCode: 'PROJECTS', scope: 'PRODUCT', risk: 'MEDIUM', sensitivity: 'CONFIDENTIAL' },
   'documents:read': { moduleCode: 'DOCUMENTS', scope: 'PRODUCT', risk: 'HIGH', sensitivity: 'CONFIDENTIAL' },
   'documents:write': { moduleCode: 'DOCUMENTS', scope: 'PRODUCT', risk: 'HIGH', sensitivity: 'CONFIDENTIAL' },
-  'billing:read': { moduleCode: 'BILLING', scope: 'PRODUCT', risk: 'HIGH', sensitivity: 'FINANCIAL' },
-  'billing:write': { moduleCode: 'BILLING', scope: 'PRODUCT', risk: 'CRITICAL', sensitivity: 'FINANCIAL' },
-  'intelligence:read': { moduleCode: 'INTELLIGENCE', scope: 'PRODUCT', risk: 'MEDIUM', sensitivity: 'CONFIDENTIAL' },
+  'billing:read': { moduleCode: null, scope: 'PRODUCT', risk: 'HIGH', sensitivity: 'FINANCIAL' },
+  'billing:write': { moduleCode: null, scope: 'PRODUCT', risk: 'CRITICAL', sensitivity: 'FINANCIAL' },
+  'intelligence:read': { moduleCode: 'INTELLIGENCE_BASIC', scope: 'PRODUCT', risk: 'MEDIUM', sensitivity: 'CONFIDENTIAL' },
   'messaging:read': { moduleCode: 'MESSAGING', scope: 'PRODUCT', risk: 'HIGH', sensitivity: 'PERSONAL' },
   'messaging:write': { moduleCode: 'MESSAGING', scope: 'PRODUCT', risk: 'HIGH', sensitivity: 'PERSONAL' },
   'messaging:participants:write': { moduleCode: 'MESSAGING', scope: 'PRODUCT', risk: 'CRITICAL', sensitivity: 'PERSONAL' },
