@@ -119,7 +119,7 @@ describe('Identity and tenancy integration', () => {
     await expect(prisma.establishment.count({ where: { organizationId: created.id, isPrimary: true } })).resolves.toBe(1);
   });
 
-  it('preserves one active owner when two owners concurrently attempt to demote each other', async () => {
+  it('requires the explicit owner transfer workflow when owners concurrently attempt generic demotions', async () => {
     const ownerA = await auth.register({ email: 'owner-a-concurrency@example.com', password: 'correct horse battery staple', firstName: 'Owner', lastName: 'A' });
     const ownerB = await auth.register({ email: 'owner-b-concurrency@example.com', password: 'correct horse battery staple', firstName: 'Owner', lastName: 'B' });
     const sessionA = '00000000-0000-0000-0000-000000000031';
@@ -137,9 +137,9 @@ describe('Identity and tenancy integration', () => {
       organizations.updateMember({ userId: ownerB.id, sessionId: sessionB }, created.id, membershipA.id, { role: 'SALES' }),
     ]);
 
-    expect(outcomes.filter((outcome) => outcome.status === 'fulfilled')).toHaveLength(1);
-    expect(outcomes.filter((outcome) => outcome.status === 'rejected')).toHaveLength(1);
-    await expect(prisma.membership.count({ where: { organizationId: created.id, role: 'OWNER', status: 'ACTIVE' } })).resolves.toBe(1);
+    expect(outcomes.filter((outcome) => outcome.status === 'fulfilled')).toHaveLength(0);
+    expect(outcomes.filter((outcome) => outcome.status === 'rejected')).toHaveLength(2);
+    await expect(prisma.membership.count({ where: { organizationId: created.id, role: 'OWNER', status: 'ACTIVE' } })).resolves.toBe(2);
   });
 
   it('accepts a hashed, single-use invitation with a selected establishment scope', async () => {

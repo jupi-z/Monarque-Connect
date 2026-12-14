@@ -1,6 +1,6 @@
 # C2 — Inventaire des routes et contrôles d’accès
 
-**État : `IN_PROGRESS — CONTRAT RÉCONCILIÉ; OWNER TRANSFER ET MANIFESTE DE POLICIES EN COURS`**
+**État : `IN_PROGRESS — CONTRAT RÉCONCILIÉ; MUTATIONS GÉNÉRIQUES OWNER BLOQUÉES; TRANSFERT EXPLICITE ET MANIFESTE DE POLICIES EN COURS`**
 **Audit initial du code :** `main@4f4d384765711aba24f7141d5827b080b52f2daa`
 **Base de cette mise à jour :** `main@894b828241a1652866e6bb53c07c4a65872687fb`
 **Date de l’inspection :** 14 décembre 2026
@@ -91,20 +91,21 @@ Ces constats ne préjugent pas du futur resolver composable : le lot A3 devra d�
 |---|---|---|
 | Résolu dans la PR de réconciliation | 12 opérations OpenAPI sans route et 2 routes runtime absentes du contrat. | Douze opérations sont explicitement marquées `x-runtime-status: not-implemented`; les deux opérations plateforme existantes sont décrites dans OpenAPI; `openapi:validate` compare maintenant routes et opérations. Les opérations réservées ne sont pas implémentées dans cette tranche. |
 | Bloquant avant A2 | Aucun mapping exhaustif et généré route → permission/service policy → produit → établissement → ownership de ressource. | Compléter le manifeste par contrôleur/opération après réconciliation OpenAPI; prouver qu’aucune route privée ne dépend uniquement du frontend ou d’un identifiant client. |
-| Bloquant avant A2 | `PATCH /organizations/{organizationId}/members/{membershipId}` est un mutateur générique; le rôle `OWNER` ne peut pas être assigné par DTO, mais un OWNER existant peut être désactivé/rétrogradé lorsqu’un autre OWNER actif reste. | Définir et livrer une commande explicite de transfert/continuité OWNER avant de traiter OWNER comme profil composable. Le verrouillage A0 protège le dernier OWNER contre la concurrence, mais ne remplace pas le consentement ou le contrôle de transfert. |
+| Durci dans la PR OWNER guard; transfert toujours bloquant avant A2 | `PATCH /organizations/{organizationId}/members/{membershipId}` ne peut plus modifier le rôle ou le statut d’un membre `OWNER`, même lorsqu’un autre OWNER actif existe. | Une commande explicite de transfert/continuité OWNER, avec action explicite du propriétaire sortant et du membre destinataire, reste à définir et livrer. Le verrouillage organisationnel protège la concurrence, mais ne remplace pas le consentement au transfert. |
 | À suivre | Le curseur public Network est encodé en Base64 sans MAC. | La manipulation du curseur ne change pas le filtre `isPublic` ni l’ownership; elle permet de choisir la position de pagination. Ajouter une signature comme durcissement d’intégrité si le contrat le permet, sans présenter le curseur comme un contrôle d’accès. |
 | À suivre | Aucun runtime OIDC, principal BUYER complet, runtime AGENT ou fournisseur PSP live n’est prouvé par cet inventaire. | Laisser ces capacités `PLANNED`, `NOT_CONFIGURED` ou `EXTERNAL_PENDING`; les exclure des accès réellement livrés. |
 
 ## 5. Décision de séquencement
 
-La réconciliation route/contrat est couverte par la PR de maintenance C2 dédiée. **A2 ne doit pas commencer** tant que le transfert/continuité `OWNER` n’a pas sa commande explicite testée et tant que le manifeste route → policy → produit → établissement → ownership de ressource n’est pas complet; sinon les profils seraient conçus sur une frontière de gouvernance et d’accès incomplète.
+La réconciliation route/contrat est couverte par une PR C2 dédiée. La modification générique du rôle/statut `OWNER` est maintenant refusée; elle ne réalise pas un transfert. **A2 ne doit pas commencer** tant que le flux explicite de transfert `OWNER` n’a pas été livré/testé et tant que le manifeste route → policy → produit → établissement → ownership de ressource n’est pas complet.
 
 Les prochaines PR doivent séparer :
 
-1. la réconciliation OpenAPI/runtime avec un test d’alignement reproductible;
-2. la commande et les contrôles de continuité/transfert OWNER avec tests PostgreSQL concurrents;
-3. le manifeste complet des politiques d’accès et la validation des routes publiques;
-4. le schéma additif des profils seulement après acceptation de ces preuves.
+1. la réconciliation OpenAPI/runtime avec un test d’alignement reproductible (fusionnée dans `main@2ee5f2557aa8a6940a39ce02448f8bc3e341964b`);
+2. le refus des mutations génériques de rôle/statut OWNER avec test PostgreSQL concurrent (en cours dans la PR dédiée);
+3. la commande et les contrôles de continuité/transfert OWNER avec tests PostgreSQL concurrents;
+4. le manifeste complet des politiques d’accès et la validation des routes publiques;
+5. le schéma additif des profils seulement après acceptation de ces preuves.
 
 ## 6. Références de code consultées
 

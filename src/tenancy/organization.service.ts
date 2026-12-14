@@ -193,9 +193,8 @@ export class OrganizationService {
       const nextRole = input.role ?? target.role;
       const nextStatus = input.status ?? target.status;
       const nextScopeMode = input.scopeMode ?? target.scopeMode;
-      if (target.role === 'OWNER' && (nextRole !== 'OWNER' || nextStatus !== 'ACTIVE')) {
-        const ownerCount = await tx.membership.count({ where: { organizationId, role: 'OWNER', status: 'ACTIVE' } });
-        if (ownerCount <= 1) throw new ConflictException('The last active owner cannot be removed');
+      if (target.role === 'OWNER' && (nextRole !== target.role || nextStatus !== target.status)) {
+        throw new ConflictException('Owner role and status changes require the explicit owner transfer workflow');
       }
       const establishmentIds = nextScopeMode === 'SELECTED_ESTABLISHMENTS'
         ? Array.from(new Set(input.establishmentIds ?? target.scopeLinks.map((scope) => scope.establishmentId)))
