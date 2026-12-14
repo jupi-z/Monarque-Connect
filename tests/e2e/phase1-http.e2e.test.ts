@@ -156,6 +156,18 @@ describe('Identity, tenancy and Phase 2 HTTP flows', () => {
       .send({ email: recipientEmail, role: 'ADMIN', scopeMode: 'ALL_ESTABLISHMENTS' })
       .expect(201);
     const invitationBody = bodyOf<{ token: string }>(invitation);
+    await request(server).post(`/api/v1/invitations/${invitationBody.token}/accept`)
+      .set('Idempotency-Key', `unauthenticated-invitation-${suffix}`).expect(401);
+    const wrongUserRegistration = await request(server).post('/api/v1/auth/register')
+      .send({ email: `owner-transfer-wrong-${suffix}@example.com`, password: 'correct horse battery staple', firstName: 'Wrong', lastName: 'Invitee' }).expect(201);
+    const wrongUserLogin = await request(server).post('/api/v1/auth/login')
+      .send({ identifier: bodyOf<{ email: string }>(wrongUserRegistration).email, password: 'correct horse battery staple' }).expect(200);
+    const wrongUserToken = bodyOf<{ accessToken: string }>(wrongUserLogin).accessToken;
+    await request(server).post(`/api/v1/invitations/${invitationBody.token}/accept`)
+      .set('Authorization', `Bearer ${wrongUserToken}`).set('Idempotency-Key', `wrong-invitee-${suffix}`).expect(404);
+    const pendingInvitation = await prisma.invitation.findFirstOrThrow({ where: { organizationId: transferOrganizationId, normalizedEmail: recipientEmail.toLowerCase() } });
+    expect(pendingInvitation.status).toBe('PENDING');
+    expect(await prisma.membership.count({ where: { organizationId: transferOrganizationId, user: { normalizedEmail: `owner-transfer-wrong-${suffix}@example.com` } } })).toBe(0);
     const recipientRegistration = await request(server).post('/api/v1/auth/register')
       .send({ email: recipientEmail, password: 'correct horse battery staple', firstName: 'Transfer', lastName: 'Recipient' })
       .expect(201);
