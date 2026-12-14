@@ -348,6 +348,6 @@ if (write) {
   } catch {
     throw new Error('Access policy manifest is missing; run npm run access-policy:generate.');
   }
-  if (current !== serialized) throw new Error('Access policy manifest is stale; run npm run access-policy:generate and review the diff.');
+  if (current.replaceAll('\r\n', '\n') !== serialized) throw new Error('Access policy manifest is stale; run npm run access-policy:generate and review the diff.');
   console.log(`Access route manifest aligned: ${routes.length} runtime routes; ${manifest.counts.contractOnly} contract-only operations.`);
 }
