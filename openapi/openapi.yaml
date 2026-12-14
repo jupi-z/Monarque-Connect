@@ -4698,6 +4698,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/FairScaleCatalog" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
 
   /organizations/{organizationId}/billing/quotes:
     parameters:

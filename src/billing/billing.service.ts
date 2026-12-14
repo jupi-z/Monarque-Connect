@@ -47,11 +47,23 @@ export class BillingService {
       throw new ConflictException('Published Connect prices violate the no-discount policy');
     }
     const catalogVersion = Math.max(...prices.map((price) => price.version));
+    const addonPrices = new Map<string, { code: string; catalogVersion: number; billingPeriod: BillingPeriod; currency: string; amountMinor: number; capacityUnits: number }>();
+    for (const price of prices) {
+      for (const component of price.components.filter((candidate) => candidate.code === 'ESTABLISHMENT')) {
+        const addon = { code: component.code, catalogVersion: price.version, billingPeriod: price.billingPeriod, currency: component.currency.trim(), amountMinor: Number(component.amountMinor), capacityUnits: component.capacityUnits };
+        const key = `${addon.code}:${addon.catalogVersion}:${addon.billingPeriod}`;
+        const existing = addonPrices.get(key);
+        if (existing && (existing.currency !== addon.currency || existing.amountMinor !== addon.amountMinor || existing.capacityUnits !== addon.capacityUnits)) {
+          throw new ConflictException('Published Connect add-on prices are inconsistent');
+        }
+        if (!existing) addonPrices.set(key, addon);
+      }
+    }
     return {
       catalogVersion,
       currency: 'USD',
       plans: prices.map((price) => ({ planCode: price.planCode, catalogVersion: price.version, billingPeriod: price.billingPeriod, currency: price.currency.trim(), baseAmountMinor: Number(price.baseAmountMinor), welcomeAmountMinor: Number(price.welcomeAmountMinor), annualDiscountAmountMinor: Number(price.annualDiscountAmountMinor), includedEstablishments: price.includedEstablishments })),
-      addons: prices.flatMap((price) => price.components.filter((component) => component.code === 'ESTABLISHMENT').map((component) => ({ code: component.code, catalogVersion: price.version, billingPeriod: price.billingPeriod, currency: component.currency.trim(), amountMinor: Number(component.amountMinor), capacityUnits: component.capacityUnits }))),
+      addons: [...addonPrices.values()],
       publishedAt: prices.reduce((latest, price) => price.publishedAt && price.publishedAt > latest ? price.publishedAt : latest, prices[0]!.publishedAt!).toISOString(),
     };
   }
