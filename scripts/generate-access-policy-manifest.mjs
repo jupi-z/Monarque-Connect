@@ -28,7 +28,7 @@ function decoratorName(decorator) {
 
 function decoratorArguments(decorator) {
   return ts.isCallExpression(decorator.expression)
-    ? decorator.expression.arguments.map((argument) => argument.getText())
+    ? decorator.expression.arguments.map((argument) => argument.getText().replaceAll('\r\n', '\n'))
     : [];
 }
 
@@ -135,7 +135,7 @@ function authorizationCalls(reference) {
     const visit = (current) => {
       if (ts.isCallExpression(current) && ts.isPropertyAccessExpression(current.expression)) {
         const expression = current.expression;
-        if (accepted.test(expression.name.text)) calls.add(`${methodReference}: ${current.getText()}`);
+        if (accepted.test(expression.name.text)) calls.add(`${methodReference}: ${current.getText().replaceAll('\r\n', '\n')}`);
         const receiver = expression.expression;
         if (receiver.kind === ts.SyntaxKind.ThisKeyword) {
           const internalReference = `${className}.${expression.name.text}`;

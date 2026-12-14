@@ -3625,7 +3625,7 @@
         "CommercialPriceService.publish: this.assertEstablishmentInTransaction(tx, txContext, lockedOffer[0]!.establishment_id)",
         "CommercialPriceService.publish: this.authorization.assertEstablishment(context, offer.establishmentId)",
         "CommercialPriceService.publish: this.authorization.requireModuleForProduct(principal, organizationId, productCode, 'CATALOG', 'pricing:price:publish')",
-        "CommercialPriceService.publish: this.authorization.requireModuleForProductInTransaction(\r\n          tx, principal, organizationId, productCode, 'CATALOG', 'pricing:price:publish',\r\n        )"
+        "CommercialPriceService.publish: this.authorization.requireModuleForProductInTransaction(\n          tx, principal, organizationId, productCode, 'CATALOG', 'pricing:price:publish',\n        )"
       ],
       "policyAuditStatus": "CALLS_OBSERVED_REQUIRES_SEMANTIC_REVIEW"
     },
@@ -4586,10 +4586,10 @@
         "AuthorizationService.requireModuleInTransaction: policy entrypoint requireModuleInTransaction",
         "AuthorizationService.requireModuleInTransaction: this.assertPermission(context, permission)",
         "AuthorizationService.requireModuleInTransaction: this.requireMembershipInTransaction(tx, principal, organizationId)",
-        "LeadConversionService.convert: this.authorization.assertEstablishment(\r\n      context,\r\n      input.establishmentId,\r\n    )",
-        "LeadConversionService.convert: this.authorization.assertEstablishmentInTransaction(\r\n          tx,\r\n          transactionContext,\r\n          input.establishmentId,\r\n        )",
-        "LeadConversionService.convert: this.authorization.requireModule(\r\n      principal,\r\n      organizationId,\r\n      \"CRM\",\r\n      \"crm:write\",\r\n    )",
-        "LeadConversionService.convert: this.authorization.requireModuleInTransaction(\r\n            tx,\r\n            principal,\r\n            organizationId,\r\n            \"CRM\",\r\n            \"crm:write\",\r\n          )"
+        "LeadConversionService.convert: this.authorization.assertEstablishment(\n      context,\n      input.establishmentId,\n    )",
+        "LeadConversionService.convert: this.authorization.assertEstablishmentInTransaction(\n          tx,\n          transactionContext,\n          input.establishmentId,\n        )",
+        "LeadConversionService.convert: this.authorization.requireModule(\n      principal,\n      organizationId,\n      \"CRM\",\n      \"crm:write\",\n    )",
+        "LeadConversionService.convert: this.authorization.requireModuleInTransaction(\n            tx,\n            principal,\n            organizationId,\n            \"CRM\",\n            \"crm:write\",\n          )"
       ],
       "policyAuditStatus": "CALLS_OBSERVED_REQUIRES_SEMANTIC_REVIEW"
     },
@@ -5108,8 +5108,8 @@
         "AuthorizationService.requireModuleForProductInTransaction: this.requireMembershipInTransaction(tx, principal, organizationId)",
         "PosSaleService.confirm: this.authorization.assertEstablishmentInTransaction(tx, auth, input.establishmentId)",
         "PosSaleService.confirm: this.authorization.assertEstablishmentInTransaction(tx, auth, prior.establishmentId)",
-        "PosSaleService.confirm: this.authorization.requireModuleForProductInTransaction(\r\n          tx, principal, organizationId, input.productCode as ProductCode, 'CASH', 'pos:sale:create',\r\n        )",
-        "PosSaleService.confirm: this.authorization.requireModuleForProductInTransaction(\r\n          tx, principal, organizationId, input.productCode as ProductCode, 'CASH', 'pos:tender:cash',\r\n        )",
+        "PosSaleService.confirm: this.authorization.requireModuleForProductInTransaction(\n          tx, principal, organizationId, input.productCode as ProductCode, 'CASH', 'pos:sale:create',\n        )",
+        "PosSaleService.confirm: this.authorization.requireModuleForProductInTransaction(\n          tx, principal, organizationId, input.productCode as ProductCode, 'CASH', 'pos:tender:cash',\n        )",
         "PosSaleService.tryResolveConcurrentReplay: this.authorization.assertEstablishmentInTransaction(tx, auth, row.establishmentId)",
         "PosSaleService.tryResolveConcurrentReplay: this.authorization.requireModuleForProductInTransaction(tx, principal, organizationId, productCode, 'CASH', 'pos:sale:create')",
         "PosSaleService.tryResolveConcurrentReplay: this.authorization.requireModuleForProductInTransaction(tx, principal, organizationId, productCode, 'CASH', 'pos:tender:cash')"
@@ -5464,8 +5464,8 @@
         "PricingQuoteService.create: this.assertEstablishmentInTransaction(tx, auth, establishmentId)",
         "PricingQuoteService.create: this.assertEstablishmentInTransaction(tx, auth, replay.establishmentId)",
         "PricingQuoteService.create: this.authorization.assertEstablishment(initialContext, input.establishmentId)",
-        "PricingQuoteService.create: this.authorization.requireModuleForProduct(\r\n      principal, organizationId, productCode, 'CATALOG', 'pricing:quote:create',\r\n    )",
-        "PricingQuoteService.create: this.authorization.requireModuleForProductInTransaction(\r\n          tx, principal, organizationId, productCode, 'CATALOG', 'pricing:quote:create',\r\n        )",
+        "PricingQuoteService.create: this.authorization.requireModuleForProduct(\n      principal, organizationId, productCode, 'CATALOG', 'pricing:quote:create',\n    )",
+        "PricingQuoteService.create: this.authorization.requireModuleForProductInTransaction(\n          tx, principal, organizationId, productCode, 'CATALOG', 'pricing:quote:create',\n        )",
         "PricingQuoteService.resolveConcurrentReplay: this.authorization.assertEstablishment(authorized, quote.establishmentId)",
         "PricingQuoteService.resolveConcurrentReplay: this.authorization.requireModuleForProduct(principal, organizationId, productCode, 'CATALOG', 'pricing:quote:create')"
       ],
@@ -5503,7 +5503,7 @@
         "PricingQuoteService.resolveRevocationReplay: this.authorization.requireModuleForProduct(principal, organizationId, productCode, 'CATALOG', 'pricing:quote:revoke')",
         "PricingQuoteService.revoke: this.assertEstablishmentInTransaction(tx, auth, quote.establishmentId)",
         "PricingQuoteService.revoke: this.authorization.requireModuleForProduct(principal, organizationId, productCode, 'CATALOG', 'pricing:quote:revoke')",
-        "PricingQuoteService.revoke: this.authorization.requireModuleForProductInTransaction(\r\n          tx, principal, organizationId, productCode, 'CATALOG', 'pricing:quote:revoke',\r\n        )"
+        "PricingQuoteService.revoke: this.authorization.requireModuleForProductInTransaction(\n          tx, principal, organizationId, productCode, 'CATALOG', 'pricing:quote:revoke',\n        )"
       ],
       "policyAuditStatus": "CALLS_OBSERVED_REQUIRES_SEMANTIC_REVIEW"
     },
