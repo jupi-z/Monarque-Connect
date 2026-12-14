@@ -2,7 +2,7 @@
 
 **État : `IN_PROGRESS — CONTRAT RÉCONCILIÉ; OWNER GUARD ET TRANSFERT LIVRÉS; INVENTAIRE ROUTE/HANDLER AUTOMATISÉ; REVUE SÉMANTIQUE DES POLICIES RESTANTE`**
 **Audit initial du code :** `main@4f4d384765711aba24f7141d5827b080b52f2daa`
-**Base de cette mise à jour :** `main@18fd26bfdc8189af8a769c872f6ab43960421168`
+**Base de cette mise à jour :** `main@82d5465b61c01bcb2330cd3de187108bbd28cb50`
 **Date de l’inspection :** 14 décembre 2026
 **Portée :** inventaire de préparation C2/A1; aucun changement d’autorisation n’est activé par ce document.
 
@@ -125,3 +125,5 @@ Les prochaines PR doivent séparer :
 La suite HTTP E2E `tests/e2e/phase1-http.e2e.test.ts` renforce le cas de l’index des organisations et de leur création : une requête anonyme ne peut ni créer ni lister des organisations; un utilisateur authentifié ne peut pas fournir `ownerUserId`; la création valide rattache le rôle `OWNER` actif et la portée `ALL_ESTABLISHMENTS` au `User.id` du principal authentifié; un utilisateur extérieur ne voit aucune organisation dans l’index et reçoit `403` en consultant une organisation étrangère. Les assertions portent aussi sur l’absence de création après les requêtes anonymes et falsifiées.
 
 Cette preuve couvre ces scénarios précis dans l’E2E HTTP exécuté par CI. Elle ne clôt pas la revue sémantique des 249 routes ni les tests d’isolation des autres domaines; l’état C2 demeure `IN_PROGRESS`.
+
+La tranche suivante ajoute des assertions E2E sur le refus d’acceptation anonyme ou par une autre adresse que celle invitée, en vérifiant que l’invitation reste en attente et qu’aucun membership n’est créé. Les tests Network vérifient aussi le masquage immédiat d’un profil et de sa confiance lorsque l’organisation est suspendue, ainsi que le rejet d’un filtre `verified` mal formé. Ces assertions sont `NOT_RUN` jusqu’à la CI du SHA de cette PR.

@@ -88,6 +88,7 @@ describe('Network discovery and trust projections', () => {
     expect(body.items[0]).not.toHaveProperty('memberships');
     expect(body.items[0]).not.toHaveProperty('entitlements');
     expect(body.nextCursor).toBeNull();
+    await request(serverOf(app)).get('/api/v1/network/organizations').query({ verified: 'not-a-boolean' }).expect(400);
   });
 
   it('does not reveal private organizations through discovery or trust', async () => {
@@ -99,6 +100,15 @@ describe('Network discovery and trust projections', () => {
   it('returns platform trust defaults only for a public profile', async () => {
     const trust = await request(serverOf(app)).get(`/api/v1/network/organizations/${publicOrganizationId}/trust`).expect(200);
     expect(bodyOf<Record<string, unknown>>(trust)).toEqual({ organizationId: publicOrganizationId, verificationStatus: 'UNVERIFIED', verifiedAt: null, verificationExpiresAt: null, publishedCredentials: [] });
+    await prisma.organization.update({ where: { id: publicOrganizationId }, data: { status: 'SUSPENDED' } });
+    try {
+      const discovery = await request(serverOf(app)).get('/api/v1/network/organizations').query({ q: 'Alpha Discovery Network' }).expect(200);
+      expect(bodyOf<{ items: Array<{ organizationId: string }> }>(discovery).items).toEqual([]);
+      await request(serverOf(app)).get(`/api/v1/network/organizations/${publicOrganizationId}`).expect(404);
+      await request(serverOf(app)).get(`/api/v1/network/organizations/${publicOrganizationId}/trust`).expect(404);
+    } finally {
+      await prisma.organization.update({ where: { id: publicOrganizationId }, data: { status: 'ACTIVE' } });
+    }
   });
 });
 

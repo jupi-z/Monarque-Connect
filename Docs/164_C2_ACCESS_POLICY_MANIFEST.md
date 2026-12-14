@@ -3,9 +3,9 @@
 **État :** `IN_PROGRESS — INVENTAIRE AUTOMATISÉ COMPLET; REVUE SÉMANTIQUE ET TESTS D’ISOLATION À COMPLÉTER`
 **Générateur :** `scripts/generate-access-policy-manifest.mjs`
 **Artefact généré :** `Docs/164_C2_ACCESS_POLICY_MANIFEST.json`
-**Base auditée :** `main@67ac3b30838c92d055397617406e9efa0d550ed8`
+**Base auditée :** `main@67ac3b30838c92d055397617406e9efa0d550ed8` (inventaire initial)
 
-**Complément de preuve en cours :** une tranche E2E HTTP dédiée aux organisations est ajoutée dans `tests/e2e/phase1-http.e2e.test.ts` sur une branche basée sur `main@18fd26bfdc8189af8a769c872f6ab43960421168`. Elle vérifie l’accès anonyme refusé, l’index vide pour un utilisateur sans membership, l’impossibilité de choisir le propriétaire depuis le DTO et l’attribution du membership OWNER au principal authentifié. La preuve reste `NOT_RUN` jusqu’au résultat CI du SHA de PR; elle ne reclassifie pas les autres routes.
+**Compléments de preuve :** PR #336 a ajouté la preuve HTTP des refus anonymes, de l’index sans membership, du propriétaire déterminé par le principal et du refus d’un propriétaire falsifié; son CI PR [#49392016771](https://github.com/jupi-z/Monarque-Connect/actions/runs/49392016771) et sa CI post-fusion [#49394263063](https://github.com/jupi-z/Monarque-Connect/actions/runs/49394263063) ont réussi sur leurs SHA documentés dans la PR. Une seconde tranche, basée sur `main@82d5465b61c01bcb2330cd3de187108bbd28cb50`, complète les tests négatifs d’acceptation d’invitation et de profil Network suspendu, et valide strictement le booléen `verified`; ces nouvelles assertions restent `NOT_RUN` jusqu’à la CI de leur PR. Aucune de ces preuves ne reclassifie les autres routes du manifeste.
 
 ## Objet
 
