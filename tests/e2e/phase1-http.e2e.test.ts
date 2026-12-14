@@ -124,6 +124,63 @@ describe('Identity, tenancy and Phase 2 HTTP flows', () => {
     expect(bodyOf<{ type: string; requestId: string }>(forbidden).requestId).toBeTruthy();
   });
 
+  it('exposes owner transfer only to the initiating owner and authenticated recipient', async () => {
+    const server = app.getHttpServer() as unknown as Parameters<typeof request>[0];
+    const suffix = `${Date.now()}`;
+    const ownerEmail = `owner-transfer-owner-${suffix}@example.com`;
+    const ownerRegistration = await request(server).post('/api/v1/auth/register')
+      .send({ email: ownerEmail, password: 'correct horse battery staple', firstName: 'Transfer', lastName: 'Owner' }).expect(201);
+    const ownerLogin = await request(server).post('/api/v1/auth/login')
+      .send({ identifier: bodyOf<{ email: string }>(ownerRegistration).email, password: 'correct horse battery staple' }).expect(200);
+    const transferOwnerToken = bodyOf<{ accessToken: string }>(ownerLogin).accessToken;
+    const transferOrganization = await request(server).post('/api/v1/organizations').set('Authorization', `Bearer ${transferOwnerToken}`)
+      .send({ businessTypeCode: 'COMMERCE_DISTRIBUTION', name: 'Owner transfer E2E', handle: `owner-transfer-${suffix}`, defaultCurrency: 'CDF', establishmentName: 'Head office' }).expect(201);
+    const transferOrganizationId = bodyOf<{ id: string }>(transferOrganization).id;
+    const recipientEmail = `owner-transfer-recipient-${suffix}@example.com`;
+    const invitation = await request(server).post(`/api/v1/organizations/${transferOrganizationId}/invitations`)
+      .set('Authorization', `Bearer ${transferOwnerToken}`)
+      .send({ email: recipientEmail, role: 'ADMIN', scopeMode: 'ALL_ESTABLISHMENTS' })
+      .expect(201);
+    const invitationBody = bodyOf<{ token: string }>(invitation);
+    const recipientRegistration = await request(server).post('/api/v1/auth/register')
+      .send({ email: recipientEmail, password: 'correct horse battery staple', firstName: 'Transfer', lastName: 'Recipient' })
+      .expect(201);
+    const recipientLogin = await request(server).post('/api/v1/auth/login')
+      .send({ identifier: bodyOf<{ email: string }>(recipientRegistration).email, password: 'correct horse battery staple' })
+      .expect(200);
+    const recipientToken = bodyOf<{ accessToken: string }>(recipientLogin).accessToken;
+    const acceptedInvitation = await request(server).post(`/api/v1/invitations/${invitationBody.token}/accept`)
+      .set('Authorization', `Bearer ${recipientToken}`).set('Idempotency-Key', `owner-transfer-invite-${suffix}`).expect(201);
+    const recipientMembershipId = bodyOf<{ membershipId: string }>(acceptedInvitation).membershipId;
+    const transferPath = `/api/v1/organizations/${transferOrganizationId}/owner-transfer`;
+
+    await request(server).get(transferPath).expect(401);
+    await request(server).get(transferPath).set('Authorization', `Bearer ${transferOwnerToken}`).expect(200).expect((response) => expect(response.body).toBeNull());
+    const transferResponse = await request(server).post(transferPath).set('Authorization', `Bearer ${transferOwnerToken}`)
+      .send({ targetMembershipId: recipientMembershipId, reason: 'Owner handover HTTP E2E' }).expect(201);
+    const transfer = bodyOf<{ id: string; status: string; targetMembershipId: string }>(transferResponse);
+    expect(transfer).toMatchObject({ status: 'PENDING', targetMembershipId: recipientMembershipId });
+    await request(server).get(transferPath).set('Authorization', `Bearer ${recipientToken}`).expect(200).expect((response) => expect(response.body.id).toBe(transfer.id));
+
+    const outsiderRegistration = await request(server).post('/api/v1/auth/register')
+      .send({ email: `owner-transfer-outsider-${suffix}@example.com`, password: 'correct horse battery staple', firstName: 'Outside', lastName: 'User' }).expect(201);
+    const outsiderLogin = await request(server).post('/api/v1/auth/login')
+      .send({ identifier: bodyOf<{ email: string }>(outsiderRegistration).email, password: 'correct horse battery staple' }).expect(200);
+    const outsiderToken = bodyOf<{ accessToken: string }>(outsiderLogin).accessToken;
+    await request(server).post(`${transferPath}/${transfer.id}/accept`).set('Authorization', `Bearer ${outsiderToken}`).expect(403);
+    await request(server).post(`${transferPath}/${transfer.id}/accept`).set('Authorization', `Bearer ${transferOwnerToken}`).expect(404);
+    const currentOwnerMembership = await prisma.membership.findFirstOrThrow({ where: { organizationId: transferOrganizationId, role: 'OWNER', status: 'ACTIVE' } });
+    await request(server).patch(`/api/v1/organizations/${transferOrganizationId}/members/${currentOwnerMembership.id}`)
+      .set('Authorization', `Bearer ${transferOwnerToken}`).send({ role: 'ADMIN' }).expect(409);
+
+    await request(server).post(`${transferPath}/${transfer.id}/accept`).set('Authorization', `Bearer ${recipientToken}`).expect(200).expect((response) => expect(response.body.status).toBe('ACCEPTED'));
+    await request(server).post(`${transferPath}/${transfer.id}/accept`).set('Authorization', `Bearer ${recipientToken}`).expect(200).expect((response) => expect(response.body.status).toBe('ACCEPTED'));
+    await request(server).get(transferPath).set('Authorization', `Bearer ${transferOwnerToken}`).expect(200).expect((response) => expect(response.body).toBeNull());
+    const memberships = await request(server).get(`/api/v1/organizations/${transferOrganizationId}/members`).set('Authorization', `Bearer ${recipientToken}`).expect(200);
+    expect(memberships.body.find((member: { id: string }) => member.id === recipientMembershipId).role).toBe('OWNER');
+    expect(memberships.body.find((member: { role: string; user: { email: string } }) => member.user.email === recipientEmail).role).toBe('OWNER');
+  });
+
   it('rate-limits repeated failed login attempts without revealing account existence', async () => {
     const server = app.getHttpServer() as unknown as Parameters<typeof request>[0];
     for (let attempt = 0; attempt < 5; attempt += 1) {
