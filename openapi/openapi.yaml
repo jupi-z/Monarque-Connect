@@ -3710,6 +3710,8 @@ paths:
       security: []
       tags: [Network]
       operationId: getPublicNetworkOrganizationCatalog
+      x-runtime-status: not-implemented
+      description: Reserved in the contract; no runtime route is currently implemented.
       responses:
         "200": { description: Public catalog projection for the organization }
 
@@ -4144,6 +4146,8 @@ paths:
     post:
       tags: [Exports]
       operationId: requestOrganizationExport
+      x-runtime-status: not-implemented
+      description: Reserved in the contract; no runtime route is currently implemented.
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       responses:
@@ -4157,6 +4161,8 @@ paths:
     get:
       tags: [Exports]
       operationId: getOrganizationExport
+      x-runtime-status: not-implemented
+      description: Reserved in the contract; no runtime route is currently implemented.
       responses:
         "200": { description: Export job status and short-lived download metadata when ready }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -4269,6 +4275,7 @@ paths:
       tags: [Intelligence]
       operationId: getInsightsOverview
       deprecated: true
+      x-runtime-status: not-implemented
       description: Deprecated legacy documentation path. Use /organizations/{organizationId}/intelligence/dashboard.
       responses:
         "200": { description: KPI overview restricted to tenant and establishment scope }
@@ -4281,6 +4288,7 @@ paths:
       tags: [Intelligence]
       operationId: listInsightAlerts
       deprecated: true
+      x-runtime-status: not-implemented
       description: Deprecated legacy documentation path. Use /organizations/{organizationId}/intelligence/alerts.
       responses:
         "200": { description: Insight alerts }
@@ -4318,6 +4326,8 @@ paths:
     get:
       tags: [Platform]
       operationId: platformListUsers
+      x-runtime-status: not-implemented
+      description: Reserved in the contract; no runtime route is currently implemented.
       responses:
         "200": { description: Platform users }
 
@@ -4325,6 +4335,8 @@ paths:
     get:
       tags: [Platform]
       operationId: platformListModuleCatalog
+      x-runtime-status: not-implemented
+      description: Reserved in the contract; no runtime route is currently implemented.
       responses:
         "200": { description: Canonical module catalog }
 
@@ -4332,11 +4344,15 @@ paths:
     get:
       tags: [Platform]
       operationId: platformListPlans
+      x-runtime-status: not-implemented
+      description: Reserved in the contract; no runtime route is currently implemented.
       responses:
         "200": { description: Plans and versions }
     post:
       tags: [Platform]
       operationId: platformCreatePlanVersion
+      x-runtime-status: not-implemented
+      description: Reserved in the contract; no runtime route is currently implemented.
       responses:
         "201": { description: Plan version created }
 
@@ -4347,6 +4363,8 @@ paths:
     patch:
       tags: [Platform]
       operationId: platformSetOrganizationVerification
+      x-runtime-status: not-implemented
+      description: Reserved in the contract; no runtime route is currently implemented.
       responses:
         "200": { description: Organization verification status updated }
 
@@ -4356,6 +4374,8 @@ paths:
     patch:
       tags: [Platform]
       operationId: platformSetOrganizationSubscription
+      x-runtime-status: not-implemented
+      description: Reserved in the contract; no runtime route is currently implemented.
       requestBody:
         required: true
         content:
@@ -4683,6 +4703,8 @@ paths:
     patch:
       tags: [Platform]
       operationId: platformSetOrganizationStatus
+      x-runtime-status: not-implemented
+      description: Reserved in the contract; no runtime route is currently implemented.
       responses:
         "200": { description: Tenant status updated }
 
@@ -4970,6 +4992,89 @@ paths:
               schema: { type: array, items: { $ref: "#/components/schemas/BillingInvoiceMetadata" } }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+
+  /platform/billing/customers/{customerId}/verification:
+    parameters:
+      - name: customerId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      tags: [Platform]
+      operationId: platformSetBillingCustomerVerification
+      description: Requires an authenticated platform administrator. Changes the verification state and records an idempotent audit decision.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [status, reason]
+              properties:
+                status: { type: string, enum: [UNVERIFIED, VERIFIED, REVIEW_REQUIRED, SUSPENDED] }
+                reason: { type: string, minLength: 1, maxLength: 500 }
+      responses:
+        "200":
+          description: Current verification state
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [id, status, verifiedAt]
+                properties:
+                  id: { type: string, format: uuid }
+                  status: { type: string, enum: [UNVERIFIED, VERIFIED, REVIEW_REQUIRED, SUSPENDED] }
+                  verifiedAt: { type: [string, 'null'], format: date-time }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /platform/billing/customers/{customerId}/organizations/{organizationId}:
+    parameters:
+      - name: customerId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - $ref: "#/components/parameters/OrganizationId"
+    post:
+      tags: [Platform]
+      operationId: platformLinkBillingCustomerOrganization
+      description: Requires an authenticated platform administrator. Links an organization to a billing customer without changing tenant membership or business permissions.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 1, maxLength: 500 }
+      responses:
+        "200":
+          description: Existing or newly created billing relationship
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [billingCustomerId, organizationId, role, evidence]
+                properties:
+                  billingCustomerId: { type: string, format: uuid }
+                  organizationId: { type: string, format: uuid }
+                  role: { type: string, enum: [OWNER, MEMBER] }
+                  evidence: { type: object, additionalProperties: true }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
 
   /platform/billing/prices:
     post:
