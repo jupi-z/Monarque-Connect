@@ -1,14 +1,16 @@
 # C2 — Inventaire des routes et contrôles d’accès
 
-**État : `IN_PROGRESS — CONTRAT RÉCONCILIÉ; OWNER GUARD ET TRANSFERT EXPLICITE LIVRÉS; MANIFESTE DE POLICIES RESTANT`**
+**État : `IN_PROGRESS — CONTRAT RÉCONCILIÉ; OWNER GUARD ET TRANSFERT LIVRÉS; INVENTAIRE ROUTE/HANDLER AUTOMATISÉ; REVUE SÉMANTIQUE DES POLICIES RESTANTE`**
 **Audit initial du code :** `main@4f4d384765711aba24f7141d5827b080b52f2daa`
-**Base de cette mise à jour :** `main@8c1ac67481a74c2d25a08a09061bbc341ec57a53`
+**Base de cette mise à jour :** `main@67ac3b30838c92d055397617406e9efa0d550ed8`
 **Date de l’inspection :** 14 décembre 2026
 **Portée :** inventaire de préparation C2/A1; aucun changement d’autorisation n’est activé par ce document.
 
 ## 1. Résultat vérifiable
 
-L’audit initial a extrait **244 routes** NestJS des contrôleurs `src/**/**.controller.ts`; l’OpenAPI déclarait **254 opérations**. La PR #331 ajoute les deux opérations runtime manquantes au contrat et marque les douze opérations sans route `x-runtime-status: not-implemented`. La PR #333 ajoute cinq routes documentées et contrôlées par le serveur. Sur `main@8c1ac67481a74c2d25a08a09061bbc341ec57a53`, le total attendu est **249 routes runtime et 261 opérations documentées**, dont 12 explicitement non implémentées.
+L’audit initial a extrait **244 routes** NestJS des contrôleurs `src/**/**.controller.ts`; l’OpenAPI déclarait **254 opérations**. La PR #331 ajoute les deux opérations runtime manquantes au contrat et marque les douze opérations sans route `x-runtime-status: not-implemented`. La PR #333 ajoute cinq routes documentées et contrôlées par le serveur. Sur la base auditée `main@67ac3b30838c92d055397617406e9efa0d550ed8`, le contrat représente **249 routes runtime et 261 opérations documentées**, dont 12 explicitement non implémentées.
+
+La PR d’inventaire génère [le manifeste route/handler/policy](164_C2_ACCESS_POLICY_MANIFEST.json) à partir des décorateurs NestJS, des signatures de handlers, des délégations de contrôleurs et d’OpenAPI. Il couvre les 249 routes runtime et garde les 12 opérations réservées à part. Il rapporte 237 routes avec `AuthGuard` local, 12 sans garde locale (les surfaces publiques et tokenisées documentées dans la section 2), 235 handlers recevant `CurrentPrincipal`, 229 routes avec des appels de policy statiquement détectés dans la chaîne liée et 20 routes sans appel détecté dont la base est recensée manuellement. Ces indicateurs localisent les zones à revoir; ils ne prouvent ni l’autorisation complète ni une vulnérabilité.
 
 Le contrôle `scripts/validate-route-contract.mjs`, lancé par `npm run openapi:validate`, compare désormais les méthodes et chemins des décorateurs NestJS avec OpenAPI. Il échoue si une route runtime manque au contrat, si une opération sans route n’est pas explicitement marquée non implémentée, ou si une opération runtime est marquée non implémentée. Cette extraction statique ne certifie pas à elle seule les politiques indirectes dans les services.
 
@@ -90,21 +92,21 @@ Ces constats ne préjugent pas du futur resolver composable : le lot A3 devra d�
 | Priorité | Écart | Condition de sortie |
 |---|---|---|
 | Résolu dans la PR de réconciliation | 12 opérations OpenAPI sans route et 2 routes runtime absentes du contrat. | Douze opérations sont explicitement marquées `x-runtime-status: not-implemented`; les deux opérations plateforme existantes sont décrites dans OpenAPI; `openapi:validate` compare maintenant routes et opérations. Les opérations réservées ne sont pas implémentées dans cette tranche. |
-| Bloquant avant A2 | Aucun mapping exhaustif et généré route → permission/service policy → produit → établissement → ownership de ressource. | Compléter le manifeste par contrôleur/opération après réconciliation OpenAPI; prouver qu’aucune route privée ne dépend uniquement du frontend ou d’un identifiant client. |
+| Bloquant avant A2 | L’inventaire généré relie chaque route à son handler, à ses délégations détectables et aux appels directs de policy observables; il ne prouve pas encore pour chaque opération la policy effective, le produit, la portée établissement et l’ownership de la ressource. | Tracer les 249 opérations à travers les services/helpers et consigner leurs conditions effectives. Les 20 routes sans appel statiquement détecté portent désormais une base de revue individuelle; les tests négatifs correspondants et les autres cas où portée ou ownership restent implicites sont encore à compléter sur les frontières tenant/produit/établissement/ressource. |
 | OWNER guard et workflow de transfert livrés | `PATCH /organizations/{organizationId}/members/{membershipId}` refuse les changements génériques de rôle/statut d’un OWNER. Le flux dédié exige l’initiation par le propriétaire actif et l’acceptation authentifiée du membre destinataire. | PR #333 fusionnée dans `main@8c1ac67481a74c2d25a08a09061bbc341ec57a53`; CI PR #49363181329 et CI post-fusion #49365855322 réussies sur leurs SHA exacts. Le workflow ne fournit pas de notifications ni de récupération si le propriétaire est inaccessible. |
 | À suivre | Le curseur public Network est encodé en Base64 sans MAC. | La manipulation du curseur ne change pas le filtre `isPublic` ni l’ownership; elle permet de choisir la position de pagination. Ajouter une signature comme durcissement d’intégrité si le contrat le permet, sans présenter le curseur comme un contrôle d’accès. |
 | À suivre | Aucun runtime OIDC, principal BUYER complet, runtime AGENT ou fournisseur PSP live n’est prouvé par cet inventaire. | Laisser ces capacités `PLANNED`, `NOT_CONFIGURED` ou `EXTERNAL_PENDING`; les exclure des accès réellement livrés. |
 
 ## 5. Décision de séquencement
 
-La réconciliation route/contrat, le refus des mutations génériques `OWNER` et le workflow explicite de transfert sont livrés. **A2 ne doit pas commencer** tant que le manifeste route → policy → produit → établissement → ownership de ressource n’est pas complet.
+La réconciliation route/contrat, le refus des mutations génériques `OWNER`, le workflow explicite de transfert et la couverture automatisée route → handler sont livrés. **A2 ne doit pas commencer** tant que la revue sémantique route → policy effective → produit → établissement → ownership de ressource et ses tests négatifs ne sont pas complets.
 
 Les prochaines PR doivent séparer :
 
 1. la réconciliation OpenAPI/runtime avec contrôle reproductible (PR #331 fusionnée dans `main@2ee5f2557aa8a6940a39ce02448f8bc3e341964b`, CI post-fusion #49348361584 verte);
 2. le refus des mutations génériques OWNER (PR #332 fusionnée dans `main@05045dbdabd87c692936d59cef903ab29255b6c5`, CI post-fusion #49352639203 verte);
 3. le workflow explicite de transfert OWNER, avec persistance additive et tests PostgreSQL concurrents (PR #333 fusionnée dans `main@8c1ac67481a74c2d25a08a09061bbc341ec57a53`; CI PR #49363181329 et post-fusion #49365855322 réussies);
-4. le manifeste complet des politiques d’accès et la validation des routes publiques;
+4. la revue sémantique et les tests d’isolation du manifeste généré (249 routes, dont 20 bases manuelles explicitées); le manifeste est un index de preuve et non un moteur d’autorisation;
 5. le schéma additif des profils seulement après acceptation de ces preuves.
 
 ## 6. Références de code consultées
