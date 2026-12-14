@@ -152,6 +152,11 @@ describe('Identity and tenancy integration', () => {
     const organization = await organizations.create(ownerPrincipal, {
       businessTypeCode: 'COMMERCE_DISTRIBUTION', name: 'Owner transfer tenant', handle: 'owner-transfer-tenant', defaultCurrency: 'CDF', establishmentName: 'Head office',
     }) as { id: string; establishment: { id: string } };
+    await prisma.organizationEntitlement.create({ data: {
+      id: crypto.randomUUID(), organizationId: organization.id, productCode: 'MONARQUE_CONNECT', moduleCode: 'ESTABLISHMENTS',
+      effect: 'LIMIT_OVERRIDE', startsAt: new Date(Date.now() - 1_000), reason: 'C2 owner-transfer scope test fixture',
+      limitsJson: { MAX_ESTABLISHMENTS: '2' }, createdByActor: 'PLATFORM:test',
+    } });
     const secondEstablishment = await organizations.createEstablishment(ownerPrincipal, organization.id, { code: 'BRANCH', name: 'Branch', type: 'BRANCH' }) as { id: string };
     const recipientMembership = await prisma.membership.create({ data: {
       id: crypto.randomUUID(), organizationId: organization.id, userId: recipient.id, role: 'ADMIN', scopeMode: 'SELECTED_ESTABLISHMENTS', status: 'ACTIVE',
@@ -231,7 +236,8 @@ describe('Identity and tenancy integration', () => {
     await organizations.cancelOwnerTransfer(initiatorPrincipal, organization.id, canceled.id);
     await expect(prisma.ownerTransfer.findUniqueOrThrow({ where: { id: canceled.id } })).resolves.toMatchObject({ status: 'CANCELED' });
     const expiring = await organizations.createOwnerTransfer(initiatorPrincipal, organization.id, { targetMembershipId: pending.targetMembershipId, reason: 'Expiring follow-up request' }) as { id: string };
-    await prisma.ownerTransfer.update({ where: { id: expiring.id }, data: { expiresAt: new Date(Date.now() - 1_000) } });
+    const expiredAt = new Date(Date.now() - 1_000);
+    await prisma.ownerTransfer.update({ where: { id: expiring.id }, data: { createdAt: new Date(expiredAt.getTime() - 60_000), expiresAt: expiredAt } });
     await expect(organizations.acceptOwnerTransfer(recipientPrincipal, organization.id, expiring.id)).rejects.toThrow();
     await expect(prisma.ownerTransfer.findUniqueOrThrow({ where: { id: expiring.id } })).resolves.toMatchObject({ status: 'EXPIRED' });
     await expect(prisma.auditEvent.count({ where: { organizationId: organization.id, action: { in: ['OWNER_TRANSFER_REJECTED', 'OWNER_TRANSFER_CANCELED', 'OWNER_TRANSFER_EXPIRED'] } } })).resolves.toBe(3);
