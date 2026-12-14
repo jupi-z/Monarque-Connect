@@ -1,15 +1,18 @@
 # C2 — Inventaire des routes et contrôles d’accès
 
-**État : `IN_PROGRESS — A1 BLOQUÉ PAR DES ÉCARTS DE CONTRAT À RÉCONCILIER`**
-**Audit du code :** `main@4f4d384765711aba24f7141d5827b080b52f2daa`
+**État : `IN_PROGRESS — CONTRAT RÉCONCILIÉ; OWNER TRANSFER ET MANIFESTE DE POLICIES EN COURS`**
+**Audit initial du code :** `main@4f4d384765711aba24f7141d5827b080b52f2daa`
+**Base de cette mise à jour :** `main@894b828241a1652866e6bb53c07c4a65872687fb`
 **Date de l’inspection :** 14 décembre 2026
 **Portée :** inventaire de préparation C2/A1; aucun changement d’autorisation n’est activé par ce document.
 
 ## 1. Résultat vérifiable
 
-Une extraction statique des décorateurs NestJS dans les contrôleurs `src/**/**.controller.ts` compte **244 routes**. L’OpenAPI versionné dans `openapi/openapi.yaml` déclare **254 opérations**. Après normalisation des paramètres (`:id` / `{id}`), **12 opérations OpenAPI ne correspondent à aucun contrôleur trouvé** et **2 routes présentes dans le code ne sont pas documentées**.
+L’audit initial a extrait **244 routes** NestJS des contrôleurs `src/**/**.controller.ts`; l’OpenAPI déclarait **254 opérations**. Après normalisation des paramètres (`:id` / `{id}`), il y avait **12 opérations sans route runtime** et **2 routes présentes dans le code mais absentes d’OpenAPI**. La PR de réconciliation C2 ajoute les deux opérations runtime manquantes au contrat et marque les douze opérations sans implémentation `x-runtime-status: not-implemented`, sans les présenter comme disponibles. Le contrat contient alors **256 opérations** : 244 correspondent aux routes détectées et 12 sont explicitement non implémentées.
 
-Ce différentiel empêche de considérer l’inventaire A1 comme exhaustif et interdit de traiter OpenAPI seul comme preuve que chaque opération est réellement livrée. L’extraction statique compte les routes, mais ne résout pas à elle seule les appels indirects de toutes les politiques de service. Les résultats ci-dessous sont donc un inventaire de contrôle et de lacunes, pas une certification de sécurité complète.
+Le contrôle `scripts/validate-route-contract.mjs`, lancé par `npm run openapi:validate`, compare désormais les méthodes et chemins des décorateurs NestJS avec OpenAPI. Il échoue si une route runtime manque au contrat, si une opération sans route n’est pas explicitement marquée non implémentée, ou si une opération runtime est marquée non implémentée. Cette extraction statique ne certifie pas à elle seule les politiques indirectes dans les services.
+
+L’écart de représentation route/contrat est traité par le contrôle ci-dessus; les douze opérations annotées restent des contrats historiques/réservés, pas des fonctions runtime. L’extraction statique compte les routes, mais ne résout pas à elle seule les appels indirects de toutes les politiques de service. Les résultats ci-dessous sont donc un inventaire de contrôle et de lacunes, pas une certification de sécurité complète.
 
 ### Opérations déclarées dans OpenAPI sans route NestJS correspondante
 
@@ -30,14 +33,14 @@ Ce différentiel empêche de considérer l’inventaire A1 comme exhaustif et in
 
 La recherche confirme que le contrôle de confiance Network actuellement livré est `PUT /platform/organizations/{organizationId}/network-trust`, protégé par `AuthGuard` puis `PlatformAuthorizationService.assertPlatformAdmin`. Il ne faut pas le confondre avec l’ancienne opération OpenAPI de vérification générique, qui n’existe pas dans les contrôleurs.
 
-### Routes présentes dans les contrôleurs mais absentes d’OpenAPI
+### Routes runtime ajoutées au contrat dans la PR de réconciliation
 
 | Méthode et route | Contrôle de plateforme constaté |
 |---|---|
-| `PUT /platform/billing/customers/{customerId}/verification` | `AuthGuard` et `assertPlatformAdmin` dans `BillingController`. |
-| `POST /platform/billing/customers/{customerId}/organizations/{organizationId}` | `AuthGuard` et `assertPlatformAdmin` dans `BillingController`. |
+| `PUT /platform/billing/customers/{customerId}/verification` | `platformSetBillingCustomerVerification`; `AuthGuard` et `assertPlatformAdmin` dans `PlatformBillingController`. |
+| `POST /platform/billing/customers/{customerId}/organizations/{organizationId}` | `platformLinkBillingCustomerOrganization`; `AuthGuard` et `assertPlatformAdmin` dans `PlatformBillingController`. |
 
-Ces deux routes sont des opérations de contrôle plateforme; elles ne sont pas des permissions de membre de tenant. Leur absence de contrat doit être résolue avant de générer la matrice d’opérations comme source d’implémentation.
+Ces deux routes sont des opérations de contrôle plateforme, pas des permissions de membre de tenant. Leur contrat explicite le bearer auth global, les paramètres et charges validés, les résultats et les refus usuels. Le lien de facturation ne modifie aucun membership ni droit métier.
 
 ## 2. Surfaces sans `AuthGuard` local dans le code
 
@@ -86,7 +89,7 @@ Ces constats ne préjugent pas du futur resolver composable : le lot A3 devra d�
 
 | Priorité | Écart | Condition de sortie |
 |---|---|---|
-| Bloquant A1 | 12 opérations OpenAPI sans route et 2 routes runtime absentes du contrat. | Décider pour chaque opération si elle est retirée du contrat, conservée comme historique déprécié, ou implémentée dans un lot autorisé; publier les deux routes plateforme manquantes si elles restent supportées. Ajouter un contrôle automatique contrat ↔ routes. |
+| Résolu dans la PR de réconciliation | 12 opérations OpenAPI sans route et 2 routes runtime absentes du contrat. | Douze opérations sont explicitement marquées `x-runtime-status: not-implemented`; les deux opérations plateforme existantes sont décrites dans OpenAPI; `openapi:validate` compare maintenant routes et opérations. Les opérations réservées ne sont pas implémentées dans cette tranche. |
 | Bloquant avant A2 | Aucun mapping exhaustif et généré route → permission/service policy → produit → établissement → ownership de ressource. | Compléter le manifeste par contrôleur/opération après réconciliation OpenAPI; prouver qu’aucune route privée ne dépend uniquement du frontend ou d’un identifiant client. |
 | Bloquant avant A2 | `PATCH /organizations/{organizationId}/members/{membershipId}` est un mutateur générique; le rôle `OWNER` ne peut pas être assigné par DTO, mais un OWNER existant peut être désactivé/rétrogradé lorsqu’un autre OWNER actif reste. | Définir et livrer une commande explicite de transfert/continuité OWNER avant de traiter OWNER comme profil composable. Le verrouillage A0 protège le dernier OWNER contre la concurrence, mais ne remplace pas le consentement ou le contrôle de transfert. |
 | À suivre | Le curseur public Network est encodé en Base64 sans MAC. | La manipulation du curseur ne change pas le filtre `isPublic` ni l’ownership; elle permet de choisir la position de pagination. Ajouter une signature comme durcissement d’intégrité si le contrat le permet, sans présenter le curseur comme un contrôle d’accès. |
@@ -94,7 +97,7 @@ Ces constats ne préjugent pas du futur resolver composable : le lot A3 devra d�
 
 ## 5. Décision de séquencement
 
-La préparation A1 peut avancer avec le registre de permissions typé et ce relevé. **A2 ne doit pas commencer** tant que les deux écarts bloquants ci-dessus ne sont pas résolus : sinon les profils seraient conçus sur un contrat incomplet et sur une gestion OWNER qui ne possède pas encore sa frontière de commande explicite.
+La réconciliation route/contrat est couverte par la PR de maintenance C2 dédiée. **A2 ne doit pas commencer** tant que le transfert/continuité `OWNER` n’a pas sa commande explicite testée et tant que le manifeste route → policy → produit → établissement → ownership de ressource n’est pas complet; sinon les profils seraient conçus sur une frontière de gouvernance et d’accès incomplète.
 
 Les prochaines PR doivent séparer :
 
