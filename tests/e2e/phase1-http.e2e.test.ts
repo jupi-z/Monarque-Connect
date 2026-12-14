@@ -69,8 +69,14 @@ describe('Identity, tenancy and Phase 2 HTTP flows', () => {
 
   afterAll(async () => { if (app) await app.close(); });
 
-  it('supports register → login → me → organization → establishment → capabilities and blocks cross-tenant access', async () => {
+  it('proves current-user organization entry, caller-owned creation and cross-tenant denial', async () => {
     const server = app.getHttpServer() as unknown as Parameters<typeof request>[0];
+    const anonymousHandle = `anonymous-tenant-${Date.now()}`;
+    const anonymousOrganization = await request(server).post('/api/v1/organizations').send({
+      businessTypeCode: 'COMMERCE_DISTRIBUTION', name: 'Anonymous tenant', handle: anonymousHandle,
+      defaultCurrency: 'EUR', establishmentName: 'Main office',
+    }).expect(401);
+    expect(anonymousOrganization.body).toHaveProperty('type');
     const registration = await request(server).post('/api/v1/auth/register').send({ email: 'http-owner@example.com', password: 'correct horse battery staple', firstName: 'HTTP', lastName: 'Owner' }).expect(201);
     const registrationBody = bodyOf<{ email: string; id: string }>(registration);
     expect(registrationBody.email).toBe('http-owner@example.com');
@@ -78,7 +84,10 @@ describe('Identity, tenancy and Phase 2 HTTP flows', () => {
     ownerToken = bodyOf<{ accessToken: string }>(login).accessToken;
     const me = await request(server).get('/api/v1/auth/me').set('Authorization', `Bearer ${ownerToken}`).expect(200);
     expect(bodyOf<{ email: string }>(me).email).toBe('http-owner@example.com');
+    await request(server).get('/api/v1/organizations').expect(401);
     await request(server).post('/api/v1/organizations').set('Authorization', `Bearer ${ownerToken}`).send({ businessTypeCode: 'COMMERCE_DISTRIBUTION', name: 'Enterprise attempt', handle: 'enterprise-attempt', defaultCurrency: 'EUR', establishmentName: 'Main office', planCode: 'ENTERPRISE' }).expect(400);
+    await request(server).post('/api/v1/organizations').set('Authorization', `Bearer ${ownerToken}`).send({ businessTypeCode: 'COMMERCE_DISTRIBUTION', name: 'Forged owner attempt', handle: 'forged-owner-attempt', defaultCurrency: 'EUR', establishmentName: 'Main office', ownerUserId: registrationBody.id }).expect(400);
+    expect(await prisma.organization.count({ where: { handle: { in: [anonymousHandle, 'forged-owner-attempt'] } } })).toBe(0);
     const organizationResponse = await request(server).post('/api/v1/organizations').set('Authorization', `Bearer ${ownerToken}`).send({ businessTypeCode: 'COMMERCE_DISTRIBUTION', name: 'HTTP Tenant', handle: 'http-tenant', defaultCurrency: 'EUR', establishmentName: 'Main office' });
     const organization = await expectHttpStatusWithDiagnostics(organizationResponse, 201, 'Phase 1 HTTP E2E', 'create organization', async () => {
       const [existing, owner, connectPlan] = await Promise.all([
@@ -91,6 +100,8 @@ describe('Identity, tenancy and Phase 2 HTTP flows', () => {
     const organizationBody = bodyOf<{ id: string; establishment: { isPrimary: boolean } }>(organization);
     organizationId = organizationBody.id;
     expect(organizationBody.establishment.isPrimary).toBe(true);
+    await expect(prisma.membership.findUniqueOrThrow({ where: { organizationId_userId: { organizationId, userId: registrationBody.id } } }))
+      .resolves.toMatchObject({ role: 'OWNER', status: 'ACTIVE', scopeMode: 'ALL_ESTABLISHMENTS' });
     const organizations = await request(server).get('/api/v1/organizations').set('Authorization', `Bearer ${ownerToken}`).expect(200);
     expect(bodyOf<unknown[]>(organizations)).toHaveLength(1);
     const establishments = await request(server).get(`/api/v1/organizations/${organizationId}/establishments`).set('Authorization', `Bearer ${ownerToken}`).expect(200);
@@ -119,7 +130,10 @@ describe('Identity, tenancy and Phase 2 HTTP flows', () => {
     const otherRegistration = await request(server).post('/api/v1/auth/register').send({ email: 'http-other@example.com', password: 'correct horse battery staple', firstName: 'HTTP', lastName: 'Other' }).expect(201);
     const otherRegistrationBody = bodyOf<{ email: string }>(otherRegistration);
     const otherLogin = await request(server).post('/api/v1/auth/login').send({ identifier: otherRegistrationBody.email, password: 'correct horse battery staple' }).expect(200);
-    const forbidden = await request(server).get(`/api/v1/organizations/${organizationId}`).set('Authorization', `Bearer ${bodyOf<{ accessToken: string }>(otherLogin).accessToken}`).expect('Content-Type', /application\/problem\+json/).expect(403);
+    const outsiderToken = bodyOf<{ accessToken: string }>(otherLogin).accessToken;
+    const outsiderOrganizations = await request(server).get('/api/v1/organizations').set('Authorization', `Bearer ${outsiderToken}`).expect(200);
+    expect(bodyOf<Array<{ id: string }>>(outsiderOrganizations)).toEqual([]);
+    const forbidden = await request(server).get(`/api/v1/organizations/${organizationId}`).set('Authorization', `Bearer ${outsiderToken}`).expect('Content-Type', /application\/problem\+json/).expect(403);
     expect(bodyOf<{ type: string; requestId: string }>(forbidden).type).toContain('/problems/403');
     expect(bodyOf<{ type: string; requestId: string }>(forbidden).requestId).toBeTruthy();
   });
