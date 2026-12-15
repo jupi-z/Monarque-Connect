@@ -312,6 +312,64 @@ describe('Identity and tenancy integration', () => {
     await expect(prisma.auditEvent.findFirst({ where: { actorUserId: owner.id, action: 'SESSION_REVOKED' }, orderBy: { occurredAt: 'desc' } })).resolves.toMatchObject({ targetType: 'RefreshSession' });
   });
 
+  it('limits logout to the authenticated user and selected session', async () => {
+    const owner = await auth.register({ email: 'logout-scope-owner@example.com', password: 'correct horse battery staple', firstName: 'Logout', lastName: 'Owner' });
+    const other = await auth.register({ email: 'logout-scope-other@example.com', password: 'correct horse battery staple', firstName: 'Other', lastName: 'User' });
+    const ownerSession = await auth.login({ identifier: owner.email, password: 'correct horse battery staple' });
+    const otherSession = await auth.login({ identifier: other.email, password: 'correct horse battery staple' });
+
+    // Even if a caller supplies another user's session id to the service, both
+    // principal fields must match before any refresh session is revoked.
+    await auth.logout({ userId: owner.id, sessionId: otherSession.sessionId });
+    await expect(prisma.refreshSession.findUniqueOrThrow({ where: { id: otherSession.sessionId } })).resolves.toMatchObject({ revokedAt: null });
+
+    await auth.logout({ userId: owner.id, sessionId: ownerSession.sessionId });
+    const revokedOwnerSession = await prisma.refreshSession.findUniqueOrThrow({ where: { id: ownerSession.sessionId }, select: { revokedAt: true } });
+    expect(revokedOwnerSession.revokedAt).toBeInstanceOf(Date);
+    await expect(prisma.refreshSession.findUniqueOrThrow({ where: { id: otherSession.sessionId } })).resolves.toMatchObject({ revokedAt: null });
+    await expect(prisma.auditEvent.count({ where: { actorUserId: owner.id, action: 'SESSION_REVOKED' } })).resolves.toBe(1);
+    await expect(prisma.auditEvent.count({ where: { actorUserId: other.id, action: 'SESSION_REVOKED' } })).resolves.toBe(0);
+  });
+
+  it('changes only the authenticated user password, revokes other sessions and keeps the current session', async () => {
+    const owner = await auth.register({ email: 'password-scope-owner@example.com', password: 'correct horse battery staple', firstName: 'Password', lastName: 'Owner' });
+    const other = await auth.register({ email: 'password-scope-other@example.com', password: 'correct horse battery staple', firstName: 'Other', lastName: 'User' });
+    const currentSession = await auth.login({ identifier: owner.email, password: 'correct horse battery staple' });
+    const otherOwnerSession = await auth.login({ identifier: owner.email, password: 'correct horse battery staple' });
+    const unrelatedSession = await auth.login({ identifier: other.email, password: 'correct horse battery staple' });
+
+    await auth.changePassword({ userId: owner.id, sessionId: currentSession.sessionId }, {
+      currentPassword: 'correct horse battery staple', newPassword: 'new correct horse battery staple',
+    });
+
+    await expect(prisma.refreshSession.findUniqueOrThrow({ where: { id: currentSession.sessionId } })).resolves.toMatchObject({ revokedAt: null });
+    const revokedOtherOwnerSession = await prisma.refreshSession.findUniqueOrThrow({ where: { id: otherOwnerSession.sessionId }, select: { revokedAt: true } });
+    expect(revokedOtherOwnerSession.revokedAt).toBeInstanceOf(Date);
+    await expect(prisma.refreshSession.findUniqueOrThrow({ where: { id: unrelatedSession.sessionId } })).resolves.toMatchObject({ revokedAt: null });
+    await expect(auth.login({ identifier: owner.email, password: 'correct horse battery staple' })).rejects.toThrow();
+    const newCredentialSession = await auth.login({ identifier: owner.email, password: 'new correct horse battery staple' });
+    expect(typeof newCredentialSession.sessionId).toBe('string');
+    await expect(prisma.auditEvent.count({ where: { actorUserId: owner.id, action: 'SESSION_REVOKED' } })).resolves.toBe(1);
+    await expect(prisma.outboxEvent.count({ where: { eventType: 'identity.session.revoked', aggregateId: owner.id } })).resolves.toBe(1);
+    await expect(prisma.auditEvent.count({ where: { actorUserId: other.id, action: 'SESSION_REVOKED' } })).resolves.toBe(0);
+  });
+
+  it('does not mutate credentials or sessions when password change reauthentication fails', async () => {
+    const owner = await auth.register({ email: 'password-reject-owner@example.com', password: 'correct horse battery staple', firstName: 'Password', lastName: 'Owner' });
+    const currentSession = await auth.login({ identifier: owner.email, password: 'correct horse battery staple' });
+    const secondSession = await auth.login({ identifier: owner.email, password: 'correct horse battery staple' });
+
+    await expect(auth.changePassword({ userId: owner.id, sessionId: currentSession.sessionId }, {
+      currentPassword: 'wrong current password', newPassword: 'attacker supplied new password',
+    })).rejects.toThrow();
+
+    await expect(prisma.refreshSession.findUniqueOrThrow({ where: { id: currentSession.sessionId } })).resolves.toMatchObject({ revokedAt: null });
+    await expect(prisma.refreshSession.findUniqueOrThrow({ where: { id: secondSession.sessionId } })).resolves.toMatchObject({ revokedAt: null });
+    const unchangedCredentialSession = await auth.login({ identifier: owner.email, password: 'correct horse battery staple' });
+    expect(typeof unchangedCredentialSession.sessionId).toBe('string');
+    await expect(prisma.auditEvent.count({ where: { actorUserId: owner.id, action: 'SESSION_REVOKED' } })).resolves.toBe(0);
+  });
+
   it('enforces explicit commercial module activation with idempotent audit and outbox behavior', async () => {
     const owner = await auth.register({ email: 'activation@example.com', password: 'correct horse battery staple', firstName: 'Activation', lastName: 'Owner' });
     const created = await organizations.create({ userId: owner.id, sessionId: '00000000-0000-0000-0000-000000000005' }, {
