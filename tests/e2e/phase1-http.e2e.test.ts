@@ -84,6 +84,21 @@ describe('Identity, tenancy and Phase 2 HTTP flows', () => {
     ownerToken = bodyOf<{ accessToken: string }>(login).accessToken;
     const me = await request(server).get('/api/v1/auth/me').set('Authorization', `Bearer ${ownerToken}`).expect(200);
     expect(bodyOf<{ email: string }>(me).email).toBe('http-owner@example.com');
+    for (const [path, expectedKeys, versionPrefix] of [
+      ['/api/v1/catalog/currencies', ['code', 'minorUnitDigits', 'registryVersion', 'sourceRevision'], 'currencies-v'],
+      ['/api/v1/catalog/measure-units', ['code', 'displayName', 'dimension', 'baseUnitCode', 'numerator', 'denominator', 'registryVersion', 'sourceRevision'], 'measure-units-v'],
+    ] as const) {
+      await request(server).get(path).expect(401);
+      const registry = bodyOf<{ version: string; items: Array<Record<string, unknown>> }>(await request(server)
+        .get(path).set('Authorization', `Bearer ${ownerToken}`).expect(200));
+      expect(registry.version).toMatch(new RegExp(`^${versionPrefix}\\d+$`));
+      expect(registry.items.length).toBeGreaterThan(0);
+      for (const item of registry.items) {
+        expect(Object.keys(item).sort()).toEqual([...expectedKeys].sort());
+        expect(item).not.toHaveProperty('organizationId');
+        expect(item).not.toHaveProperty('establishmentId');
+      }
+    }
     await request(server).get('/api/v1/organizations').expect(401);
     await request(server).post('/api/v1/organizations').set('Authorization', `Bearer ${ownerToken}`).send({ businessTypeCode: 'COMMERCE_DISTRIBUTION', name: 'Enterprise attempt', handle: 'enterprise-attempt', defaultCurrency: 'EUR', establishmentName: 'Main office', planCode: 'ENTERPRISE' }).expect(400);
     await request(server).post('/api/v1/organizations').set('Authorization', `Bearer ${ownerToken}`).send({ businessTypeCode: 'COMMERCE_DISTRIBUTION', name: 'Forged owner attempt', handle: 'forged-owner-attempt', defaultCurrency: 'EUR', establishmentName: 'Main office', ownerUserId: registrationBody.id }).expect(400);
