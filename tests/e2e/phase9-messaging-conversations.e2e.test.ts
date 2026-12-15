@@ -5,6 +5,7 @@ import { exportPKCS8, exportSPKI } from 'jose';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Test } from '@nestjs/testing';
 import { ValidationPipe, type INestApplication } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import request from 'supertest';
 import type { Response } from 'supertest';
 import { AppModule } from '../../src/app.module.js';
@@ -20,6 +21,8 @@ describe('Phase 9 conversation and invitation HTTP flow', () => {
   let prisma: PrismaService;
   let ownerOneToken = '';
   let ownerTwoToken = '';
+  let platformToken = '';
+  let platformAdminUserId = '';
   let ownerOneOrganizationId = '';
   let ownerTwoOrganizationId = '';
 
@@ -118,6 +121,10 @@ describe('Phase 9 conversation and invitation HTTP flow', () => {
     ownerOneToken = ownerOne.token;
     const ownerTwo = await registerAndLogin(server, 'phase9-task3-two@example.test');
     ownerTwoToken = ownerTwo.token;
+    const platformAdmin = await registerAndLogin(server, 'phase9-task3-platform@example.test');
+    platformToken = platformAdmin.token;
+    platformAdminUserId = platformAdmin.userId;
+    app.get(ConfigService).set('PLATFORM_ADMIN_USER_IDS', [platformAdmin.userId]);
     ownerOneOrganizationId = bodyOf<{ id: string }>(await request(server).post('/api/v1/organizations').set('Authorization', `Bearer ${ownerOneToken}`).send({ businessTypeCode: 'COMMERCE_DISTRIBUTION', name: 'Messaging One', handle: `msg-one-${randomUUID().slice(0, 8)}`, defaultCurrency: 'EUR', establishmentName: 'One office' }).expect(201)).id;
     ownerTwoOrganizationId = bodyOf<{ id: string }>(await request(server).post('/api/v1/organizations').set('Authorization', `Bearer ${ownerTwoToken}`).send({ businessTypeCode: 'COMMERCE_DISTRIBUTION', name: 'Messaging Two', handle: `msg-two-${randomUUID().slice(0, 8)}`, defaultCurrency: 'EUR', establishmentName: 'Two office' }).expect(201)).id;
     await request(server).patch(`/api/v1/organizations/${ownerOneOrganizationId}/network-profile`).set('Authorization', `Bearer ${ownerOneToken}`).send({ isPublic: true }).expect(200);
@@ -179,6 +186,37 @@ describe('Phase 9 conversation and invitation HTTP flow', () => {
     await expect(prisma.outboxEvent.count({ where: { eventType: 'messaging.message.sent.v1' } })).resolves.toBe(1);
     await expect(prisma.messagingInvitation.count({ where: { conversationId: first.id, status: 'ACCEPTED' } })).resolves.toBe(2);
     await expect(prisma.outboxEvent.count({ where: { eventType: 'messaging.organization_invitation.accepted.v1' } })).resolves.toBe(1);
+  });
+
+  it('restricts the network trust command to configured platform principals and records one auditable idempotent change', async () => {
+    const server = app.getHttpServer() as unknown as Parameters<typeof request>[0];
+    const route = `/api/v1/platform/organizations/${ownerTwoOrganizationId}/network-trust`;
+    const idempotencyKey = `phase9-platform-trust-${randomUUID()}`;
+    const input = {
+      status: 'VERIFIED',
+      reason: 'Synthetic platform authorization verification',
+      method: 'CONTROL_PLANE',
+      verificationExpiresAt: '2027-01-01T00:00:00.000Z',
+    };
+
+    await request(server).put(route).send(input).expect(401);
+    await request(server).put(route).set('Authorization', `Bearer ${ownerOneToken}`).send(input).expect(403);
+    await request(server).put(route).set('Authorization', `Bearer ${ownerTwoToken}`).send(input).expect(403);
+    await request(server).put(route).set('Authorization', `Bearer ${ownerTwoToken}`).send({ ...input, actorType: 'PLATFORM', actorUserId: 'forged-actor' }).expect(400);
+
+    await expect(prisma.organizationNetworkTrust.findUnique({ where: { organizationId: ownerTwoOrganizationId } })).resolves.toBeNull();
+    await expect(prisma.auditEvent.count({ where: { organizationId: ownerTwoOrganizationId, action: 'NETWORK_TRUST_CHANGED' } })).resolves.toBe(0);
+    await expect(prisma.outboxEvent.count({ where: { organizationId: ownerTwoOrganizationId, eventType: 'organization.verification_changed' } })).resolves.toBe(0);
+
+    const first = bodyOf<{ organizationId: string; verificationStatus: string }>(await request(server)
+      .put(route).set('Authorization', `Bearer ${platformToken}`).set('Idempotency-Key', idempotencyKey).send(input).expect(200));
+    const replay = bodyOf<{ organizationId: string; verificationStatus: string }>(await request(server)
+      .put(route).set('Authorization', `Bearer ${platformToken}`).set('Idempotency-Key', idempotencyKey).send(input).expect(200));
+
+    expect(first).toMatchObject({ organizationId: ownerTwoOrganizationId, verificationStatus: 'VERIFIED' });
+    expect(replay).toEqual(first);
+    await expect(prisma.auditEvent.count({ where: { organizationId: ownerTwoOrganizationId, action: 'NETWORK_TRUST_CHANGED', actorUserId: platformAdminUserId } })).resolves.toBe(1);
+    await expect(prisma.outboxEvent.count({ where: { organizationId: ownerTwoOrganizationId, eventType: 'organization.verification_changed' } })).resolves.toBe(1);
   });
 });
 
