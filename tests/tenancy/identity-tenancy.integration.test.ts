@@ -324,7 +324,8 @@ describe('Identity and tenancy integration', () => {
     await expect(prisma.refreshSession.findUniqueOrThrow({ where: { id: otherSession.sessionId } })).resolves.toMatchObject({ revokedAt: null });
 
     await auth.logout({ userId: owner.id, sessionId: ownerSession.sessionId });
-    await expect(prisma.refreshSession.findUniqueOrThrow({ where: { id: ownerSession.sessionId } })).resolves.toMatchObject({ revokedAt: expect.any(Date) });
+    const revokedOwnerSession = await prisma.refreshSession.findUniqueOrThrow({ where: { id: ownerSession.sessionId }, select: { revokedAt: true } });
+    expect(revokedOwnerSession.revokedAt).toBeInstanceOf(Date);
     await expect(prisma.refreshSession.findUniqueOrThrow({ where: { id: otherSession.sessionId } })).resolves.toMatchObject({ revokedAt: null });
     await expect(prisma.auditEvent.count({ where: { actorUserId: owner.id, action: 'SESSION_REVOKED' } })).resolves.toBe(1);
     await expect(prisma.auditEvent.count({ where: { actorUserId: other.id, action: 'SESSION_REVOKED' } })).resolves.toBe(0);
@@ -342,10 +343,12 @@ describe('Identity and tenancy integration', () => {
     });
 
     await expect(prisma.refreshSession.findUniqueOrThrow({ where: { id: currentSession.sessionId } })).resolves.toMatchObject({ revokedAt: null });
-    await expect(prisma.refreshSession.findUniqueOrThrow({ where: { id: otherOwnerSession.sessionId } })).resolves.toMatchObject({ revokedAt: expect.any(Date) });
+    const revokedOtherOwnerSession = await prisma.refreshSession.findUniqueOrThrow({ where: { id: otherOwnerSession.sessionId }, select: { revokedAt: true } });
+    expect(revokedOtherOwnerSession.revokedAt).toBeInstanceOf(Date);
     await expect(prisma.refreshSession.findUniqueOrThrow({ where: { id: unrelatedSession.sessionId } })).resolves.toMatchObject({ revokedAt: null });
     await expect(auth.login({ identifier: owner.email, password: 'correct horse battery staple' })).rejects.toThrow();
-    await expect(auth.login({ identifier: owner.email, password: 'new correct horse battery staple' })).resolves.toMatchObject({ sessionId: expect.any(String) });
+    const newCredentialSession = await auth.login({ identifier: owner.email, password: 'new correct horse battery staple' });
+    expect(typeof newCredentialSession.sessionId).toBe('string');
     await expect(prisma.auditEvent.count({ where: { actorUserId: owner.id, action: 'SESSION_REVOKED' } })).resolves.toBe(1);
     await expect(prisma.outboxEvent.count({ where: { eventType: 'identity.session.revoked', aggregateId: owner.id } })).resolves.toBe(1);
     await expect(prisma.auditEvent.count({ where: { actorUserId: other.id, action: 'SESSION_REVOKED' } })).resolves.toBe(0);
@@ -362,7 +365,8 @@ describe('Identity and tenancy integration', () => {
 
     await expect(prisma.refreshSession.findUniqueOrThrow({ where: { id: currentSession.sessionId } })).resolves.toMatchObject({ revokedAt: null });
     await expect(prisma.refreshSession.findUniqueOrThrow({ where: { id: secondSession.sessionId } })).resolves.toMatchObject({ revokedAt: null });
-    await expect(auth.login({ identifier: owner.email, password: 'correct horse battery staple' })).resolves.toMatchObject({ sessionId: expect.any(String) });
+    const unchangedCredentialSession = await auth.login({ identifier: owner.email, password: 'correct horse battery staple' });
+    expect(typeof unchangedCredentialSession.sessionId).toBe('string');
     await expect(prisma.auditEvent.count({ where: { actorUserId: owner.id, action: 'SESSION_REVOKED' } })).resolves.toBe(0);
   });
 
