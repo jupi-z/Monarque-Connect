@@ -11,6 +11,8 @@ PR #340 ajoute une preuve PostgreSQL pour `POST /auth/refresh` : deux utilisatio
 
 PR #341 ajoute les preuves PostgreSQL de portée de la déconnexion, de révocation des autres sessions après changement de mot de passe et d’absence de mutation si la réauthentification échoue. Sa CI PR [#49425781355](https://github.com/jupi-z/Monarque-Connect/actions/runs/49425781355) a réussi sur `757ef12c6eca0e70a33c31af2d34cbaa7db79505`; sa CI post-fusion [#49427585734](https://github.com/jupi-z/Monarque-Connect/actions/runs/49427585734) a réussi sur `main@4a5e38150e8376370c1f287891d08d77d29794da`. Ces contrôles ponctuels n’achèvent pas la revue des autres routes.
 
+PR #343 ajoute un E2E HTTP PostgreSQL au contrôle plateforme de confiance réseau : les requêtes anonymes et les propriétaires tenant sont refusés, les champs d’acteur forgés sont rejetés et aucune écriture n’a lieu avant une autorisation plateforme configurée. La commande autorisée est idempotente et produit un seul audit et un seul événement Outbox. La CI [#49599385055, tentative 3](https://github.com/jupi-z/Monarque-Connect/actions/runs/49599385055) a réussi sur `736d332076babfad47c55bb3697e2664da24bf1`; cette preuve couvre cette opération uniquement et ne clôt pas la revue sémantique des routes.
+
 ## Objet
 
 Ce manifeste est un index auditable des routes HTTP découvertes dans les contrôleurs NestJS. Il relie une route à son `operationId` OpenAPI, au fichier/classe/handler, aux gardes Nest locales, à la présence d’un paramètre `CurrentPrincipal`, aux délégations vers les services injectés et aux appels d’autorisation directement traçables dans ces services.
