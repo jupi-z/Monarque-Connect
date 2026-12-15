@@ -201,6 +201,39 @@ describe('Phase 9.6 Billing HTTP flow', () => {
     await expect(prisma.subscription.findUnique({ where: { id: subscription.id } })).resolves.toMatchObject({ status: 'ACTIVE' });
   });
 
+  it('restricts platform billing reports and job execution to configured platform administrators', async () => {
+    const server = serverOf(app);
+    const prisma = app.get(PrismaService);
+    const safePastDate = '2000-01-01T00:00:00.000Z';
+    const invoiceCountBefore = await prisma.billingInvoice.count();
+    const paymentAttemptCountBefore = await prisma.billingPaymentAttempt.count();
+
+    for (const path of ['/api/v1/platform/billing/terms', '/api/v1/platform/billing/invoices']) {
+      await request(server).get(path).expect(401);
+      await request(server).get(path).set('Authorization', `Bearer ${ownerToken}`).expect(403);
+      await request(server).get(path).set('Authorization', `Bearer ${platformAdminToken}`).expect(200);
+    }
+
+    const jobRoutes = [
+      { path: '/api/v1/platform/billing/renewals/run', expected: { invoicesIssued: 0, paymentAttemptsCreated: 0 } },
+      { path: '/api/v1/platform/billing/dunning/run', expected: { pastDue: 0, suspended: 0 } },
+    ] as const;
+    for (const { path } of jobRoutes) {
+      await request(server).post(path).send({ at: safePastDate, limit: 10, provider: 'TEST' }).expect(401);
+      await request(server).post(path).set('Authorization', `Bearer ${ownerToken}`).send({ at: safePastDate, limit: 10, provider: 'TEST' }).expect(403);
+      await request(server).post(path).set('Authorization', `Bearer ${otherToken}`).send({ at: safePastDate, limit: 10, provider: 'TEST' }).expect(403);
+    }
+
+    for (const { path, expected } of jobRoutes) {
+      const result = bodyOf<Record<string, number>>(await request(server)
+        .post(path).set('Authorization', `Bearer ${platformAdminToken}`).send({ at: safePastDate, limit: 10, provider: 'TEST' }).expect(200));
+      expect(result).toEqual(expected);
+    }
+
+    await expect(prisma.billingInvoice.count()).resolves.toBe(invoiceCountBefore);
+    await expect(prisma.billingPaymentAttempt.count()).resolves.toBe(paymentAttemptCountBefore);
+  });
+
   it('publishes a versioned price only through the platform admin surface', async () => {
     const server = serverOf(app);
     const input = { planCode: 'BUSINESS', billingPeriod: 'YEARLY', currency: 'USD', baseAmountMinor: 4600, welcomeAmountMinor: 4600, annualDiscountAmountMinor: 0, includedEstablishments: 3, addonAmountMinor: 800, addonCapacityUnits: 1 };
