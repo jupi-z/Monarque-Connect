@@ -169,6 +169,20 @@ La PR [#348](https://github.com/jupi-z/Monarque-Connect/pull/348) ajoute une bou
 
 État CI observé pour le head `d4595a181b175e583cdd1d433fba5c36a5ba8725` : run Backend CI [#50494205999](https://github.com/jupi-z/Monarque-Connect/actions/runs/50494205999) terminé en échec avant qu'une étape du job ne soit créée; le job n'expose aucune étape et l'API de journaux retourne `BlobNotFound`. Ce résultat ne prouve ni un échec ni une réussite du test ajouté. La CI GitHub-hosted complète reste à exécuter sur le SHA exact.
 
+### Traces manuelles des routes Owner Transfer
+
+Les cinq routes dédiées de transfert d’OWNER sont volontairement hors des permissions ERP génériques. La lecture de `src/tenancy/organization.service.ts` confirme des politiques de membership et de participant spécifiques :
+
+| Route / opération | Contrôle effectif observé |
+|---|---|
+| `GET /organizations/{organizationId}/owner-transfer` — `getPendingOwnerTransfer` | Membership actif obligatoire; accès réservé à OWNER ou au membre désigné comme destinataire. La requête est limitée à la même organisation, à l’état `PENDING` et à une expiration future. |
+| `POST /organizations/{organizationId}/owner-transfer` — `requestOwnerTransfer` | OWNER actif obligatoire, revalidé sous verrou de l’organisation; la cible doit être un membership actif non-OWNER de la même organisation et son utilisateur actif. Motif obligatoire; audit et Outbox. |
+| `POST .../{transferId}/accept` — `acceptOwnerTransfer` | Membership actif revalidé sous verrou; seul le membership destinataire peut accepter. La ligne de transfert est recherchée par `transferId + organizationId`; l’expiration et l’éligibilité de l’OWNER source sont revérifiées dans la transaction. |
+| `POST .../{transferId}/cancel` — `cancelOwnerTransfer` | Seul le membership OWNER source peut annuler; transfert limité par `transferId + organizationId`, verrouillé et encore `PENDING`. |
+| `POST .../{transferId}/reject` — `rejectOwnerTransfer` | Seul le membership destinataire peut rejeter; transfert limité par `transferId + organizationId`, verrouillé et encore `PENDING`. |
+
+Les transitions concurrentes sont sérialisées par verrouillage de l’organisation et du transfert; audit et événements sont écrits avec la mutation. La couverture HTTP de la PR #333 et les refus d’acteur/destinataire consignés avec la PR #337 sont des preuves limitées à ce workflow, pas une preuve des autres routes.
+
 ### Verdict provisoire
 
 La revue source confirme pour les routes tenant recensées la présence du garde/principal et d'une policy détectée, ou identifie explicitement les deux lectures publiques Network. Les routes sans garde local et les douze opérations contractuelles sans runtime restent séparées des routes métier protégées. Aucune permission ni route n'a été modifiée.
