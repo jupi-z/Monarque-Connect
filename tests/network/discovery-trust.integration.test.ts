@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { generateKeyPair } from 'node:crypto';
+import { generateKeyPair, randomUUID } from 'node:crypto';
 import { promisify } from 'node:util';
 import { exportPKCS8, exportSPKI } from 'jose';
 import { Test } from '@nestjs/testing';
@@ -89,6 +89,39 @@ describe('Network discovery and trust projections', () => {
     expect(body.items[0]).not.toHaveProperty('entitlements');
     expect(body.nextCursor).toBeNull();
     await request(serverOf(app)).get('/api/v1/network/organizations').query({ verified: 'not-a-boolean' }).expect(400);
+  });
+
+  it('treats an expired verification as expired in discovery and public trust', async () => {
+    const expiredAt = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    await prisma.organizationNetworkTrust.upsert({
+      where: { organizationId: publicOrganizationId },
+      create: { id: randomUUID(), organizationId: publicOrganizationId, verificationStatus: 'VERIFIED', verifiedAt: expiredAt, verificationExpiresAt: expiredAt, publishedCredentials: [] },
+      update: { verificationStatus: 'VERIFIED', verifiedAt: expiredAt, verificationExpiresAt: expiredAt, publishedCredentials: [] },
+    });
+
+    const trust = bodyOf<{ verificationStatus: string; verifiedAt: string; verificationExpiresAt: string }>(
+      await request(serverOf(app)).get(`/api/v1/network/organizations/${publicOrganizationId}/trust`).expect(200),
+    );
+    expect(trust.verificationStatus).toBe('EXPIRED');
+    expect(trust.verificationExpiresAt).toBe(expiredAt.toISOString());
+
+    const verifiedOnly = bodyOf<{ items: Array<{ organizationId: string }> }>(
+      await request(serverOf(app)).get('/api/v1/network/organizations').query({ q: 'Alpha Discovery Network', verified: true }).expect(200),
+    );
+    expect(verifiedOnly.items).toEqual([]);
+
+    const unverifiedIncludingExpired = bodyOf<{ items: Array<{ organizationId: string; verified: boolean }> }>(
+      await request(serverOf(app)).get('/api/v1/network/organizations').query({ q: 'Alpha Discovery Network', verified: false }).expect(200),
+    );
+    expect(unverifiedIncludingExpired.items).toHaveLength(1);
+    expect(unverifiedIncludingExpired.items[0]).toMatchObject({ organizationId: publicOrganizationId, verified: false });
+
+    const futureExpiry = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    await prisma.organizationNetworkTrust.update({ where: { organizationId: publicOrganizationId }, data: { verificationExpiresAt: futureExpiry } });
+    const currentlyVerified = bodyOf<{ items: Array<{ organizationId: string; verified: boolean }> }>(
+      await request(serverOf(app)).get('/api/v1/network/organizations').query({ q: 'Alpha Discovery Network', verified: true }).expect(200),
+    );
+    expect(currentlyVerified.items).toEqual([expect.objectContaining({ organizationId: publicOrganizationId, verified: true })]);
   });
 
   it('does not reveal private organizations through discovery or trust', async () => {
