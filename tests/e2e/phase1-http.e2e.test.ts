@@ -1,4 +1,5 @@
 import { beforeAll, afterAll, describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { generateKeyPair } from 'node:crypto';
 import { promisify } from 'node:util';
 import { exportPKCS8, exportSPKI } from 'jose';
@@ -236,6 +237,36 @@ describe('Identity, tenancy and Phase 2 HTTP flows', () => {
     }
     await request(server).post('/api/v1/auth/login').send({ identifier: 'unknown-rate-limited@example.com', password: 'wrong password' }).expect(429);
   });
+
+  it('rejects unauthenticated requests on every runtime route guarded by AuthGuard', async () => {
+    const server = app.getHttpServer() as unknown as Parameters<typeof request>[0];
+    const manifest = JSON.parse(readFileSync(new URL('../../Docs/164_C2_ACCESS_POLICY_MANIFEST.json', import.meta.url), 'utf8')) as {
+      routes: Array<{ method: string; path: string; runtimeStatus: string; localAuthGuards: string[] }>;
+    };
+    const protectedRoutes = manifest.routes.filter((route) => route.runtimeStatus === 'implemented' && route.localAuthGuards.includes('AuthGuard'));
+    expect(protectedRoutes.length).toBeGreaterThan(0);
+
+    for (const route of protectedRoutes) {
+      const path = `/api/v1${route.path.replace(/\{([^}]+)\}/g, (_match, name: string) => {
+        if (name === 'productCode') return 'MONARQUE_CONNECT';
+        if (name === 'moduleCode') return 'CRM';
+        if (name === 'provider') return 'TEST';
+        if (name === 'token') return 'synthetic-invalid-token';
+        return '00000000-0000-4000-8000-000000000001';
+      })}`;
+      let response: Response;
+      switch (route.method) {
+        case 'GET': response = await request(server).get(path); break;
+        case 'POST': response = await request(server).post(path); break;
+        case 'PUT': response = await request(server).put(path); break;
+        case 'PATCH': response = await request(server).patch(path); break;
+        case 'DELETE': response = await request(server).delete(path); break;
+        default: throw new Error(`Unsupported route method in C2 manifest: ${route.method}`);
+      }
+      expect(response.status, `Unauthenticated ${route.method} ${route.path}`).toBe(401);
+    }
+  });
+
 });
 
 function bodyOf<T>(response: Response): T {
