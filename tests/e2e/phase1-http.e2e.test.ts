@@ -237,6 +237,7 @@ describe('Identity, tenancy and Phase 2 HTTP flows', () => {
     }
     await request(server).post('/api/v1/auth/login').send({ identifier: 'unknown-rate-limited@example.com', password: 'wrong password' }).expect(429);
   });
+
   it('rejects unauthenticated requests on every runtime route guarded by AuthGuard', async () => {
     const server = app.getHttpServer() as unknown as Parameters<typeof request>[0];
     const manifest = JSON.parse(readFileSync(new URL('../../Docs/164_C2_ACCESS_POLICY_MANIFEST.json', import.meta.url), 'utf8')) as {
