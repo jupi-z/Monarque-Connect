@@ -106,6 +106,40 @@ describe('validateEnvironment', () => {
     })).toMatchObject({ PILOT_FREE_MODE: true, FAIRSCALE_BILLING_LIVE_ENABLED: false });
   });
 
+  it('allows sandbox PawaPay only in development/test with credentials and a canonical HTTPS callback', () => {
+    expect(validateEnvironment({
+      NODE_ENV: 'test',
+      DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/test',
+      FAIRSCALE_BILLING_PROVIDER: 'PAWAPAY_SANDBOX',
+      PAWAPAY_API_TOKEN: 'sandbox-test-token',
+      PAWAPAY_IDEMPOTENCY_HMAC_SECRET: 'a'.repeat(40),
+      PAWAPAY_CALLBACK_URL: 'https://sandbox.example/api/v1/billing/providers/PAWAPAY_SANDBOX/webhook',
+    })).toMatchObject({ FAIRSCALE_BILLING_PROVIDER: 'PAWAPAY_SANDBOX' });
+  });
+
+  it('rejects PawaPay sandbox in staging and production', () => {
+    expect(() => validateEnvironment({
+      NODE_ENV: 'production',
+      DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/test',
+      FAIRSCALE_BILLING_PROVIDER: 'PAWAPAY_SANDBOX',
+      PAWAPAY_API_TOKEN: 'sandbox-test-token',
+      PAWAPAY_IDEMPOTENCY_HMAC_SECRET: 'a'.repeat(40),
+      PAWAPAY_CALLBACK_URL: 'https://sandbox.example/api/v1/billing/providers/PAWAPAY_SANDBOX/webhook',
+    })).toThrow(/may not be configured/);
+  });
+
+  it('requires PawaPay outbound signing key and key ID to be configured together', () => {
+    expect(() => validateEnvironment({
+      NODE_ENV: 'test',
+      DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/test',
+      FAIRSCALE_BILLING_PROVIDER: 'PAWAPAY_SANDBOX',
+      PAWAPAY_API_TOKEN: 'sandbox-test-token',
+      PAWAPAY_IDEMPOTENCY_HMAC_SECRET: 'a'.repeat(40),
+      PAWAPAY_CALLBACK_URL: 'https://sandbox.example/api/v1/billing/providers/PAWAPAY_SANDBOX/webhook',
+      PAWAPAY_REQUEST_SIGNING_KEY_ID: 'sandbox-key:1',
+    })).toThrow(/must be configured together/);
+  });
+
   it('accepts staging only with matching, unexpired evidence for every external gate', () => {
     const directory = mkdtempSync(join(tmpdir(), 'monarque-environment-'));
     const evidencePath = join(directory, 'evidence.json');

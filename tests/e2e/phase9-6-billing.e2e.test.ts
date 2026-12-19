@@ -69,8 +69,11 @@ describe('Phase 9.6 Billing HTTP flow', () => {
     expect(quote).toMatchObject({ totalAmountMinor: 5500, discountAmountMinor: 0, promotionCode: null, catalogVersion: 2 });
     const order = bodyOf<{ id: string; status: string }>(await request(server).post(`/api/v1/organizations/${organizationId}/billing/checkout-orders`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', 'phase96-e2e-order-1').send({ quoteId: quote.id }).expect(201));
     expect(order.status).toBe('CREATED');
-    const attempt = bodyOf<{ providerPaymentId: string; status: string; amountMinor: number }>(await request(server).post(`/api/v1/organizations/${organizationId}/billing/checkout-orders/${order.id}/payment-attempts`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', 'phase96-e2e-attempt-1').send({ provider: 'TEST' }).expect(201));
+    const attempt = bodyOf<{ id: string; providerPaymentId: string; status: string; amountMinor: number }>(await request(server).post(`/api/v1/organizations/${organizationId}/billing/checkout-orders/${order.id}/payment-attempts`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', 'phase96-e2e-attempt-1').send({ provider: 'TEST' }).expect(201));
     expect(attempt.status).toBe('REQUIRES_ACTION');
+    const replayedAttempt = bodyOf<{ providerPaymentId: string; id: string }>(await request(server).post(`/api/v1/organizations/${organizationId}/billing/checkout-orders/${order.id}/payment-attempts`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', 'phase96-e2e-attempt-1').send({ provider: 'TEST' }).expect(201));
+    expect(replayedAttempt.id).toBe(attempt.id);
+    await request(server).post(`/api/v1/organizations/${organizationId}/billing/checkout-orders/${order.id}/payment-attempts`).set('Authorization', `Bearer ${ownerToken}`).set('Idempotency-Key', 'phase96-e2e-attempt-duplicate').send({ provider: 'TEST' }).expect(409);
     await request(server).get(`/api/v1/organizations/${organizationId}/billing/subscription`).set('Authorization', `Bearer ${ownerToken}`).expect(404);
 
     const payload = { providerPaymentId: attempt.providerPaymentId, amountMinor: attempt.amountMinor, currency: 'USD', status: 'SUCCEEDED' };

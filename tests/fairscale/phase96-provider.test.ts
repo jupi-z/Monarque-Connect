@@ -4,7 +4,7 @@ import { UnauthorizedException } from '@nestjs/common';
 import { BillingProviderService } from '../../src/billing/billing-provider.service.js';
 
 describe('FairScale Phase 9.6 provider boundary', () => {
-  const service = new BillingProviderService(undefined as never, undefined as never);
+  const service = new BillingProviderService(undefined as never, undefined as never, undefined as never);
 
   beforeEach(() => {
     process.env.NODE_ENV = 'test';

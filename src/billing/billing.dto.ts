@@ -1,5 +1,5 @@
 import type { FairScaleBillingPeriod, FairScalePlanCode } from './fairscale-pricing.js';
-import { IsDateString, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength } from 'class-validator';
+import { IsDateString, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateIf } from 'class-validator';
 
 export class SetBillingCustomerVerificationDto {
   @IsIn(['UNVERIFIED', 'VERIFIED', 'REVIEW_REQUIRED', 'SUSPENDED'])
@@ -53,8 +53,18 @@ export class CreateBillingCheckoutOrderDto {
 }
 
 export class CreateBillingPaymentAttemptDto {
-  @IsIn(['MANUAL_REVIEW', 'TEST'])
+  @IsIn(['MANUAL_REVIEW', 'TEST', 'PAWAPAY_SANDBOX'])
   provider!: string;
+
+  @ValidateIf((value: CreateBillingPaymentAttemptDto) => value.provider === 'PAWAPAY_SANDBOX')
+  @IsString()
+  @Matches(/^243[0-9]{9}$/)
+  phoneNumber?: string;
+
+  @ValidateIf((value: CreateBillingPaymentAttemptDto) => value.provider === 'PAWAPAY_SANDBOX')
+  @IsString()
+  @Matches(/^[A-Z][A-Z0-9_]{2,63}$/)
+  networkProvider?: string;
 }
 
 export class CancelBillingSubscriptionDto {

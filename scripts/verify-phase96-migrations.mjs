@@ -68,6 +68,10 @@ async function structuralProof(databaseUrl) {
     if (priceKey.rowCount !== 1) throw new Error('Phase 9.6 structural proof missing idempotent price publication index');
     const sequence = await pool.query("SELECT 1 FROM pg_class WHERE relkind = 'S' AND relname = 'billing_invoice_number_seq'");
     if (sequence.rowCount !== 1) throw new Error('Phase 9.6 structural proof missing billing invoice sequence');
+    const fingerprint = await pool.query("SELECT character_maximum_length FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'billing_payment_attempts' AND column_name = 'request_fingerprint'");
+    if (fingerprint.rowCount !== 1 || fingerprint.rows[0].character_maximum_length !== 64) throw new Error('Billing request fingerprint column is missing or has an invalid size');
+    const activeAttemptIndexes = await pool.query("SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND indexname = ANY($1::text[])", [['billing_payment_attempts_one_active_checkout_idx', 'billing_payment_attempts_one_active_invoice_idx']]);
+    if (activeAttemptIndexes.rowCount !== 2) throw new Error('Billing active payment attempt uniqueness indexes are missing');
     const triggers = await pool.query("SELECT tgname FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid WHERE c.relname IN ('billing_invoice_lines', 'billing_payments') AND NOT t.tgisinternal");
     const triggerNames = new Set(triggers.rows.map((row) => row.tgname));
     for (const required of ['billing_invoice_lines_immutable', 'billing_payments_identity_immutable']) if (!triggerNames.has(required)) throw new Error(`Phase 9.6 structural proof missing trigger ${required}`);

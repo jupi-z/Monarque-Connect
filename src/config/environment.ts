@@ -67,6 +67,26 @@ export function validateEnvironment(input: Record<string, unknown>): Record<stri
     throw new Error('NODE_ENV must be one of development, test, staging, production');
   }
 
+  const billingProvider = typeof input.FAIRSCALE_BILLING_PROVIDER === 'string' ? input.FAIRSCALE_BILLING_PROVIDER.trim() : '';
+  if (billingProvider === 'PAWAPAY_SANDBOX' && ['staging', 'production'].includes(nodeEnv)) {
+    throw new Error('PAWAPAY_SANDBOX may not be configured in staging or production');
+  }
+  if (billingProvider === 'PAWAPAY_SANDBOX') {
+    if (!['development', 'test'].includes(nodeEnv)) throw new Error('PAWAPAY_SANDBOX may only be configured in development or test');
+    if (typeof input.PAWAPAY_API_TOKEN !== 'string' || !input.PAWAPAY_API_TOKEN.trim()) throw new Error('PAWAPAY_API_TOKEN is required for PAWAPAY_SANDBOX');
+    if (typeof input.PAWAPAY_IDEMPOTENCY_HMAC_SECRET !== 'string' || input.PAWAPAY_IDEMPOTENCY_HMAC_SECRET.trim().length < 32) throw new Error('PAWAPAY_IDEMPOTENCY_HMAC_SECRET must contain at least 32 characters');
+    const signingKey = typeof input.PAWAPAY_REQUEST_SIGNING_KEY_PEM === 'string' ? input.PAWAPAY_REQUEST_SIGNING_KEY_PEM.trim() : '';
+    const signingKeyId = typeof input.PAWAPAY_REQUEST_SIGNING_KEY_ID === 'string' ? input.PAWAPAY_REQUEST_SIGNING_KEY_ID.trim() : '';
+    if (Boolean(signingKey) !== Boolean(signingKeyId)) throw new Error('PAWAPAY_REQUEST_SIGNING_KEY_PEM and PAWAPAY_REQUEST_SIGNING_KEY_ID must be configured together');
+    if (signingKeyId && !/^[A-Za-z0-9._:-]{1,128}$/.test(signingKeyId)) throw new Error('PAWAPAY_REQUEST_SIGNING_KEY_ID is invalid');
+    const callbackUrl = typeof input.PAWAPAY_CALLBACK_URL === 'string' ? input.PAWAPAY_CALLBACK_URL.trim() : '';
+    let parsedCallback: URL;
+    try { parsedCallback = new URL(callbackUrl); } catch { throw new Error('PAWAPAY_CALLBACK_URL must be a valid HTTPS URL'); }
+    if (parsedCallback.protocol !== 'https:' || parsedCallback.search || parsedCallback.hash || parsedCallback.pathname !== '/api/v1/billing/providers/PAWAPAY_SANDBOX/webhook') {
+      throw new Error('PAWAPAY_CALLBACK_URL must use HTTPS and the canonical PawaPay callback path');
+    }
+  }
+
   validateBillingOperationalConfiguration(input, nodeEnv);
   const pilotFreeMode = isTrue(input.PILOT_FREE_MODE);
 

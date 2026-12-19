@@ -11,7 +11,7 @@ describe('FairScale billing lifecycle', () => {
   const connectionString = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL ?? 'postgresql://postgres:postgres@localhost:5432/monarque_connect_test';
   const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
   const lifecycle = new BillingLifecycleService(prisma as never, undefined as never, new PrismaOutboxWriter());
-  const provider = new BillingProviderService(prisma as never, new PrismaOutboxWriter());
+  const provider = new BillingProviderService(prisma as never, new PrismaOutboxWriter(), undefined as never);
 
   beforeAll(async () => {
     process.env.NODE_ENV = 'test';
