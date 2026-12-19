@@ -9,8 +9,9 @@ export class NetworkTrustService {
   async getPublic(organizationId: string): Promise<unknown> {
     const profile = await this.prisma.organizationNetworkProfile.findFirst({ where: { organizationId, isPublic: true, organization: { status: 'ACTIVE' } }, select: { organizationId: true } });
     if (!profile) throw new NotFoundException('Public organization trust profile not found');
+    const now = new Date();
     const trust = await this.prisma.organizationNetworkTrust.findUnique({ where: { organizationId }, select: { verificationStatus: true, verifiedAt: true, verificationExpiresAt: true, publishedCredentials: true } });
-    const expired = trust?.verificationStatus === 'VERIFIED' && trust.verificationExpiresAt !== null && trust.verificationExpiresAt <= new Date();
+    const expired = trust?.verificationStatus === 'VERIFIED' && trust.verificationExpiresAt !== null && trust.verificationExpiresAt <= now;
     return { organizationId, verificationStatus: expired ? 'EXPIRED' : trust?.verificationStatus ?? 'UNVERIFIED', verifiedAt: trust?.verifiedAt?.toISOString() ?? null, verificationExpiresAt: trust?.verificationExpiresAt?.toISOString() ?? null, publishedCredentials: this.credentials(trust?.publishedCredentials ?? []) };
   }
 
