@@ -247,7 +247,7 @@ describe('Identity, tenancy and Phase 2 HTTP flows', () => {
     expect(protectedRoutes.length).toBeGreaterThan(0);
 
     for (const route of protectedRoutes) {
-      const path = `/api/v1${route.path.replace(/\\{([^}]+)\\}/g, (_match, name: string) => {
+      const path = `/api/v1${route.path.replace(/\{([^}]+)\}/g, (_match, name: string) => {
         if (name === 'productCode') return 'MONARQUE_CONNECT';
         if (name === 'moduleCode') return 'CRM';
         if (name === 'provider') return 'TEST';
