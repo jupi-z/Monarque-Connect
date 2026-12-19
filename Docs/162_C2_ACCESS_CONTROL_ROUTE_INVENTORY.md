@@ -1,6 +1,6 @@
 # C2 — Inventaire des routes et contrôles d’accès
 
-**État : `IN_PROGRESS — CONTRAT RÉCONCILIÉ; OWNER GUARD ET TRANSFERT LIVRÉS; INVENTAIRE ROUTE/HANDLER AUTOMATISÉ; REVUE SÉMANTIQUE DES POLICIES RESTANTE`**
+**État : `IN_PROGRESS — 249 ROUTES INVENTORIÉES; COUVERTURE AUTHENTIFICATION HTTP GÉNÉRIQUE EN PR #348 (CI EN ATTENTE); REVUE SÉMANTIQUE ROUTE/POLICY/OWNERSHIP EN COURS`**
 **Audit initial du code :** `main@4f4d384765711aba24f7141d5827b080b52f2daa`
 **Base de cette mise à jour :** `main@82d5465b61c01bcb2330cd3de187108bbd28cb50`
 **Date de l’inspection :** 14 décembre 2026
@@ -143,3 +143,34 @@ La PR #343 ajoute une preuve HTTP de la frontière plateforme de `PUT /platform/
 La PR #344 ajoute une preuve HTTP sur les routes globales de facturation plateforme : les appels anonymes reçoivent `401`, les principaux tenant `403`, et l'administrateur plateforme explicitement configuré peut lire les rapports et lancer les jobs. Ces jobs utilisent la date synthétique `2000-01-01` et le fournisseur `TEST`; le test vérifie que les nombres de factures Billing et tentatives de paiement ne changent pas. La CI PR [#49611047253](https://github.com/jupi-z/Monarque-Connect/actions/runs/49611047253) a réussi sur `5e4e06f937830eee576206992173bff323f706a7`; la CI post-fusion [#49614132081](https://github.com/jupi-z/Monarque-Connect/actions/runs/49614132081) a réussi sur `main@8fc7994986322a7838fd48148207de9839027dcb`. Cette preuve ne couvre pas la revue sémantique restante des 249 routes et ne modifie pas l’état global `IN_PROGRESS`.
 
 La PR #346 ajoute une preuve HTTP pour `GET /catalog/currencies` et `GET /catalog/measure-units` : l’accès anonyme reçoit `401`, un principal authentifié reçoit les registres versionnés, et les champs retournés sont limités au schéma de référence sans identifiants d’organisation ou d’établissement. La CI PR [#49621808925](https://github.com/jupi-z/Monarque-Connect/actions/runs/49621808925) a réussi sur `0e7266980c3cfa1dd10aee1b2e660ed44fabe627`; la CI post-fusion [#49624145857](https://github.com/jupi-z/Monarque-Connect/actions/runs/49624145857) a réussi sur `main@3d84190a111eaf9298ac57c105477bd962a56268`. Cette preuve couvre ces deux lectures partagées et ne clôt pas la revue sémantique des 249 routes.
+
+
+## 8. Revue de consolidation — 19 décembre 2026
+
+Inspection du dernier `main@ba931974b08dd9726ba96f30b80525f404a63400` et du manifeste courant `Docs/164_C2_ACCESS_POLICY_MANIFEST.json` (blob `b27dd1d5aacda66591488db223eb79f0fe862c15`).
+
+Les décomptes du manifeste ont été rapprochés des contrôleurs et des services délégués :
+
+| Contrôle statique de route | Résultat |
+|---|---:|
+| Routes NestJS runtime | 249 |
+| Routes dont le chemin porte `organizationId` hors control-plane/public | 208 |
+| Routes tenant de ce groupe avec `AuthGuard`, principal courant et appel d’autorisation détecté | 206 |
+| Routes publiques Network dans ce groupe, limitées par profil explicitement public | 2 |
+| Routes avec `requireModule` historique Connect | 141 |
+| Routes avec `requireModuleForProduct` | 36 |
+| Routes avec contrôle d’établissement détecté | 139 |
+| Routes sans garde local, recensées dans la section 2 | 12 |
+| Opérations OpenAPI sans route runtime, marquées `not-implemented` | 12 |
+
+Les catégories module, produit et établissement se chevauchent; elles ne s'additionnent pas pour former un total. Les routes de gouvernance d'organisation, de facturation SaaS et de control-plane utilisent leurs politiques spécialisées, pas une permission ERP artificielle. Les deux lectures Network sans garde sont les profils publics et la confiance publiée; les requêtes filtrent un profil `isPublic` et une organisation active et utilisent des projections publiques séparées.
+
+La PR [#348](https://github.com/jupi-z/Monarque-Connect/pull/348) ajoute une boucle E2E HTTP dérivée du manifeste courant : chaque route runtime portant `AuthGuard` est appelée sans jeton et doit répondre `401`. Elle verrouille la frontière d'authentification et l'alignement méthode/chemin; elle ne teste pas à elle seule l'autorisation d'un STAFF authentifié, le rôle, l'entitlement, la portée d'établissement ou l'ownership BOLA. Le test n'ajoute aucune écriture et réutilise le serveur E2E existant.
+
+État CI observé pour le head `d4595a181b175e583cdd1d433fba5c36a5ba8725` : run Backend CI [#50494205999](https://github.com/jupi-z/Monarque-Connect/actions/runs/50494205999) terminé en échec avant qu'une étape du job ne soit créée; le job n'expose aucune étape et l'API de journaux retourne `BlobNotFound`. Ce résultat ne prouve ni un échec ni une réussite du test ajouté. La CI GitHub-hosted complète reste à exécuter sur le SHA exact.
+
+### Verdict provisoire
+
+La revue source confirme pour les routes tenant recensées la présence du garde/principal et d'une policy détectée, ou identifie explicitement les deux lectures publiques Network. Les routes sans garde local et les douze opérations contractuelles sans runtime restent séparées des routes métier protégées. Aucune permission ni route n'a été modifiée.
+
+**C2 route review reste `IN_PROGRESS`.** La CI de la PR #348 doit réussir. La matrice sémantique route → permission effective → produit → établissement → ressource et ses preuves négatives dédiées par domaine ne sont pas encore entièrement démontrées; ce document ne les requalifie pas comme acquises. Aucun lot d'autorisation configurable/A2 ne doit commencer sur la seule base du nouveau test 401.
