@@ -131,6 +131,7 @@ describe('Network discovery and trust projections', () => {
   });
 
   it('returns platform trust defaults only for a public profile', async () => {
+    await prisma.organizationNetworkTrust.deleteMany({ where: { organizationId: publicOrganizationId } });
     const trust = await request(serverOf(app)).get(`/api/v1/network/organizations/${publicOrganizationId}/trust`).expect(200);
     expect(bodyOf<Record<string, unknown>>(trust)).toEqual({ organizationId: publicOrganizationId, verificationStatus: 'UNVERIFIED', verifiedAt: null, verificationExpiresAt: null, publishedCredentials: [] });
     await prisma.organization.update({ where: { id: publicOrganizationId }, data: { status: 'SUSPENDED' } });
