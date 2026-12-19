@@ -154,7 +154,7 @@ Les décomptes du manifeste ont été rapprochés des contrôleurs et des servic
 | Contrôle statique de route | Résultat |
 |---|---:|
 | Routes NestJS runtime | 249 |
-| Routes dont le chemin porte `organizationId` hors control-plane/public | 208 |
+| Routes dont le chemin porte `organizationId` hors control-plane | 208 |
 | Routes tenant de ce groupe avec `AuthGuard`, principal courant et appel d’autorisation détecté | 206 |
 | Routes publiques Network dans ce groupe, limitées par profil explicitement public | 2 |
 | Routes avec `requireModule` historique Connect | 141 |
@@ -165,7 +165,7 @@ Les décomptes du manifeste ont été rapprochés des contrôleurs et des servic
 
 Les catégories module, produit et établissement se chevauchent; elles ne s'additionnent pas pour former un total. Les routes de gouvernance d'organisation, de facturation SaaS et de control-plane utilisent leurs politiques spécialisées, pas une permission ERP artificielle. Les deux lectures Network sans garde sont les profils publics et la confiance publiée; les requêtes filtrent un profil `isPublic` et une organisation active et utilisent des projections publiques séparées.
 
-La PR [#348](https://github.com/jupi-z/Monarque-Connect/pull/348) ajoute une boucle E2E HTTP dérivée du manifeste courant : chaque route runtime portant `AuthGuard` est appelée sans jeton et doit répondre `401`. Elle verrouille la frontière d'authentification et l'alignement méthode/chemin; elle ne teste pas à elle seule l'autorisation d'un STAFF authentifié, le rôle, l'entitlement, la portée d'établissement ou l'ownership BOLA. Le test n'ajoute aucune écriture et réutilise le serveur E2E existant.
+La PR [#348](https://github.com/jupi-z/Monarque-Connect/pull/348) ajoute une boucle E2E HTTP dérivée du manifeste courant : chaque route runtime portant `AuthGuard` est appelée sans jeton et doit répondre `401`. Elle verrouille la frontière d'authentification et l'alignement méthode/chemin; elle ne teste pas à elle seule l'autorisation d'un STAFF authentifié, le rôle, l'entitlement, la portée d'établissement ou l'ownership BOLA. Le test n'envoie aucune donnée de mutation valide, attend le refus avant le handler et réutilise le serveur E2E existant; la CI vérifiera que cette hypothèse tient sur toutes les routes protégées.
 
 État CI observé pour le head `d4595a181b175e583cdd1d433fba5c36a5ba8725` : run Backend CI [#50494205999](https://github.com/jupi-z/Monarque-Connect/actions/runs/50494205999) terminé en échec avant qu'une étape du job ne soit créée; le job n'expose aucune étape et l'API de journaux retourne `BlobNotFound`. Ce résultat ne prouve ni un échec ni une réussite du test ajouté. La CI GitHub-hosted complète reste à exécuter sur le SHA exact.
 
